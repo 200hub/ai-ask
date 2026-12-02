@@ -13,6 +13,11 @@ public static class E2eDisplayTopology {
     private const int MonitorEffectiveDpi = 0;
     private const int InternalTechnology = unchecked((int)0x80000000);
     private const uint Primary = 1;
+    private const uint WtsCurrentSession = uint.MaxValue;
+    private const int WtsConnectState = 8;
+    private const int WtsClientProtocolType = 16;
+    private const int WtsActive = 0;
+    private const int WtsRdpProtocol = 2;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Luid {
@@ -105,6 +110,7 @@ public static class E2eDisplayTopology {
 
     public sealed class Snapshot {
         public string mode, databaseMode;
+        public bool activeRdp;
         public Monitor[] monitors;
         public int? activeTargetCount, pathQueryError;
     }
@@ -132,6 +138,22 @@ public static class E2eDisplayTopology {
     private static extern int DisplayConfigGetDeviceInfo(ref SourceName source);
     [DllImport("user32.dll")]
     private static extern int DisplayConfigGetDeviceInfo(ref TargetName target);
+    [DllImport("wtsapi32.dll", EntryPoint = "WTSQuerySessionInformationW")]
+    private static extern bool WTSQuerySessionInformation(IntPtr server, uint sessionId, int infoClass, out IntPtr buffer, out uint length);
+    [DllImport("wtsapi32.dll")]
+    private static extern void WTSFreeMemory(IntPtr buffer);
+
+    private static int? QuerySessionValue(int infoClass, int size) {
+        IntPtr buffer;
+        uint length;
+        bool read = WTSQuerySessionInformation(IntPtr.Zero, WtsCurrentSession, infoClass, out buffer, out length);
+        try {
+            if (!read || buffer == IntPtr.Zero || length < size) return null;
+            return size == sizeof(short) ? Marshal.ReadInt16(buffer) : Marshal.ReadInt32(buffer);
+        } finally {
+            if (buffer != IntPtr.Zero) WTSFreeMemory(buffer);
+        }
+    }
 
     private static Region Geometry(Rect rect) {
         return new Region { x = rect.Left, y = rect.Top, width = rect.Right - rect.Left, height = rect.Bottom - rect.Top };
@@ -191,6 +213,8 @@ public static class E2eDisplayTopology {
 
     public static Snapshot Inspect() {
         var snapshot = new Snapshot { mode = "unknown", databaseMode = QueryDatabaseMode() };
+        snapshot.activeRdp = QuerySessionValue(WtsClientProtocolType, sizeof(short)) == WtsRdpProtocol
+            && QuerySessionValue(WtsConnectState, sizeof(int)) == WtsActive;
         var targets = new Dictionary<string, List<Target>>(StringComparer.OrdinalIgnoreCase);
         var monitors = new List<Monitor>();
         try {

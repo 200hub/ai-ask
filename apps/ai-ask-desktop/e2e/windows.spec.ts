@@ -1584,6 +1584,7 @@ interface PhysicalDisplay {
 
 interface DisplayTopology {
   mode: string
+  activeRdp: boolean
   monitors: PhysicalDisplay[]
 }
 
@@ -1598,6 +1599,93 @@ async function displayTopology(): Promise<DisplayTopology> {
   ], { windowsHide: true })
   return JSON.parse(stdout)
 }
+
+test('native RDP note geometry preserves the local monitor profile', async () => {
+  await requireInputDesktop()
+  const topology = await displayTopology()
+  test.skip(!topology.activeRdp, 'Requires an active Windows RDP session')
+
+  const display = topology.monitors.find(display => display.primary)
+  expect(display).toBeDefined()
+  const area = display!.workArea
+  const remoteMonitor = `windows:rdp:${display!.deviceName.toLowerCase()}`
+  const localMonitor = 'windows:e2e-local-panel'
+  const localGeometry = { x: 154, y: 165, width: 320, height: 280 }
+  const localProfiles: Record<string, typeof localGeometry> = { [localMonitor]: localGeometry }
+  const localBounds = {
+    ...localGeometry,
+    monitor: localMonitor,
+    preferredMonitor: localMonitor,
+    monitorBounds: localProfiles,
+  }
+  const noteId = 'rdp-geometry'
+  const label = `desktop-note-${noteId}`
+  const content = '远程桌面便签位置'
+  await seedExitNotes()
+  const path = resolve(dataDirectory!, 'config.json')
+  const readConfig = async () => JSON.parse(await readFile(path, 'utf8'))
+  const config = await readConfig()
+  const boundsKey = `note_bounds_${noteId}`
+  config.desktop_notes = [{ ...config.desktop_notes[0], id: noteId, content: `# ${content}` }]
+  config[boundsKey] = localBounds
+  await writeFile(path, JSON.stringify(config))
+  const readSavedBounds = async () => (await readConfig())[boundsKey] as typeof localBounds
+
+  const testInfo = test.info()
+  let app = await openApp(testInfo)
+  try {
+    let note = await findWindow(app.context, label)
+    await expect(note.getByRole('heading', { name: content })).toBeVisible()
+    await expect.poll(() => isVisible(note)).toBe(true)
+    expect(await readSavedBounds()).toEqual(localBounds)
+
+    const geometry = () => invoke<{ x: number, y: number }>(note, 'plugin:window|outer_position', { label })
+    const size = await invoke<{ width: number, height: number }>(note, 'plugin:window|inner_size', { label })
+    const scale = await invoke<number>(note, 'plugin:window|scale_factor', { label })
+    const horizontalRoom = area.width - size.width
+    expect(horizontalRoom, 'The remote work area must fit two distinct window positions').toBeGreaterThanOrEqual(40)
+    const initial = await geometry()
+    const left = area.x + Math.floor(horizontalRoom / 4)
+    const right = area.x + Math.floor(horizontalRoom * 3 / 4)
+    const position = {
+      x: Math.abs(initial.x - left) > Math.abs(initial.x - right) ? left : right,
+      y: area.y + Math.floor(Math.max(0, area.height - size.height) / 3),
+    }
+    const move = (position: { x: number, y: number }) => invoke(note, 'plugin:window|set_position', {
+      label,
+      value: { Physical: position },
+    })
+    await expect.poll(async () => {
+      const saved = await readSavedBounds().catch(() => null)
+      const remote = saved?.monitorBounds[remoteMonitor]
+      if (remote && saved?.monitor === remoteMonitor) {
+        return {
+          x: area.x + Math.round(remote.x * scale),
+          y: area.y + Math.round(remote.y * scale),
+        }
+      }
+      // 等待拓扑稳定时重发不同的坐标，确保每次都有原生移动事件。
+      await move({ x: position.x - 8, y: position.y })
+      await move(position)
+      return null
+    }, { intervals: [500, 900, 1_200] }).toEqual(position)
+    await expect.poll(geometry).toEqual(position)
+    const saved = await readSavedBounds()
+    expect(saved.preferredMonitor).toBe(localMonitor)
+    expect(saved.monitorBounds[localMonitor]).toEqual(localGeometry)
+
+    await requestGracefulExit(app)
+    await app.close()
+    app = await openApp(testInfo)
+    note = await findWindow(app.context, label)
+    await expect(note.getByRole('heading', { name: content })).toBeVisible()
+    await expect.poll(geometry).toEqual(position)
+    expect(await readSavedBounds()).toEqual(saved)
+  }
+  finally {
+    await app.close()
+  }
+})
 
 test('manual Windows topology and virtual desktop acceptance', async () => {
   const mode = process.env.AI_ASK_E2E_MANUAL_DESKTOP

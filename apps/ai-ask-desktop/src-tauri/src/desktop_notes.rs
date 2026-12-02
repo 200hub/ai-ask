@@ -22,6 +22,7 @@ const MIN_HEIGHT: f64 = 180.0;
 const DEFAULT_WIDTH: f64 = 320.0;
 const DEFAULT_HEIGHT: f64 = 280.0;
 const DEFAULT_OFFSET: f64 = 120.0;
+const REMOTE_DISPLAY_PREFIX: &str = "windows:rdp:";
 const DISPLAY_SETTLE: std::time::Duration = std::time::Duration::from_millis(750);
 const DISPLAY_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_millis(2500);
 const CAPTURE_EVENT: &str = "desktop-note:capture-geometry";
@@ -146,6 +147,7 @@ struct Display {
     id: String,
     name: Option<String>,
     persistable: bool,
+    remote: bool,
     position: PhysicalPosition<i32>,
     origin: PhysicalPosition<i32>,
     size: PhysicalSize<u32>,
@@ -158,18 +160,30 @@ impl Display {
         monitor: Monitor,
         primary: Option<&Monitor>,
         identities: &HashMap<String, String>,
+        remote: bool,
     ) -> Self {
         let work_area = monitor.work_area();
         let position = *monitor.position();
         let name = monitor.name().cloned();
         let identity = name
-            .as_ref()
-            .and_then(|name| identities.get(&name.to_ascii_lowercase()))
-            .cloned();
+            .as_deref()
+            .filter(|name| !name.is_empty())
+            .and_then(|name| {
+                let source = name.to_ascii_lowercase();
+                if remote {
+                    Some(format!("{REMOTE_DISPLAY_PREFIX}{source}"))
+                } else {
+                    identities.get(&source).cloned()
+                }
+            });
         #[cfg(target_os = "windows")]
         let identity = identity.or_else(|| {
-            name.as_deref()
-                .and_then(windows_displays::fallback_monitor_identity)
+            if remote {
+                None
+            } else {
+                name.as_deref()
+                    .and_then(windows_displays::fallback_monitor_identity)
+            }
         });
         #[cfg(target_os = "windows")]
         let (id, persistable) = identity.map_or_else(
@@ -187,6 +201,7 @@ impl Display {
             id,
             name,
             persistable,
+            remote,
             position,
             origin: work_area.position,
             size: work_area.size,
@@ -197,10 +212,20 @@ impl Display {
 
     fn matches_legacy_id(&self, id: &str) -> bool {
         self.id == id
-            || self
-                .name
-                .as_ref()
-                .is_some_and(|name| name.eq_ignore_ascii_case(id))
+            || (!self.remote
+                && self
+                    .name
+                    .as_ref()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(id)))
+    }
+
+    fn matches_monitor(&self, monitor: &Monitor) -> bool {
+        let work_area = monitor.work_area();
+        self.position == *monitor.position()
+            && self.name.as_ref() == monitor.name()
+            && self.origin == work_area.position
+            && self.size == work_area.size
+            && self.scale == monitor.scale_factor()
     }
 
     fn logical_offset(&self, position: PhysicalPosition<i32>) -> (f64, f64) {
@@ -223,17 +248,55 @@ impl Display {
 fn available_displays(app: &AppHandle) -> tauri::Result<Vec<Display>> {
     let primary = app.primary_monitor()?;
     #[cfg(target_os = "windows")]
-    let identities = windows_displays::monitor_identities();
+    let remote = windows_displays::remote_session();
+    #[cfg(not(target_os = "windows"))]
+    let remote = false;
+    #[cfg(target_os = "windows")]
+    let identities = if remote {
+        HashMap::new()
+    } else {
+        windows_displays::monitor_identities()
+    };
     #[cfg(not(target_os = "windows"))]
     let identities = HashMap::new();
     let mut displays: Vec<_> = app
         .available_monitors()?
         .into_iter()
-        .map(|monitor| Display::new(monitor, primary.as_ref(), &identities))
-        .filter(|display| display.size.width > 0 && display.size.height > 0 && display.scale > 0.0)
+        .map(|monitor| Display::new(monitor, primary.as_ref(), &identities, remote))
+        .filter(|display| {
+            display.size.width > 0
+                && display.size.height > 0
+                && display.scale.is_finite()
+                && display.scale > 0.0
+        })
         .collect();
-    displays.sort_by(|a, b| a.id.cmp(&b.id));
+    displays.sort_by(|a, b| {
+        (&a.id, &a.name, a.position.x, a.position.y).cmp(&(
+            &b.id,
+            &b.name,
+            b.position.x,
+            b.position.y,
+        ))
+    });
+    displays.dedup();
+    #[cfg(target_os = "windows")]
+    disambiguate_windows_displays(&mut displays);
     Ok(displays)
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn disambiguate_windows_displays(displays: &mut [Display]) {
+    let mut counts = HashMap::new();
+    for display in displays.iter().filter(|display| display.persistable) {
+        *counts.entry(display.id.clone()).or_insert(0) += 1;
+    }
+    // 两个显示源报告同一个设备路径时，仅用工作区回退，不写入这个档案。
+    for display in displays {
+        if counts.get(&display.id).is_some_and(|count| *count > 1) {
+            display.persistable = false;
+            display.id = format!("unidentified:{},{}", display.position.x, display.position.y);
+        }
+    }
 }
 
 fn finite(value: f64, default: f64) -> f64 {
@@ -244,10 +307,19 @@ fn finite(value: f64, default: f64) -> f64 {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct PhysicalGeometry {
     position: PhysicalPosition<i32>,
     size: PhysicalSize<u32>,
+}
+
+impl PhysicalGeometry {
+    fn matches_request(&self, requested: &Self) -> bool {
+        self.position.x.abs_diff(requested.position.x) <= 1
+            && self.position.y.abs_diff(requested.position.y) <= 1
+            && self.size.width.abs_diff(requested.size.width) <= 1
+            && self.size.height.abs_diff(requested.size.height) <= 1
+    }
 }
 
 struct ResolvedGeometry<'a> {
@@ -271,7 +343,22 @@ fn window_geometry<'a>(
             .find(|display| display.persistable && display.matches_legacy_id(id))
     };
     let saved = bounds.geometry();
-    let (display, logical, migrate) = if bounds.monitor_bounds.is_empty()
+    let (display, logical, migrate) = if primary.remote {
+        let display = bounds
+            .preferred_monitor()
+            .and_then(active)
+            .or_else(|| bounds.monitor.as_deref().and_then(active))
+            .unwrap_or(primary);
+        (
+            display,
+            bounds
+                .monitor_bounds
+                .get(&display.id)
+                .copied()
+                .unwrap_or_default(),
+            false,
+        )
+    } else if bounds.monitor_bounds.is_empty()
         && bounds.preferred_monitor.is_none()
         && !bounds
             .monitor
@@ -358,22 +445,87 @@ fn window_geometry<'a>(
     })
 }
 
-struct Placement {
-    desired: DesktopNoteBounds,
-    ignore_events_until: Instant,
-    applied: Option<AppliedPlacement>,
-}
-
-struct AppliedPlacement {
+#[derive(Clone)]
+struct WindowPlacement {
     display_id: String,
     geometry: PhysicalGeometry,
     migration: Option<NoteGeometry>,
 }
 
+const PLACEMENT_CORRECTIONS: u8 = 2;
+
+enum PlacementStatus {
+    Pending(Option<u8>),
+    Settling {
+        requested: WindowPlacement,
+        verify_after: Instant,
+        corrections: Option<u8>,
+    },
+    Ready(Option<WindowPlacement>),
+}
+
+struct Placement {
+    desired: DesktopNoteBounds,
+    topology_revision: u64,
+    status: PlacementStatus,
+}
+
+impl Placement {
+    fn request(
+        &mut self,
+        mut requested: WindowPlacement,
+        corrections: Option<u8>,
+        constrained: bool,
+        apply: impl FnOnce(&PhysicalGeometry) -> tauri::Result<()>,
+    ) -> tauri::Result<()> {
+        // 留下待应用状态，哪怕只有位置或尺寸中的一项设置成功。
+        self.status = PlacementStatus::Pending(corrections);
+        apply(&requested.geometry)?;
+        let corrections = if constrained {
+            // 工作区放不下原生最小尺寸时，只确认实际位置，避免反复调整或覆盖已保存档案。
+            requested.migration = None;
+            Some(0)
+        } else {
+            corrections
+        };
+        self.status = PlacementStatus::Settling {
+            requested,
+            verify_after: Instant::now() + DISPLAY_SETTLE,
+            corrections,
+        };
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct DisplayTopology {
+    displays: Vec<Display>,
+    generation: u64,
+    revision: u64,
+    settle_until: Option<Instant>,
+}
+
+impl DisplayTopology {
+    fn observe(&mut self, generation: u64, displays: Vec<Display>, now: Instant) {
+        if self.generation != generation || self.displays != displays {
+            self.generation = generation;
+            self.displays = displays;
+            self.revision += 1;
+            self.settle_until = (!self.displays.is_empty()).then_some(now + DISPLAY_SETTLE);
+        } else if self.settle_until.is_some_and(|deadline| now >= deadline) {
+            self.settle_until = None;
+        }
+    }
+
+    fn is_stable(&self) -> bool {
+        !self.displays.is_empty() && self.settle_until.is_none()
+    }
+}
+
 #[derive(Default)]
 pub struct DesktopNoteWindows {
     placements: Mutex<HashMap<String, Placement>>,
-    displays: Mutex<Vec<Display>>,
+    displays: Mutex<DisplayTopology>,
     persistence: Mutex<()>,
 }
 
@@ -480,21 +632,22 @@ fn place_window(
     window: &WebviewWindow,
     placement: &mut Placement,
     displays: &[Display],
+    corrections: Option<u8>,
 ) -> tauri::Result<()> {
     if let Some(resolved) = window_geometry(&placement.desired, displays) {
-        placement.ignore_events_until = Instant::now() + DISPLAY_SETTLE;
-        window.set_position(resolved.geometry.position)?;
-        window.set_size(resolved.geometry.size)?;
-        placement.applied = Some(AppliedPlacement {
+        let constrained = resolved.geometry.size.width
+            < (MIN_WIDTH * resolved.display.scale).round() as u32
+            || resolved.geometry.size.height < (MIN_HEIGHT * resolved.display.scale).round() as u32;
+        let requested = WindowPlacement {
             display_id: resolved.display.id.clone(),
-            geometry: PhysicalGeometry {
-                position: window.outer_position()?,
-                size: window.inner_size()?,
-            },
+            geometry: resolved.geometry,
             migration: resolved.migration,
-        });
-        // A move early in the transition can be the last native event. Check
-        // again after settling and let the applied geometry filter layout echoes.
+        };
+        placement.request(requested, corrections, constrained, |geometry| {
+            window.set_position(geometry.position)?;
+            window.set_size(geometry.size)
+        })?;
+        // 等待原生窗口处理 DPI 和移动消息，避免把自动布局写成用户的位置。
         let window = window.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(DISPLAY_SETTLE).await;
@@ -504,41 +657,159 @@ fn place_window(
     Ok(())
 }
 
+fn topology_generation() -> u64 {
+    #[cfg(target_os = "windows")]
+    {
+        windows_displays::topology_generation()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        0
+    }
+}
+
+fn current_window_geometry<'a>(
+    window: &WebviewWindow,
+    displays: &'a [Display],
+) -> tauri::Result<Option<(&'a Display, PhysicalGeometry)>> {
+    let Some(monitor) = window.current_monitor()? else {
+        return Ok(None);
+    };
+    let Some(display) = displays
+        .iter()
+        .find(|display| display.matches_monitor(&monitor))
+    else {
+        return Ok(None);
+    };
+    let position = window.outer_position()?;
+    let size = window.inner_size()?;
+    let center_x = f64::from(position.x) + f64::from(size.width) / 2.0;
+    let center_y = f64::from(position.y) + f64::from(size.height) / 2.0;
+    Ok(
+        (size.width > 0 && size.height > 0 && display.contains_point(center_x, center_y))
+            .then_some((display, PhysicalGeometry { position, size })),
+    )
+}
+
+fn restore_window(
+    window: &WebviewWindow,
+    placement: &mut Placement,
+    topology: &DisplayTopology,
+) -> tauri::Result<()> {
+    if placement.topology_revision != topology.revision {
+        placement.topology_revision = topology.revision;
+        placement.status = PlacementStatus::Pending(Some(PLACEMENT_CORRECTIONS));
+    }
+    match &placement.status {
+        PlacementStatus::Pending(corrections) => {
+            place_window(window, placement, &topology.displays, *corrections)?;
+        }
+        PlacementStatus::Settling {
+            requested,
+            verify_after,
+            corrections,
+        } if Instant::now() >= *verify_after => {
+            let mut observed =
+                current_window_geometry(window, &topology.displays)?.map(|(display, geometry)| {
+                    WindowPlacement {
+                        display_id: display.id.clone(),
+                        geometry,
+                        migration: None,
+                    }
+                });
+            let matches = observed.as_mut().is_some_and(|actual| {
+                if actual.display_id != requested.display_id
+                    || !actual.geometry.matches_request(&requested.geometry)
+                {
+                    return false;
+                }
+                actual.migration = requested.migration;
+                true
+            });
+            let baseline = if matches {
+                observed
+            } else {
+                match *corrections {
+                    Some(remaining) if remaining > 0 => {
+                        return place_window(
+                            window,
+                            placement,
+                            &topology.displays,
+                            Some(remaining - 1),
+                        );
+                    }
+                    // 校正耗尽后，用实际位置过滤系统调整，后续真实移动仍能保存。
+                    Some(_) => observed,
+                    // 普通打开便签后，应保留用户在稳定化期间主动移动的位置。
+                    None => Some(requested.clone()),
+                }
+            };
+            if let Some(baseline) = baseline {
+                placement.status = PlacementStatus::Ready(Some(baseline));
+                let _ = window.emit_to(window.label(), CAPTURE_EVENT, ());
+            }
+        }
+        _ => (),
+    }
+    Ok(())
+}
+
 fn apply_display_changes(
     app: &AppHandle,
     placements: &mut HashMap<String, Placement>,
-    previous: &mut Vec<Display>,
-) -> tauri::Result<()> {
-    let displays = available_displays(app)?;
-    if displays.is_empty() || *previous == displays {
-        return Ok(());
+    topology: &mut DisplayTopology,
+) {
+    let generation = topology_generation();
+    let displays = available_displays(app);
+    let observed_generation = topology_generation();
+    let displays = match displays {
+        Ok(displays) if generation == observed_generation => displays,
+        Ok(_) => Vec::new(),
+        Err(error) => {
+            log::debug!("Unable to inspect display topology for sticky notes: {error}");
+            Vec::new()
+        }
+    };
+    topology.observe(observed_generation, displays, Instant::now());
+    if !topology.is_stable() {
+        return;
     }
     placements.retain(|label, placement| {
+        if placement.topology_revision == topology.revision
+            && matches!(placement.status, PlacementStatus::Ready(_))
+        {
+            return true;
+        }
         let Some(window) = app.get_webview_window(label) else {
             return false;
         };
-        if let Err(error) = place_window(&window, placement, &displays) {
+        if let Err(error) = restore_window(&window, placement, topology) {
             log::warn!("Failed to restore note position for {label}: {error}");
         }
         true
     });
-    *previous = displays;
-    Ok(())
 }
 
 pub fn watch_displays(app: AppHandle) {
+    #[cfg(target_os = "windows")]
+    if let Some(main) = app.get_webview_window("main") {
+        windows_displays::watch_session(&main);
+    }
+
     tauri::async_runtime::spawn(async move {
         let state = app.state::<DesktopNoteWindows>();
-        let mut interval = tokio::time::interval(DISPLAY_CHECK_INTERVAL);
+        let mut delay = std::time::Duration::ZERO;
         loop {
-            interval.tick().await;
+            tokio::time::sleep(delay).await;
+            delay = DISPLAY_CHECK_INTERVAL;
             let mut placements = state.placements.lock().await;
             if placements.is_empty() {
                 continue;
             }
             let mut displays = state.displays.lock().await;
-            if let Err(error) = apply_display_changes(&app, &mut placements, &mut displays) {
-                log::debug!("Unable to inspect display topology for sticky notes: {error}");
+            apply_display_changes(&app, &mut placements, &mut displays);
+            if let Some(deadline) = displays.settle_until {
+                delay = deadline.saturating_duration_since(Instant::now());
             }
         }
     });
@@ -555,8 +826,7 @@ pub async fn ensure_desktop_note_window(
     let label = window_label(&payload.note_id);
     let mut placements = state.placements.lock().await;
     let mut displays = state.displays.lock().await;
-    apply_display_changes(&app, &mut placements, &mut displays)
-        .map_err(|error| error.to_string())?;
+    apply_display_changes(&app, &mut placements, &mut displays);
 
     let window = if let Some(window) = app.get_webview_window(&label) {
         window
@@ -587,10 +857,10 @@ pub async fn ensure_desktop_note_window(
         let window = builder.build().map_err(|error| error.to_string())?;
         let mut placement = Placement {
             desired: payload.bounds,
-            ignore_events_until: Instant::now() + DISPLAY_SETTLE,
-            applied: None,
+            topology_revision: displays.revision,
+            status: PlacementStatus::Pending(None),
         };
-        if let Err(error) = place_window(&window, &mut placement, &displays) {
+        if let Err(error) = place_window(&window, &mut placement, &displays.displays, None) {
             log::warn!("Failed to position new note {label}: {error}");
         }
         placements.insert(label, placement);
@@ -689,59 +959,49 @@ pub async fn capture_desktop_note_bounds(
 ) -> Result<Option<DesktopNoteBounds>, String> {
     let mut placements = state.placements.lock().await;
     let mut displays = state.displays.lock().await;
-    apply_display_changes(window.app_handle(), &mut placements, &mut displays)
-        .map_err(|error| error.to_string())?;
+    apply_display_changes(window.app_handle(), &mut placements, &mut displays);
+    if !displays.is_stable() {
+        return Ok(None);
+    }
     let Some(placement) = placements.get_mut(window.label()) else {
         return Ok(None);
     };
 
     (|| -> tauri::Result<Option<DesktopNoteBounds>> {
-        if Instant::now() < placement.ignore_events_until
-            || !window.is_visible()?
-            || window.is_minimized()?
-        {
-            return Ok(None);
-        }
-        let Some(monitor) = window.current_monitor()? else {
+        let PlacementStatus::Ready(requested) = &placement.status else {
             return Ok(None);
         };
-        let Some(display) = displays
-            .iter()
-            .find(|display| display.persistable && display.position == *monitor.position())
+        if !window.is_visible()? || window.is_minimized()? {
+            return Ok(None);
+        }
+        let Some((display, geometry)) = current_window_geometry(&window, &displays.displays)?
         else {
             return Ok(None);
         };
-        let position = window.outer_position()?;
-        let size = window.inner_size()?;
-        if size.width == 0 || size.height == 0 {
+        if !display.persistable || topology_generation() != displays.generation {
             return Ok(None);
         }
-        let center_x = f64::from(position.x) + f64::from(size.width) / 2.0;
-        let center_y = f64::from(position.y) + f64::from(size.height) / 2.0;
-        if !display.contains_point(center_x, center_y) {
-            return Ok(None);
-        }
-        let geometry = PhysicalGeometry { position, size };
-        let logical = if let Some(applied) = placement
-            .applied
+        let logical = if let Some(requested) = requested
             .as_ref()
-            .filter(|applied| applied.display_id == display.id && applied.geometry == geometry)
+            .filter(|request| request.display_id == display.id && request.geometry == geometry)
         {
-            let Some(migration) = applied.migration else {
+            let Some(migration) = requested.migration else {
                 return Ok(None);
             };
             migration
         } else {
-            let (x, y) = display.logical_offset(position);
+            let (x, y) = display.logical_offset(geometry.position);
             NoteGeometry {
                 x,
                 y,
-                width: (f64::from(size.width) / display.scale).max(MIN_WIDTH),
-                height: (f64::from(size.height) / display.scale).max(MIN_HEIGHT),
+                width: (f64::from(geometry.size.width) / display.scale).max(MIN_WIDTH),
+                height: (f64::from(geometry.size.height) / display.scale).max(MIN_HEIGHT),
             }
         };
-        placement.desired.record(display, logical, &displays);
-        placement.applied = None;
+        placement
+            .desired
+            .record(display, logical, &displays.displays);
+        placement.status = PlacementStatus::Ready(None);
         Ok(Some(placement.desired.clone()))
     })()
     .map_err(|error| error.to_string())
@@ -791,6 +1051,7 @@ mod tests {
             id: id.to_string(),
             name: Some(id.to_string()),
             persistable: true,
+            remote: id.starts_with(REMOTE_DISPLAY_PREFIX),
             position: PhysicalPosition::new(x, 0),
             origin: PhysicalPosition::new(x, 40),
             size: PhysicalSize::new(1920, 1040),
@@ -809,6 +1070,94 @@ mod tests {
             preferred_monitor: None,
             monitor_bounds: HashMap::new(),
         }
+    }
+
+    #[test]
+    fn empty_snapshot_invalidates_capture_and_same_displays_must_settle_again() {
+        let main = display("windows:main", 0, 1.0, true);
+        let mut topology = DisplayTopology::default();
+        let started = Instant::now();
+        topology.observe(0, vec![main.clone()], started);
+        assert!(!topology.is_stable());
+        let stable = started + DISPLAY_SETTLE;
+        topology.observe(0, vec![main.clone()], stable);
+        assert!(topology.is_stable());
+
+        topology.observe(0, Vec::new(), stable);
+        assert!(!topology.is_stable());
+        assert!(topology.displays.is_empty());
+        let recovery = stable + DISPLAY_CHECK_INTERVAL;
+        topology.observe(0, vec![main.clone()], recovery);
+        assert!(!topology.is_stable());
+        topology.observe(0, vec![main], recovery + DISPLAY_SETTLE);
+        assert!(topology.is_stable());
+    }
+
+    #[test]
+    fn reconnect_generation_restarts_settling_even_when_displays_match() {
+        let main = display("windows:main", 0, 1.0, true);
+        let mut topology = DisplayTopology::default();
+        let started = Instant::now();
+        topology.observe(1, vec![main.clone()], started);
+        let revision = topology.revision;
+        let reconnect = started + DISPLAY_SETTLE;
+        topology.observe(2, vec![main.clone()], reconnect);
+        assert_ne!(topology.revision, revision);
+        assert!(!topology.is_stable());
+        topology.observe(2, vec![main.clone()], reconnect + DISPLAY_SETTLE / 2);
+        assert!(!topology.is_stable());
+        topology.observe(2, vec![main], reconnect + DISPLAY_SETTLE);
+        assert!(topology.is_stable());
+    }
+
+    #[test]
+    fn failed_placement_stays_pending_on_the_same_topology() {
+        let requested = WindowPlacement {
+            display_id: "windows:main".into(),
+            geometry: PhysicalGeometry {
+                position: PhysicalPosition::new(120, 160),
+                size: PhysicalSize::new(320, 280),
+            },
+            migration: None,
+        };
+        let mut placement = Placement {
+            desired: bounds(None, 120.0, 120.0),
+            topology_revision: 1,
+            status: PlacementStatus::Ready(None),
+        };
+        let corrections = Some(PLACEMENT_CORRECTIONS);
+        assert!(placement
+            .request(requested.clone(), corrections, false, |_| {
+                Err(tauri::Error::WindowNotFound)
+            })
+            .is_err());
+        assert!(matches!(
+            placement.status,
+            PlacementStatus::Pending(Some(PLACEMENT_CORRECTIONS))
+        ));
+        let before_retry = Instant::now();
+        placement
+            .request(requested.clone(), corrections, false, |geometry| {
+                assert_eq!(geometry, &requested.geometry);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(placement.topology_revision, 1);
+        assert!(matches!(
+            placement.status,
+            PlacementStatus::Settling { verify_after, .. }
+                if verify_after >= before_retry + DISPLAY_SETTLE
+        ));
+        placement
+            .request(requested, corrections, true, |_| Ok(()))
+            .unwrap();
+        assert!(matches!(
+            placement.status,
+            PlacementStatus::Settling {
+                corrections: Some(0),
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -953,6 +1302,74 @@ mod tests {
             note.preferred_monitor.as_deref(),
             Some(original.id.as_str())
         );
+    }
+
+    #[test]
+    fn remembers_remote_and_physical_positions_independently() {
+        let physical = display("windows:panel", 0, 1.0, true);
+        let remote = display("windows:rdp:display1", 0, 1.5, true);
+        let local_displays = std::slice::from_ref(&physical);
+        let remote_displays = std::slice::from_ref(&remote);
+        let local_geometry = NoteGeometry {
+            x: 540.0,
+            y: 220.0,
+            ..Default::default()
+        };
+        let remote_geometry = NoteGeometry {
+            x: 295.0,
+            y: 178.0,
+            ..Default::default()
+        };
+        let mut note = bounds(None, 120.0, 120.0);
+        note.record(&physical, local_geometry, local_displays);
+        let fallback = window_geometry(&note, remote_displays).unwrap();
+        assert_eq!(fallback.geometry.position, PhysicalPosition::new(180, 220));
+        assert_eq!(fallback.migration, None);
+
+        note.record(&remote, remote_geometry, remote_displays);
+        assert_eq!(note.preferred_monitor(), Some(physical.id.as_str()));
+        assert_eq!(note.monitor_bounds[&physical.id], local_geometry);
+        let saved = serde_json::to_value(note).unwrap();
+        let reopened: DesktopNoteBounds = serde_json::from_value(saved).unwrap();
+        let restored = window_geometry(&reopened, local_displays).unwrap();
+        assert_eq!(restored.geometry.position, PhysicalPosition::new(540, 260));
+        let restored = window_geometry(&reopened, remote_displays).unwrap();
+        assert_eq!(restored.geometry.position, PhysicalPosition::new(443, 307));
+    }
+
+    #[test]
+    fn remote_display_cannot_adopt_a_local_monitor_alias() {
+        let alias = "DISPLAY1";
+        let mut remote = display("windows:rdp:display1", 0, 1.0, true);
+        remote.name = Some(alias.into());
+        let mut physical = display("windows:panel", 0, 1.0, true);
+        physical.name = Some(alias.into());
+        let remote_displays = std::slice::from_ref(&remote);
+        let mut note = bounds(Some(alias), 580.0, 340.0);
+        let fallback = window_geometry(&note, remote_displays).unwrap();
+        assert_eq!(fallback.geometry.position, PhysicalPosition::new(120, 160));
+        assert_eq!(fallback.migration, None);
+
+        note.record(&remote, NoteGeometry::default(), remote_displays);
+        assert_eq!(note.preferred_monitor(), Some(alias));
+        assert_eq!(note.monitor_bounds[alias].x, 580.0);
+        let local = window_geometry(&note, std::slice::from_ref(&physical)).unwrap();
+        assert_eq!(local.geometry.position, PhysicalPosition::new(580, 380));
+    }
+
+    #[test]
+    fn duplicate_display_identities_are_not_persistable() {
+        let mut displays = [
+            display("windows:ambiguous", 0, 1.0, true),
+            display("windows:ambiguous", -1920, 1.5, false),
+            display("windows:unique", 1920, 1.0, false),
+        ];
+        disambiguate_windows_displays(&mut displays);
+        assert!(!displays[0].persistable);
+        assert!(!displays[1].persistable);
+        assert_ne!(displays[0].id, displays[1].id);
+        assert_eq!(displays[2].id, "windows:unique");
+        assert!(displays[2].persistable);
     }
 
     #[test]
