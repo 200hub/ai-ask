@@ -1,6 +1,6 @@
 # AI Ask
 
-AI Ask 是 Hai Framework `1.0.0-beta.34` fullstack 桌面工程，使用 Tauri 2、Vite 和 Svelte 5 Runes，在独立 Webview 中打开 AI/翻译网站，并提供划词、Markdown 便签与待办便签。
+AI Ask 是 Hai Framework `1.0.0-beta.38` fullstack 桌面工程，使用 Tauri 2、Vite 和 Svelte 5 Runes，在独立 Webview 中打开 AI/翻译网站，并提供划词、Markdown 便签与待办便签。
 
 ## 工程结构
 
@@ -65,7 +65,7 @@ pnpm dev:serv
 
 ## 框架与桌面更新
 
-当前 Hai Framework 为 `1.0.0-beta.35`，适用的工作流和模块技能同步在 `.agents/skills`，项目约束仍以根 `AGENTS.md` 为入口。累计差异、复用依据和验收见 [beta.35 升级记录](docs/framework-upgrade-beta35.md)。
+Hai 依赖与 `.agents/skills` 固定到同一发布版本，CLI 模板来源记录在 `.agents/hai-framework.json`。IAM 路由复用 `serv.createIamProcedures`，用户资料与角色由框架在同一事务中更新。项目约束见 [AGENTS.md](AGENTS.md)，上一轮升级见 [beta.35 升级记录](docs/framework-upgrade-beta35.md)。
 
 桌面更新采用新版 Hai 模板与官方 Tauri 签名更新插件。自动更新偏好控制后台检查与下载，安装需要用户确认，并先保存所有便签。产品公钥和固定 beta 更新地址已写入正式构建配置，GitHub 签名 Secrets 与公开变量已配置。私钥只用于独立签名步骤，不进入源码或安装包；发布页保留手动下载入口。首次签名发布及旧版本迁移说明见 [自动更新配置](docs/desktop-updates.md)。
 
@@ -94,11 +94,11 @@ powershell -ExecutionPolicy Bypass -File apps/ai-ask-desktop/e2e/run-windows.ps1
 
 根 `package.json` 是发布版本来源，`pnpm version:sync` 同步 workspace、Cargo、应用常量及 Core 配置；`pnpm release:validate` 校验一致性。重构验收结果和未验证边界见 [验证记录](docs/validation-status.md)。
 
-## 数据迁移
+## beta.38 数据基线
 
-本次工程迁移移动源码、配置和静态资源，保留 Tauri 应用标识、本地便签格式及操作系统凭据命名。原服务 `data` 目录随包移动，未删除数据库。
+beta.38 服务以全新数据库和缓存为基线。开发和测试使用新建的 SQLite 数据库与内存缓存，生产使用全新的 PostgreSQL 数据库与 Redis 缓存。beta.35 的服务端账号、云端便签和会话状态不在本次升级中迁移。参见 [服务包说明](packages/ai-ask-serv/README.md)。
 
-旧 Supabase 账号与 Hai 账号独立，仅存在于旧云端的便签需先通过旧版拉取或由管理员迁出。本地已有便签在首次归属 Hai 账号时重新标记待同步。升级前保留本地数据备份和旧云项目，核对迁移完整性后再处理旧后端。
+Tauri 使用既有应用标识、本地便签格式及操作系统凭据命名。
 
 ## 许可证
 

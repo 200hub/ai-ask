@@ -37,8 +37,8 @@
   },
   "devDependencies": {
     "@antfu/eslint-config": "^10.0.0",
-    "@h-ai/cli": "1.0.0-beta.35",
-    "@h-ai/core": "1.0.0-beta.35",
+    "@h-ai/cli": "1.0.0-beta.38",
+    "@h-ai/core": "1.0.0-beta.38",
     "@types/node": "^24.0.0",
     "eslint": "^10.14.0",
     "eslint-plugin-svelte": "^3.24.1",

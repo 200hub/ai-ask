@@ -7,7 +7,7 @@ AI Ask 的 Hai Serv 服务包，与 `apps/ai-ask-desktop`、`packages/ai-ask-con
 - `src/index.ts`：读取已初始化的 Core / Serv 配置并启动 HTTP 监听。
 - `src/app-server.ts`：组合共享 contract、IAM、业务 procedures 与框架安全/CORS 策略。
 - `src/server/runtime.ts`：通过 `core.module.createRuntime` 按顺序初始化配置、Reldb、Cache、Crypto、可选 Reach、IAM 和便签表，失败时反序回滚，关闭由同一编排负责。
-- `src/server/procedures/`：认证守卫与 procedure 装配，IAM 单条更新路由的原子适配；`notes-service.ts` 处理便签领域读写。
+- `src/server/procedures/`：认证守卫与便签 procedure 装配。`notes-service.ts` 处理便签领域读写。
 - `config/`：`_core.yml`、`_db.yml`、`_cache.yml`、`_iam.yml`、`_serv.yml`、`_reach.yml`，直接复用 Hai 公开 Schema。
 - `messages/`：密码重置页及便签服务错误的中英日韩文本。
 
@@ -42,9 +42,9 @@ pnpm --filter ai-ask-serv dev
 | `HAI_IAM_PASSWORDRESET_RESETURL` | 本机 `/reset-password` 地址 | 邮件中浏览器可访问的重置页绝对地址 |
 | `HAI_REACH_PROVIDERS_0_*` | 见示例 | SMTP 主机、端口、TLS、账号、密码与发件人 |
 
-Core 的 `env` 接受 `development` / `production` / `test` / `staging`；`dev` / `prod` 是环境文件模式名，不是 Core env 的合法值。默认开发可用本机内存缓存。生产启动受框架共享状态守卫保护，必须提供真实 Redis；未配置时启动失败，不降级到内存。便签业务支持 SQLite 与 PostgreSQL，MySQL 在初始化阶段明确拒绝。生产模式同时需要 PostgreSQL 与 Redis；SQLite 自动化与隔离 PostgreSQL / Redis 的真实 production 模式专项均已通过；真实生产部署与多副本尚未验收。
+Core 的 `env` 接受 `development` / `production` / `test` / `staging`；`dev` / `prod` 是环境文件模式名，不是 Core env 的合法值。默认开发可用本机内存缓存。生产启动受框架共享状态守卫保护，必须提供真实 Redis；未配置时启动失败，不降级到内存。便签业务支持 SQLite 与 PostgreSQL，MySQL 在初始化阶段明确拒绝。生产 Redis 还承担 IAM 登录失败计次和访问控制缓存，应启用可靠持久化并使用 `noeviction`。
 
-默认 SQLite 文件及已有 IAM / `ai_ask_notes` 表结构保持原样，`data/` 已随包移动并保留。新建表的时间戳使用 BIGINT，兼容 PostgreSQL 毫秒时间；已存在 SQLite 表不会被改写。请备份整个数据目录，生产将路径指向持久卷。HTTP bearer 认证的生产连接需由部署入口提供 TLS；当前客户端没有启用 Hai 应用层加密传输，`_serv.yml` 显式设为 `transport: false`。
+便签表的时间戳使用 BIGINT，以支持 PostgreSQL 毫秒时间。HTTP bearer 认证的生产连接需由部署入口提供 TLS。当前客户端走该连接，`_serv.yml` 显式设为 `transport: false`。
 
 ## 协议与同步规则
 
@@ -60,15 +60,31 @@ Core 的 `env` 接受 `development` / `production` / `test` / `staging`；`dev` 
 
 IAM 处理密码策略、登录失败锁定、会话和令牌刷新，不创建默认管理员账号。默认密码至少 8 位并包含大小写字母和数字。重置页的长度约束直接使用 IAM 已生效的密码策略，表单按实际流量限制为 4 KiB，超限会中止读取。启用 SMTP 后，重置邮件提供一次性链接，浏览器表单提交后由 IAM 校验、限时和单次消费，并撤销旧会话。未启用邮件时标准 API 明确返回不可用，不把日志输出当作邮件送达。
 
-## beta.35 的原子接口适配
+## beta.38 的 IAM 与邮件
 
-当前依赖固定为已发布的 Hai `1.0.0-beta.35`，不调用框架工作目录的未发布源码。标准 Serv 的 `users.update` 在该版本仍先更新资料、再同步角色；角色失败时资料不会撤销。本应用仅覆盖这条已有路由，改用公开的 `iam.user.updateUserWithRoles`，保留原 HTTP 契约、`iam.users.write` 权限、`iam.users.update` 敏感操作验证及 IAM 审计钩子，其余 IAM procedure 继续使用框架实现。框架标准 Serv 接入同一原子 API，并通过本应用权限、二次认证及回滚回归后，可删除 `iam-procedures.ts` 的适配。
+IAM HTTP 路由由 `serv.createIamProcedures({ iam })` 装配。标准 `users.update` 通过 `iam.user.updateUserWithRoles` 原子更新资料与角色，继续检查 `iam.users.write` 权限和 `iam.users.update` 敏感操作凭据。
 
-beta.35 的一次性能力票据由 IAM 使用摘要缓存键和原子比较消费，用途错误不会消耗原票据。应用沿用标准二次认证和密码重置接口，不创建第二份票据状态，也不把密码重置令牌与能力票据混用。测试覆盖敏感操作凭据单次消费、错误用途保留、角色失败时资料回滚，以及重置表单并发提交只有一次成功。
+IAM 管理二次认证和密码重置的一次性凭据。密码重置邮件由 IAM 通过 Reach 立即发送。连接数据库时，Reach 只在敏感投递历史中保存投递元数据，收件人、主题、正文和重置令牌均不落入历史。测试覆盖敏感操作凭据单次消费、错误用途保留、角色失败时资料回滚，以及重置表单并发提交只有一次成功。
 
-## 数据迁移边界
+## beta.38 数据基线
 
-旧版 Supabase 账号与 Hai 账号不同。升级前用旧版拉取所需云端便签并备份本地应用数据；升级后注册 Hai 账号，同步现有本地便签。仅在旧云端的数据需先下载或由管理员导出，服务不会自动读取或删除旧 Supabase 项目。待所需数据核对完成后再处置旧项目。
+首次运行 beta.38 使用全新数据库和缓存。开发和测试使用新的 SQLite 文件与内存缓存，生产使用全新的 PostgreSQL 数据库与 Redis 缓存。beta.35 账号、云端便签及 IAM 缓存不在本次升级中迁移。
+
+### 生产首次启动
+
+启动服务前，为每个使用的 Redis 命名空间建立 IAM 读缓存标记。准备私有文件 `private-cache.json`，填入服务实际使用的 Redis Cache 配置。Redis 主库、逻辑库以及 `keyPrefix` 必须与服务一致，`keyPrefix` 对应服务的 `HAI_CACHE_KEYPREFIX`。从工程根运行预检。
+
+```sh
+node ./node_modules/@h-ai/iam/dist/read-cache-maintenance.js --cache private-cache.json
+```
+
+新命名空间的预检返回 `epoch: "missing"`。确认服务尚未启动且没有并发写入，再运行初始化。
+
+```sh
+node ./node_modules/@h-ai/iam/dist/read-cache-maintenance.js --cache private-cache.json --apply --expect-epoch missing --writers-drained
+```
+
+确认返回 `success: true`、新 `epoch` 和 `writers: 0` 后启动服务。标记缺失或无效时，IAM 读取回源数据库，受保护的写入会失败。恢复已有标记时，先停止相关写入口与后台任务，在数据库主库确认事务均已结束，再以预检返回的代次执行维护。参见 [Hai IAM 读缓存恢复说明](https://github.com/hai-series/hai-framework/blob/v1.0.0-beta.38/docs/usage/data/iam.md#iam-read-cache-recovery)。
 
 ## 验证
 

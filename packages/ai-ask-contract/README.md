@@ -8,4 +8,4 @@
 
 本包没有独立运行配置或数据库表。协议与数据行为见 [服务说明](../ai-ask-serv/README.md)。
 
-Hai beta.35 升级保持既有 IAM 与便签 HTTP 路径、输入和响应形状；事务及 IAM 原子更新属于服务端实现，不另建契约或服务端源码导出。
+Hai beta.38 的 IAM HTTP 路径及输入输出定义来自 `@h-ai/api-contract`。便签契约与服务端事务独立，IAM 资料和角色原子更新由标准 Serv procedure 实现。

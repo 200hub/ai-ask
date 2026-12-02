@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { apiClient } from '@h-ai/api-client'
 import { core } from '@h-ai/core'
+import { reldb } from '@h-ai/reldb'
 import { serv } from '@h-ai/serv'
 import { syncContract } from 'ai-ask-contract'
 import { expect, it, vi } from 'vitest'
@@ -16,7 +17,7 @@ function checked<T>(result: HaiResult<T>): T {
   return result.data
 }
 
-it('delivers a real SMTP reset link, accepts the browser form, and consumes the token once', async () => {
+it('delivers an SMTP reset link without persisting it and consumes the token once', async () => {
   core.logger.setLevel('warn')
   const sockets = new Set<Socket>()
   let resolveMessage!: (message: string) => void
@@ -98,6 +99,11 @@ it('delivers a real SMTP reset link, accepts the browser form, and consumes the 
     const url = new URL(href!)
     const token = url.searchParams.get('token')
     expect(token).toBeTruthy()
+    // Reach 在投递成功后异步登记元数据。只读取脱敏断言，避免泄露异常行内容。
+    await expect.poll(async () => checked(await reldb.sql.get<{ status: string, redacted: number }>(`
+      SELECT status, to_addr = '' AND subject IS NULL AND body IS NULL AND vars_json IS NULL AND extra_json IS NULL AS redacted
+      FROM hai_reach_send_log WHERE template = ?
+    `, ['password_reset']))).toEqual({ status: 'sent', redacted: 1 })
     const page = await fetch(`${origin}${url.pathname}${url.search}`, { headers: { 'accept-language': 'en-US' } })
     expect(page.status).toBe(200)
     expect(page.headers.get('cache-control')).toBe('no-store')

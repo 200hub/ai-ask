@@ -687,18 +687,31 @@ test('native Todo and Markdown notes survive pause and restart', async () => {
     await expect(todo.locator('time[datetime="2026-11-20"]')).toBeVisible()
     await screenshot(todo, testInfo, 'todo-note')
 
-    const position = { x: 180, y: 200 }
+    const primaryDisplay = (await displayTopology()).monitors.find(display => display.primary)
+    expect(primaryDisplay).toBeDefined()
+    const origin = primaryDisplay!.workArea
+    const position = { x: origin.x + 180, y: origin.y + 200 }
     const noteId = noteIdFromUrl(todo)
-    await expect.poll(async () => {
-      await invoke(todo, 'plugin:window|set_position', { label, value: { Physical: position } })
-      const config = JSON.parse(await readFile(resolve(dataDirectory!, 'config.json'), 'utf8'))
-      return config[`note_bounds_${noteId}`]?.monitor
-    }, { intervals: [350, 650, 1000] }).toBeTruthy()
+    await invoke(todo, 'plugin:window|set_position', { label, value: { Physical: position } })
     await expect.poll(() => invoke(todo, 'plugin:window|outer_position', { label })).toEqual(position)
+    const scale = await invoke<number>(todo, 'plugin:window|scale_factor', { label })
+    // 暂停会隐藏窗口，先确认本次移动已写入对应显示器的几何快照。
     await expect.poll(async () => {
-      const config = JSON.parse(await readFile(resolve(dataDirectory!, 'config.json'), 'utf8'))
-      return config[`note_bounds_${noteId}`]?.monitor
-    }).toBeTruthy()
+      try {
+        const config = JSON.parse(await readFile(resolve(dataDirectory!, 'config.json'), 'utf8'))
+        const saved = config[`note_bounds_${noteId}`]
+        const bounds = saved?.monitorBounds?.[saved.monitor]
+        if (!bounds)
+          return null
+        return {
+          x: origin.x + Math.round(bounds.x * scale),
+          y: origin.y + Math.round(bounds.y * scale),
+        }
+      }
+      catch {
+        return null
+      }
+    }).toEqual(position)
 
     await expect(enabled).toBeEnabled()
     await enabled.press('Space')

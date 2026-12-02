@@ -6,7 +6,7 @@ import type { ReldbConfig } from '@h-ai/reldb'
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { cache, CacheConfigSchema } from '@h-ai/cache'
-import { core, CoreConfigSchema, err, HaiConfigError, ok } from '@h-ai/core'
+import { core, CoreConfigSchema, HaiConfigError } from '@h-ai/core'
 import { crypto } from '@h-ai/crypto'
 import { iam, IamConfigSchema } from '@h-ai/iam'
 import { reach, ReachConfigSchema } from '@h-ai/reach'
@@ -39,7 +39,7 @@ const runtime = core.module.createRuntime([
         if (!loaded.success)
           return loaded
       }
-      return ok(undefined)
+      return core.ok(undefined)
     },
     close: () => {},
   },
@@ -48,7 +48,7 @@ const runtime = core.module.createRuntime([
     start: async () => {
       const config = core.config.getOrThrow<ReldbConfig>('db')
       if (config.type !== 'sqlite' && config.type !== 'postgresql') {
-        return err({
+        return core.err({
           ...HaiConfigError.CONFIG_VALIDATION_ERROR,
           message: 'AI Ask notes support SQLite and PostgreSQL database providers only',
           ext: { fields: ['HAI_DB_TYPE'] },

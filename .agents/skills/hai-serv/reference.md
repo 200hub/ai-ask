@@ -47,9 +47,6 @@ import { ai } from '@h-ai/ai'
 import { apiContract } from '@h-ai/api-contract'
 import { iam } from '@h-ai/iam'
 import { serv } from '@h-ai/serv'
-import { createAiProcedures } from '@h-ai/serv/features/ai'
-import { createIamProcedures } from '@h-ai/serv/features/iam'
-import { createStorageProcedures } from '@h-ai/serv/features/storage'
 import { storage } from '@h-ai/storage'
 
 // 组合三个内置领域，返回 HTTP 路由契约。
@@ -58,15 +55,15 @@ const contract = apiContract.create({ iam: apiContract.iam, storage: apiContract
 // 装配 procedures（每个 feature 对应 contract 中的一个领域）
 const procedures = {
   // 将已初始化 IAM 绑定到认证和管理过程，无权限的请求由过程拒绝。
-  iam: createIamProcedures({ iam }),
+  iam: serv.createIamProcedures({ iam }),
   // 将已初始化 storage 绑定到存储过程，拒绝任何不在当前用户键前缀下的请求。
-  storage: createStorageProcedures({
+  storage: serv.createStorageProcedures({
     storage,
     authorize: ({ context, keys }) => keys.every(key =>
       key.startsWith(`users/${encodeURIComponent(context.session.userId)}/`)),
   }),
   // 将已初始化 AI 服务绑定到匹配的 API 过程。
-  ai: createAiProcedures({ ai }),
+  ai: serv.createAiProcedures({ ai }),
 }
 
 // 创建 HTTP App 抽象；不要在应用导出类型里暴露 Hono
@@ -74,7 +71,7 @@ const procedures = {
 const app = serv.createApp({
   contract,
   procedures,
-  iam,
+  auth: { iam },
   http: {
     apiPrefix: '/api/v1',
     openapi: { path: '/openapi.json' },
@@ -115,7 +112,7 @@ const app = serv.createApp({
     openapi: security.exposeApiDocs ? servConfig.http.openapi : false,
     docs: security.exposeApiDocs ? servConfig.http.docs : false,
   },
-  iam,
+  auth: { iam },
   refreshCookie: { secure: security.secureRefreshCookie },
   middlewares: [{
     // 使用允许来源和配置的请求头、响应头生成 CORS 中间件，不匹配的来源不取得跨域授权。
@@ -131,17 +128,21 @@ const app = serv.createApp({
 
 - 生产环境 `cors.origin` 禁止为空或 `*`，启动时 fail-fast。
 - 普通 Web Origin 仅接受 HTTP(S)；原生 Origin 通过 `cors.nativeOrigins` 显式允许 HTTP(S)、Capacitor 或 Tauri。
-- Origin 按完整规范化值精确匹配，不使用前缀/后缀匹配。
+- Origin 按完整规范化值精确匹配。配置 `allowedHeaders` 时，预检只声明名单中的头部。将业务和客户端实际使用的头加入配置，例如 `X-Hai-Terminal`。普通 OPTIONS 继续路由。
 - 生产环境默认给刷新 Cookie 加 `Secure`，并关闭 OpenAPI 和 docs。受控内网或 VPN 的 HTTP 入口可在后端进程设置 `HAI_SERV_REFRESH_COOKIE_SECURE=false`，重启并重新登录。HTTP 会明文传输刷新凭据，生产 CORS 仍须配置完整的实际 Origin。
 
 ### 2.1 Audio WebSocket 安全接入
+
+审计员需要边生成边听报告摘要时，使用 `serv.createIamAudio({ ai, iam, config: settings.audio, permission: 'reports:read' })`。把返回的 `config` 交给 `serv.createApp({ audio })`，把 `issueTicket` 与 `apiContract.extensions.ai.audio.issueTicket` 挂在同一契约位置。报告页发送带访问令牌的 HTTP 请求取得 30 秒一次性票据，随后以 `wss:` 连接。工厂在消费票据时重新检查账号与权限，使用操作对应的默认模型。
+
+`audio.path` 是站点绝对路径。省略时取 `http.apiPrefix` 加 `/ai/audio`。受管 Fullstack 网关从同一配置转发 WebSocket Upgrade，网关不记录票据查询。为私有模型、音色或并发配额定制授权时，可直接装配下面的回调。
 
 ```typescript
 // 在已装配的 App 中挂载 AI 音频能力，使用应用提供的票据、授权与会话关闭回调。无效或未获授权的请求不能开启会话。
 const app = serv.createApp({
   contract,
   procedures,
-  iam,
+  auth: { iam },
   audio: {
     ai,
     verifyTicket: consumeAudioTicket, // 校验用途/时效并原子消费，返回 { session, grant? }（推荐 iam.ticket.consume）
@@ -155,12 +156,11 @@ const app = serv.createApp({
 - `verifyTicket` 返回 `HaiResult<AudioTicketVerification>`（`{ session, grant? }`）；`grant` 承载票据绑定的操作/模型/会话，供 `authorize` 交叉校验 `start` 未越权。
 - 每帧经运行时 Zod 校验并按严格状态机接受（识别只收音频、合成只收文本、`start`/`done` 各一次、`segmentId` 会话内唯一）；输入队列、消息积压、发送缓冲均有上限（`preAuthTimeoutMs`/`maxPendingMessages`/`maxSendBufferBytes` 等可调），超限或取消时以领域错误关闭并级联中止上游。
 - `authorize` 返回的 `AuthorizedAudioRequest` 是唯一会传给 `ai.audio` 的模型、音色与格式配置；未提供时客户端的付费参数会被忽略（若票据 `grant.model` 存在则采用之）。
-- IAM 权限、Persona、套餐配额和并发计数属于应用策略；框架提供校验与结束钩子，不硬编码业务权限名或存储。
+- IAM 权限、Persona、套餐配额和并发计数由应用管理。断连后才成功的授权也会触发结束钩子，Node 停机限时等待授权与释放。底层接收器按 `maxMessageBytes` 限制完整消息。
 
 ### 3. 扩展应用自有 contract + procedures
 
-`apiContract.create({...})` 接受任意 key——除了框架提供的 `iam/storage/ai`，应用可以挂入自己的领域 contract，
-客户端通过 `client.<key>.<procedure>(...)` 调用，类型完全推导自同一份 contract。
+先用 `apiContract.route(route)` 声明 HTTP 方法、业务路径和输入输出，再用 `apiContract.create(options)` 组合要挂载的领域。领域键用于代码访问，例如 `app.echo`，HTTP URL 来自显式声明的 `path` 和宿主的 `http.apiPrefix`。以下示例分开声明操作、绑定处理器和装配服务。契约入参见[声明单个操作](../hai-api-contract/reference.md#declare-routes)与[组合应用领域](../hai-api-contract/reference.md#compose-domains)。
 
 ```typescript
 // apps/api-service-contract/src/app-contract.ts
@@ -189,10 +189,10 @@ export const appContract = {
 
 ```typescript
 // src/server/procedures/app-procedures.ts
-import type { ServContext } from '@h-ai/serv'
+
 import { appContract } from '@h-ai/api-service-contract'
-import { ok } from '@h-ai/core'
-import { serv } from '@h-ai/serv'
+import { core } from '@h-ai/core'
+import { type ServContext, serv } from '@h-ai/serv'
 
 export function createAppProcedures(deps: { name: string, version: string }) {
   return serv
@@ -202,14 +202,14 @@ export function createAppProcedures(deps: { name: string, version: string }) {
     .context<ServContext>()
     // 公开 procedure：route 名只出现一次，handler 直接返回 HaiResult。
     // 将 info 绑定到成功结果，数据取应用提供的名称和版本。
-    .route('info', () => ok({ name: deps.name, version: deps.version }))
+    .route('info', () => core.ok({ name: deps.name, version: deps.version }))
     // 鉴权 procedure：guard 通过后 context.session 自动收窄为非空。
     // 选中 echo 过程以绑定后面的守卫和回调。
     .route('echo')
     // 要求会话存在，认证失败时不运行回显回调。
     .auth()
     // 为当前请求回显已校验的消息，并将会话用户 ID 写入成功结果。
-    .handle(({ input, context }) => ok({
+    .handle(({ input, context }) => core.ok({
       message: input.message,
       userId: context.session.userId,
     }))
@@ -231,20 +231,20 @@ const contract = apiContract.create({
 
 const procedures = {
   // 用已初始化的 IAM 创建对应的过程实现。
-  iam: createIamProcedures({ iam }),
+  iam: serv.createIamProcedures({ iam }),
   // 用已初始化的存储创建过程实现，传入的授权回调拒绝跨用户键。
-  storage: createStorageProcedures({
+  storage: serv.createStorageProcedures({
     storage,
     authorize: ({ context, keys }) => keys.every(key =>
       key.startsWith(`users/${encodeURIComponent(context.session.userId)}/`)),
   }),
   // 用已初始化的 AI 服务创建请求处理器。
-  ai: createAiProcedures({ ai }),
+  ai: serv.createAiProcedures({ ai }),
   app: createAppProcedures({ name: 'demo', version: '1.0.0' }),
 }
 
 // 将契约、过程及传入 HTTP/IAM 设置装配为 HTTP App。
-const app = serv.createApp({ contract, procedures, http, iam })
+const app = serv.createApp({ contract, procedures, http, auth: { iam } })
 ```
 
 注意要点：
@@ -269,11 +269,13 @@ export default { fetch: handler }
 
 ### 6. 通过 `config/_serv.yml` 管理 HTTP 配置
 
+Serv 的 `_serv.yml` 和 Kit 的 `_kit.yml` 都以 `http.trustedProxies` 和 `http.access` 配置可信代理及访问控制。两者都用 `transport` 设置密钥交换路径、双向明文上限和请求时间窗口。填写从站点根开始的 `transport.keyExchangePath`，默认 `/api/v1/_hai/key-exchange`。排除路径和逐路由容量同样使用实际请求路径。
+
 `@h-ai/serv` 不自己扫描 YAML；推荐由 `@h-ai/core` 统一加载，再用 `ServConfigSchema` 校验：
 
 ```typescript
 import { core } from '@h-ai/core'
-import { serv, ServConfigSchema } from '@h-ai/serv'
+import { ServConfigSchema, serv } from '@h-ai/serv'
 
 // 启动时读取 ./config，并按 ServConfigSchema 注册和校验 serv 配置。
 core.init({ configDir: './config', configSchemas: { serv: ServConfigSchema } })
@@ -294,11 +296,10 @@ const app = serv.createApp({
   transport: servConfig.transport === false
     ? undefined
     : {
+        ...servConfig.transport,
         crypto,
         serverKeyRing,
         keyStore,
-        keyExchangePath: servConfig.transport.keyExchangePath,
-        excludePaths: [...servConfig.transport.excludePaths],
       },
 })
 ```
@@ -322,7 +323,7 @@ http:
     readyPath: /ready
 
 transport:
-  keyExchangePath: /_hai/key-exchange
+  keyExchangePath: /api/v1/_hai/key-exchange
   excludePaths:
     - /health
     - /ready
@@ -331,7 +332,7 @@ transport:
     - /_hai/scalar.js
 ```
 
-认证协议仅支持 v2：独立随机 SM4-CBC 密钥和 HMAC-SM3 密钥由 SM2 封装，先验签、再验证 MAC，最后解密 CBC。请求由客户端私钥签名，响应由所选服务端版本签名。认证字段包括 version、direction、serverKeyId、clientId、128 位随机 requestId（兼 nonce）、issuedAt、HTTP method、pathname + 原始 search 的 SM3 pathHash，以及响应 status。请求默认有效期为 5 分钟，客户端时间最多可领先服务器 30 秒。服务端可用 `maxRequestAgeSeconds`（1～600）和 `maxFutureSkewSeconds`（0～300）调整，单位为整数秒。共享 registry 原子消费 (clientId, requestId)，nonce 保留到 issuedAt + 11 分钟，覆盖最长可配窗口及节点时钟差，存储故障拒绝请求。Redis 必须保留有效 nonce，使用 noeviction/可靠持久化策略；各节点时钟须同步。此能力防止同一传输消息重放，业务重试仍需自己的幂等键。
+认证协议仅支持 v2：独立随机 SM4-CBC 密钥和 HMAC-SM3 密钥由 SM2 封装，先验签、再验证 MAC，最后解密 CBC。请求由客户端私钥签名，响应由所选服务端版本签名。认证字段包括 version、direction、serverKeyId、clientId、128 位随机 requestId（兼 nonce）、issuedAt、HTTP method、pathname + 原始 search 的 SM3 pathHash，以及响应 status。请求默认有效期为 5 分钟，客户端时间最多可领先服务器 30 秒。服务端可用 `maxRequestAgeSeconds`（1～3600）和 `maxFutureSkewSeconds`（0～1800）调整，单位为整数秒。共享 registry 原子消费 (clientId, requestId)，nonce 保留到 issuedAt + 61 分钟，写入后最长保留 91 分钟，覆盖最长可配窗口及节点时钟差，存储故障拒绝请求。Redis 必须保留有效 nonce，使用 noeviction/可靠持久化策略；各节点时钟须同步。此能力防止同一传输消息重放，业务重试仍需自己的幂等键。
 
 在 `_serv.yml` 的 `transport` 块配置时间窗口，将字段传给服务端 transport 装配。校时提示与 `TransportTimeError.serverTime` 见 [Crypto 参考](../hai-crypto/reference.md)。
 
@@ -342,9 +343,9 @@ transport:
 ### `serv.createApp(options)` — 创建 HTTP App 抽象
 
 ```ts
-import type { CreateServAppOptions, ServContext } from '@h-ai/serv'
+
 import { apiContract } from '@h-ai/api-contract'
-import { serv } from '@h-ai/serv'
+import { type CreateServAppOptions, type ServContext, serv } from '@h-ai/serv'
 
 // 最小服务使用默认健康检查；业务路由由真实 contract/procedures 扩展。
 // 创建空的业务契约，用于只验证服务的基础入口。
@@ -360,35 +361,25 @@ const options: CreateServAppOptions<typeof contract, typeof procedures> = {
 const app = serv.createApp(options)
 ```
 
-### `apiContract.route` / `serv.implement` — contract 与运行时分层
+<a id="apicontractroute--servimplement--contract-与运行时分层"></a>
 
-应用代码不要直接 `import { oc } from '@orpc/contract'` 或 `import { implement } from '@orpc/server'`。
-contract 路由统一用 `@h-ai/api-contract` 定义，procedure 运行时统一用 `@h-ai/serv` 实现：
+### `serv.implement(contract)` — 给已声明的操作绑定处理器
 
-```typescript
-import { apiContract } from '@h-ai/api-contract'
-import { serv } from '@h-ai/serv'
+传入含 `preview` 操作的 `widgetContract`。该对象来自[共享契约示例](../hai-api-contract/reference.md#declare-routes)。`serv.implement(...).route('preview', handler)` 的参数是对象内的操作键；它绑定处理函数，业务 URL 仍由先前的 `apiContract.route({ method, path })` 声明。
 
-// 等价于 oc.route(...)，但不让应用感知 @orpc/contract
-// 创建 POST /x 路由的契约描述，指定操作 ID 和分组。
-const route = apiContract.route({ method: 'POST', path: '/x', operationId: 'x', tags: ['x'] })
+```ts
+import { core } from '@h-ai/core'
+import { type ServContext, serv } from '@h-ai/serv'
+import { widgetContract } from './widget-contract.js'
 
-const procedures = serv
-  // 为应用契约创建过程构造器。
-  .implement(appContract)
-  // 将过程运行上下文指定为 ServContext。
+// 绑定 preview 操作。请求先经过契约输入校验，再返回规范化后的名称。
+const widgets = serv.implement(widgetContract)
   .context<ServContext>()
-  // 绑定 info 与应用提供的信息处理器。
-  .route('info', infoHandler)
-  // 选中 echo 过程，为其配置认证和实现。
-  .route('echo')
-  // 要求当前请求通过认证。失败时阻止后续回显。
-  .auth()
-  // 将调用转给应用提供的回显处理器。
-  .handle(echoHandler)
-  // 完成映射供 App 注册。
+  .route('preview', ({ input }) => core.ok({ name: input.name }))
   .build()
 ```
+
+把 `widgets` 传给 `serv.createApp` 的 `procedures.widgets`，并在应用契约中使用同名领域键。若需要中间件或测试所用的请求路径，调用 `apiContract.pathOf(widgetContract.preview)` 读取已声明的单个操作，随后添加宿主前缀。
 
 ### 传输加密
 
@@ -411,7 +402,7 @@ const app = serv.createApp({
   transport: {
     crypto,
     serverKeyRing,
-    // keyExchangePath 默认 '/_hai/key-exchange'
+    // keyExchangePath 默认 '/api/v1/_hai/key-exchange'
     keyStore, // 已连接的基于 @h-ai/cache 的 Redis registry。
   },
 })
@@ -447,11 +438,11 @@ await apiClient.init({
 **上下文工厂优先级**（`context.session` 填充来源）：
 
 1. 显式 `createContext`（高级场景：多租户、额外字段）
-2. `verifyToken`（逃脱口：使用非 @h-ai/iam 的认证服务）
-3. `iam.auth.verifyToken`（推荐：传入 `iam` 后自动启用）
+2. `auth.verifyToken`（自定义校验：使用非 @h-ai/iam 的认证服务）
+3. `iam.auth.verifyToken`（推荐：传入 `auth.iam` 后自动启用）
 4. 默认 `parseRequestContext`：仅解析请求元数据，`session` 为 `undefined`
 
-> ⚠️ `verifyToken` 会在每次请求调用（不缓存）；verifyToken 失败或抛错统一收敛为 `session=undefined`，由 route 的 `.auth()` / `.permission()` / `.role()` 返回失败 HaiResult，`error.httpStatus=401`；普通 procedure 的 HTTP 响应默认仍为 200。
+> 携带访问令牌的请求会调用 `verifyToken`。没有令牌或校验返回有效 4xx 时，受保护 procedure 返回 `error.httpStatus=401` 的失败 HaiResult。校验依赖故障中止请求，由 `createApp` 返回带追踪编号的 HTTP 5xx。
 
 ### 链式 procedure guard
 
@@ -498,16 +489,18 @@ const procedures = serv
 `@h-ai/serv` 的 pipeline 分三层：
 
 1. **HTTP middleware 层**：通过 `serv.createApp({ middlewares })` 注入 HTTP middleware
-2. **context 层**：通过 `verifyToken` / `createContext` / `serv.buildAuthContextFactory()` 自定义请求上下文
+2. **context 层**：通过 `auth.verifyToken` / `createContext` / `serv.buildAuthContextFactory()` 自定义请求上下文
 3. **route guard 层**：通过 `.auth()` / `.permission()` / `.role()` 声明认证授权
 
 #### HTTP middleware
 
+请求限流通过 `serv.createApp({ http: { rateLimit } })` 启用。默认 `false`，窗口默认 60000 毫秒，容量默认 100 次。应用将 `core.access.createCacheRateLimitStore(cache, { namespace })` 创建的原子存储传入 `rateLimit.store`。同一可信 IP 在同一窗口内跨路由共用额度，多节点用同一 Redis 和命名空间。第 101 次计数返回 429，按 `Retry-After` 等待后再次请求。存储故障返回 503。密钥交换也计数，预检和内置探针单独处理。单进程开发可用 `core.access.createMemoryRateLimitStore()`。
+
 适用于请求日志、trace、限流、CORS、租户头校验等 **HTTP 层** 横切逻辑，也可挂载不适合进入 JSON/oRPC contract 的 WebSocket、文件和二进制端点。常见 CORS 场景可直接复用 `serv.cors(...)`：
 
 ```typescript
-import type { ServMiddleware } from '@h-ai/serv'
-import { serv } from '@h-ai/serv'
+
+import { type ServMiddleware, serv } from '@h-ai/serv'
 
 const requestMetrics: ServMiddleware = async (c, next) => {
   const startedAt = Date.now()
@@ -557,7 +550,7 @@ const app = serv.createApp({
 执行顺序为：`securityHeaders` → 内置 CORS 响应包装/握手和预检策略 → `transport`（若启用）/请求策略 → 普通 `middlewares` → health/refresh-cookie/OpenAPI/docs/oRPC routes。
 
 - 普通 `middlewares` 在解密和策略之后执行，提前响应仍受访问策略和响应加密约束。二进制端点显式加入 transport.excludePaths；内置 CORS 预检和密钥交换也执行策略。
-- 公开只读文件优先使用 `serv.storageAssets(...)`；应用仍须显式提供 key/MIME 白名单、缓存与跨域策略，框架不内置头像等业务概念。
+- 公开只读文件优先使用 `serv.storageAssets(...)`；应用仍须显式提供 key/MIME 白名单、缓存与跨域策略，对象最多 5 MiB，超限返回 404。
 - 资源 GET 使用同一次读取中的 MIME、ETag 和正文，HEAD 只读元数据。需要定制 Storage 适配器时，提供 `file.head()` 和 `file.getStreamWithMetadata()`。
 - 私有资源、Range 下载或动态授权继续使用自定义 middleware/procedure。
 - 若需要读取解密后的业务 body，请改用 context / procedure 层扩展。
@@ -588,7 +581,7 @@ const app = serv.createApp({
 
 选择建议：
 
-- 只换 token 校验实现：`verifyToken`
+- 只换 token 校验实现：`auth.verifyToken`
 - 在默认认证上下文之上追加字段：`buildAuthContextFactory(...) + createContext`
 - 完全接管上下文构造：`createContext`
 
@@ -626,7 +619,7 @@ HTTP 审计、限流、CORS、租户头校验等跨 route 能力继续放在
 | 失败来源                                           | HTTP 响应 | 结果判定                                                                  |
 | -------------------------------------------------- | --------- | ------------------------------------------------------------------------- |
 | procedure `.auth()` / `.permission()` / `.role()`  | 200       | `success=false`；`error.httpStatus` 为 401 / 403                          |
-| handler 返回 `err(...)` 或下游模块失败 HaiResult   | 200       | 检查 `success`、`error.code`，例如数据库查询错误的 `error.httpStatus=500` |
+| handler 返回 `core.err(...)` 或下游模块失败 HaiResult   | 200       | 检查 `success`、`error.code`，例如数据库查询错误的 `error.httpStatus=500` |
 | handler 未处理异常被 route 实现器捕获              | 200       | INTERNAL_ERROR 失败 HaiResult，`error.httpStatus=500`                     |
 | oRPC contract 输入 schema 校验失败（handler 之前） | 400       | 本地化失败体，`error.httpStatus=400` 与字段错误                           |
 | handler 内 `serv.validateInputOrFail(...)` 失败    | 200       | 失败 HaiResult，`error.httpStatus=400` 与字段错误                         |
@@ -638,8 +631,8 @@ SvelteKit 的 `kit.response.fromError` 根据归一化后的 `error.httpStatus` 
 按三层处理：
 
 1. **oRPC contract 输入校验**：进入 handler 前自动发生；`serv.createApp()` 会把默认英文 Zod 错误改写为本地化 `errors[]`。
-2. **handler 内二次校验**：对跨字段规则、数据库回读对象等适合 Zod 表达的场景，使用 `serv.validateInputOrFail(zodSchema, input, context.locale)`；简单业务规则直接 `err(...)` 即可。
-3. **业务/领域错误**：不要 throw 预期失败；直接返回 `err(...)`，并在**创建错误消息的那一层**用对应模块的 i18n getter 按 `context.locale` 出消息。
+2. **handler 内二次校验**：对跨字段规则、数据库回读对象等适合 Zod 表达的场景，使用 `serv.validateInputOrFail(zodSchema, input, context.locale)`；简单业务规则直接 `core.err(...)` 即可。
+3. **业务/领域错误**：不要 throw 预期失败；直接返回 `core.err(...)`，并在**创建错误消息的那一层**用对应模块的 i18n getter 按 `context.locale` 出消息。
 
 ```typescript
 import { serv } from '@h-ai/serv'
@@ -706,7 +699,7 @@ const spec = await serv.generateSpec(contract, {
 | `health`    | `{ path: '/health', readyPath: '/ready' }` | 健康与就绪检查端点                                                                                     |
 | `openapi`   | `false`                                    | OpenAPI JSON endpoint，显式开启                                                                        |
 | `docs`      | `false`                                    | Scalar 文档页，显式开启；在文档目录下挂载 `_hai/scalar.js`，页面使用相对脚本和 spec 地址；认证仍在后端执行 |
-| `transport` | `undefined`                                | 顶层配置；启用后默认挂载 `{apiPrefix}/_hai/key-exchange`                                               |
+| `transport` | `undefined`                                | 顶层配置；启用后默认挂载 `/api/v1/_hai/key-exchange`                                               |
 
 ```ts
 import type { ServHttpConfigInput } from '@h-ai/serv'
@@ -721,37 +714,76 @@ const http: ServHttpConfigInput = {
 
 ## Feature Procedures（默认实现）
 
-`serv.implement(...).context().route(...).build()` 同步返回普通 router，可直接按嵌套属性选取 `@h-ai/serv/features/iam` 等默认 procedures。挂载 contract 只包含实际选用的路由；不要为复用当前用户或刷新功能而同时开放注册、OTP 或通用管理入口。
+`serv.implement(...).context().route(...).build()` 同步返回普通 router。预置工厂返回的 procedures 也可按嵌套属性选取。挂载 contract 只包含实际选用的路由；不要为复用当前用户或刷新功能而同时开放注册、OTP 或通用管理入口。
 
-`@h-ai/serv` 内置了三个 feature 模块，开箱即用：
+从 `@h-ai/serv` 导入一次 `serv`，按需调用以下工厂。
 
-| 导入路径                      | 工厂函数                                          | 所需依赖                       |
-| ----------------------------- | ------------------------------------------------- | ------------------------------ |
-| `@h-ai/serv/features/iam`     | `createIamProcedures({ iam })`                    | `@h-ai/iam`                    |
-| `@h-ai/serv/features/storage` | `createStorageProcedures({ storage, authorize })` | `@h-ai/storage` + 资源授权策略 |
-| `@h-ai/serv/features/ai`      | `createAiProcedures({ ai })`                      | `@h-ai/ai`                     |
+| 工厂函数 | 所需依赖 |
+| --- | --- |
+| `serv.createIamProcedures({ iam })` | 已初始化的 `iam` |
+| `serv.createStorageProcedures({ storage, authorize })` | 已初始化的 `storage` 和资源授权策略 |
+| `serv.createAiProcedures({ ai })` | 已初始化的 `ai` |
+| `serv.createFeedbackProcedures({ feedback, resolveContext })` | 已初始化的 `feedback` 和可信范围解析函数 |
 
 `authorize` 从可信 `context.session` 校验资源所有者/租户，不能只信任客户端前缀；缺失策略时默认拒绝。列表会把 prefix 交给策略，空 prefix 不应获准全桶列举；批量全部授权后才执行。示例用户根为 `users/<编码后的 userId>/`，管理员跨用户访问必须显式授权。
 
 AI 默认 feature 把 objectId 绑定到可信 `context.session.userId`，客户端可省略；所有读写与记忆查询都使用授权后的主体。sessionId 与 objectId 组成复合会话，写入默认 sessionId 为 `default`。其它 objectId 默认被拒绝；跨用户管理需显式提供 `authorizeObject({ context, objectId, sessionId, operation })`，按可信权限及租户关系严格返回 true。
 
-`chats.createCompletion` 只提供非流式 JSON 输出，stream 字段无论 true/false 都在 procedure 前以 HTTP 400 拒绝。完整 function tools（嵌套 JSON Schema/strict）、tool_choice（auto/none/required/已定义函数名）和角色消息直接传给模型，不自动执行工具。工具结果必填 tool_call_id，不能把未知字段静默裁剪为看似成功。流式调用使用应用自己的 endpoint 与 ai.llm.chatStream 输出契约。
+`chats.createCompletion` 只提供非流式 JSON 输出，stream 字段无论 true/false 都在 procedure 前以 HTTP 400 拒绝。完整 function tools（嵌套 JSON Schema/strict）、tool_choice（auto/none/required/已定义函数名）和角色消息直接传给模型，不自动执行工具。工具结果必填 tool_call_id，不能把未知字段静默裁剪为看似成功。需要显示逐步生成的回复时，从 `serv.createAiStreamingProcedures()` 选取 `chats.streamCompletion`。
 
 ```typescript
 // 用初始化后的 AI 实例创建处理器。对象级操作还须通过本例中的 ai.manage 授权。
-const aiProcedures = createAiProcedures({
+const aiProcedures = serv.createAiProcedures({
   ai,
   authorizeObject: ({ context }) => context.session.permissions.includes('ai.manage'),
 })
 ```
+
+### 按业务能力选择路由
+
+继续从 `@h-ai/serv` 根入口导入 `serv`。将选择的 procedures 和 `apiContract.extensions` 中对应节点挂到相同路由树。业务授权回调从验证过的会话与服务端记录判断。
+
+| 工厂 | 真实使用场景 |
+| --- | --- |
+| `serv.createAiStreamingProcedures(deps)` | 聊天页逐段显示回复。为访问其他主体的会话显式核对权限。 |
+| `serv.createAiMemoryWriteProcedures(deps)` | 用户维护自己的助手记忆。清空需要可信的作用域授权。 |
+| `serv.createAiMediaProcedures(deps)` | 用户生成图片或语音。业务授权回调可检查权限、额度并选定模型。 |
+| `serv.createIamManagementProcedures(deps)` | 管理员读取角色权限或管理指定用户的 API Key。核对目标角色或用户的管理权限。 |
+| `serv.createStorageTransferProcedures(deps)` | 登录用户经业务服务器上传或下载私有文件。核对完整对象 key。 |
+| `serv.createAuditProcedures(deps)` | 审计员查看本租户的审计日志，归档另行核对权限和再鉴别。 |
+| `serv.createPaymentCloseOrderProcedures(deps)` | 后台关闭指定订单。授权回调从可信订单记录读取支付渠道及交易标识。 |
+
+聊天页只开放流式补全时，从已初始化的 AI 和 IAM 各取一项实际依赖。传输层开始后，客户端收到 SSE 事件，普通会话守卫会先检查用户身份。
+
+```ts
+import { apiContract } from '@h-ai/api-contract'
+import { type AiStreamingProcedureDeps, type ServIam, serv } from '@h-ai/serv'
+
+export function createChatApp(ai: AiStreamingProcedureDeps['ai'], iam: ServIam) {
+  const streamCompletion = apiContract.extensions.ai.chats.streamCompletion
+  // 用已初始化的流式聊天能力绑定共享端点。当前会话只能访问自己的主体数据。
+  const routes = serv.createAiStreamingProcedures({ ai })
+  return serv.createApp({
+    auth: { iam },
+    contract: { ai: { chats: { streamCompletion } } },
+    procedures: { ai: { chats: { streamCompletion: routes.chats.streamCompletion } } },
+    // 本例单次聊天请求最多 64 KiB。超限在建立事件流前被拒绝。
+    transportRoutes: [{ procedure: streamCompletion, maxRequestBytes: 64 * 1024 }],
+  })
+}
+```
+
+自定义 multipart、文件和 SSE 端点通过 `route(...).auth().handleTransport(handler)` 实现。每项 `serv.createApp({ transportRoutes })` 包含 `procedure`（具体契约节点）和 `maxRequestBytes`（HTTP 请求体上限）。生产在 HTTPS 入口发布。若应用启用框架加密，为这些方法和路径显式配置 `encryption: 'disabled'`。其他 JSON 端点的加密策略继续由宿主配置。
+
+Serv 与 Kit 按 HTTP 方法分发契约。显式 HEAD 操作返回自身的状态和响应头，正文为空。设置 `http.docs.requireAuth: true` 后，文档响应使用 `Cache-Control: private, no-store`。为文档页、OpenAPI JSON 和 Scalar 脚本保留不同的路径，并避开已挂载的 GET 和 HEAD 契约路径。
 
 ## 常见模式
 
 ### 自定义领域 procedure
 
 ```typescript
-import type { ServContext } from '@h-ai/serv'
-import { serv } from '@h-ai/serv'
+
+import { type ServContext, serv } from '@h-ai/serv'
 import { myContract } from './my-contract.js'
 
 export function createMyProcedures() {
@@ -794,9 +826,11 @@ const app = serv.createApp({
   contract: myAppContract,
   procedures: {
     // 用已初始化的 IAM 服务组装域过程。
-    iam: createIamProcedures({ iam }),
+    iam: serv.createIamProcedures({ iam }),
     widget: createMyProcedures(),
   },
+  // 应用从这个 IAM 服务派生请求认证上下文。
+  auth: { iam },
   http: { apiPrefix: '/api/v1' },
 })
 ```
@@ -807,7 +841,7 @@ route 实现器内置以下错误：
 
 | 错误码                          | 触发条件                                                        |
 | ------------------------------- | --------------------------------------------------------------- |
-| `HaiCommonError.UNAUTHORIZED`   | `.auth()`：`context.session` 为空（无 token 或 token 校验失败） |
+| `HaiCommonError.UNAUTHORIZED`   | `.auth()` 在缺少令牌或校验明确拒绝时返回 |
 | `HaiCommonError.FORBIDDEN`      | `.permission()` / `.role()`：无对应权限或角色                   |
 | `HaiCommonError.INTERNAL_ERROR` | route handler 抛出未处理异常                                    |
 
@@ -839,7 +873,7 @@ route 实现器内置以下错误：
 原生客户端匹配 `nativeTokenTransport.isRequest` 后，登录/注册/刷新响应保留轮换后的
 `refreshToken`，刷新请求从 `{ refreshToken }` body 读取，且不读写浏览器 Cookie。
 
-刷新失败经过同一公开错误投影，并记录英文关联日志；仅 401 认证失效会清除浏览器刷新 Cookie，限流、5xx 和缺失或非法状态保留凭据供稍后重试。未捕获的刷新异常返回安全的 HTTP 500 JSON，不公开内部 cause/ext。
+刷新失败保留浏览器 Cookie，以免竞争失败的响应清掉已轮换的新凭据。IAM 拒绝失效凭据，显式登出成功时清除 Cookie。原生刷新正文的明文上限为 16 KiB，超限返回 413。5xx 保留安全提示和追踪编号，实际原因写入服务端日志。验证 access token 的依赖故障也会返回安全 5xx，客户端不会自动刷新。
 
 若同时启用 `transport: { crypto, serverKeyRing, keyStore }`，`/auth/refresh` 也必须走加密链路；cookie-only 刷新请求允许空 body，服务端不要把 `Request.body === null` 误判为需要解密的请求体。
 
@@ -851,7 +885,7 @@ const app = serv.createApp({
   contract,
   procedures,
   http: { apiPrefix: '/api/v1' },
-  iam, // 顶层句柄：同时驱动 verifyToken 与 refresh
+  auth: { iam }, // IAM 同时验证会话与刷新令牌
   refreshCookie: {
     // cookieName?: string              默认 'hai_refresh_token'
     // maxAge?: number                  默认 30 * 24 * 3600（30 天）
@@ -865,11 +899,11 @@ const app = serv.createApp({
         && security.isNativeOrigin(request.headers.get('origin') ?? ''),
     },
   },
-  // ✅ 顶层 iam 同时为 access token 校验提供默认实现，无需再传 verifyToken
+  // ✅ auth.iam 同时提供 access token 校验与 refresh
 })
 ```
 
-> **逃脱口**：不使用 `@h-ai/iam` 时，可显式传入顶层 `verifyToken: token => myAuthService.verify(token)`。
+> **逃脱口**：不使用 `@h-ai/iam` 时，可传入 `auth.verifyToken`，返回 `HaiResult`。
 
 ### Cookie 规格
 

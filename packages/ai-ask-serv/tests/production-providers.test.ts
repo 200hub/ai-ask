@@ -1,7 +1,13 @@
 import type { HaiResult } from '@h-ai/core'
 import type { SyncedNoteRow } from 'ai-ask-contract'
+import { execFile } from 'node:child_process'
 import { once } from 'node:events'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import process from 'node:process'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { apiClient } from '@h-ai/api-client'
 import { HaiCommonError } from '@h-ai/core'
 import { HaiIamError, iam } from '@h-ai/iam'
@@ -30,6 +36,7 @@ it.skipIf(!postgresEndpoint || !redisEndpoint)('uses actual PostgreSQL and Redis
   if (!['redis:', 'rediss:'].includes(redis.protocol))
     throw new Error('HAI_TEST_REDIS_URL must use the Redis protocol')
   const runId = crypto.randomUUID()
+  const keyPrefix = `ai-ask-provider-test:${runId}:`
   const username = `provider-test-${runId}`
   const password = 'ProductionProviderTest123!'
   const client = apiClient.create(syncContract)
@@ -70,8 +77,20 @@ it.skipIf(!postgresEndpoint || !redisEndpoint)('uses actual PostgreSQL and Redis
     vi.stubEnv('HAI_DB_PASSWORD', decodeURIComponent(postgres.password))
     vi.stubEnv('HAI_CACHE_TYPE', 'redis')
     vi.stubEnv('HAI_CACHE_URL', redis.toString())
-    vi.stubEnv('HAI_CACHE_KEYPREFIX', `ai-ask-provider-test:${runId}:`)
+    vi.stubEnv('HAI_CACHE_KEYPREFIX', keyPrefix)
     vi.stubEnv('HAI_IAM_PASSWORDRESET_ENABLED', 'false')
+
+    // 使用 IAM 的维护入口初始化本用例独有的 Redis 前缀，此时尚无写入方。
+    const maintenance = fileURLToPath(new URL('./read-cache-maintenance.js', import.meta.resolve('@h-ai/iam')))
+    const configDirectory = await mkdtemp(join(tmpdir(), 'ai-ask-iam-test-'))
+    try {
+      const configFile = join(configDirectory, 'cache.json')
+      await writeFile(configFile, JSON.stringify({ type: 'redis', url: redis.toString(), keyPrefix }), { mode: 0o600 })
+      await promisify(execFile)(process.execPath, [maintenance, '--cache', configFile, '--apply', '--expect-epoch', 'missing', '--writers-drained'])
+    }
+    finally {
+      await rm(configDirectory, { recursive: true, force: true })
+    }
 
     await startServer()
     expect(reldb.config?.type).toBe('postgresql')

@@ -73,7 +73,7 @@ afterAll(async () => {
   }
 })
 
-it('retains authentication and permission guards on the atomic replacement route', async () => {
+it('enforces authentication and permission on the standard atomic update route', async () => {
   for (const [client, status] of [[anonymous, 401], [member, 403]] as const) {
     expect(await client.iam.users.update({ id: targetId, displayName: 'Unauthorized change' }))
       .toMatchObject({ success: false, error: { httpStatus: status } })

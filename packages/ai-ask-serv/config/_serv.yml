@@ -18,8 +18,10 @@ cors:
     - Content-Type
     - Accept-Language
     - X-Request-Client
+    - X-Request-Id
     - X-Hai-Terminal
     - X-Hai-Token-Transport
+    - X-Hai-Reauthentication
   exposedHeaders:
     - X-Request-Id
 # 当前客户端使用 HTTPS/Bearer；没有声明支持未接入的应用层加密传输。

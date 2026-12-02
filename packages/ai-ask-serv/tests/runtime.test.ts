@@ -1,6 +1,6 @@
 import type { CacheConfig } from '@h-ai/cache'
 import { cache, CacheConfigSchema } from '@h-ai/cache'
-import { core, err, HaiConfigError } from '@h-ai/core'
+import { core, HaiConfigError } from '@h-ai/core'
 import { crypto } from '@h-ai/crypto'
 import { iam } from '@h-ai/iam'
 import { reach } from '@h-ai/reach'
@@ -81,7 +81,7 @@ it('rejects local SQLite and memory cache in production without leaving initiali
 it('refuses a failed required configuration read after close even when a valid prior config is cached', async () => {
   await initializeModules()
   await closeModules()
-  const load = vi.spyOn(core.config, 'load').mockReturnValue(err(HaiConfigError.CONFIG_PARSE_ERROR, 'Required YAML parse failed'))
+  const load = vi.spyOn(core.config, 'load').mockReturnValue(core.err(HaiConfigError.CONFIG_PARSE_ERROR, 'Required YAML parse failed'))
   try {
     await expect(initializeModules()).rejects.toMatchObject({ cause: { ext: { module: 'configuration' } } })
     expect(reldb.isInitialized || cache.isInitialized || iam.isInitialized).toBe(false)

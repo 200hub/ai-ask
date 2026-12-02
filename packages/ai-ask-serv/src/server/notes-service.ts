@@ -1,6 +1,6 @@
 import type { DmlOperations } from '@h-ai/reldb'
 import type { SyncedNoteRow } from 'ai-ask-contract'
-import { err, HaiCommonError, ok } from '@h-ai/core'
+import { core, HaiCommonError } from '@h-ai/core'
 import { reldb } from '@h-ai/reldb'
 import { noteRowSchema } from 'ai-ask-contract'
 import { serverM } from './messages.js'
@@ -49,12 +49,12 @@ export async function listNotes(userId: string, sql: Pick<DmlOperations, 'query'
       return invalidStoredNote({ name: 'StoredNoteIdentityMismatch' })
     notes.push(parsed.data)
   }
-  return ok(notes)
+  return core.ok(notes)
 }
 
 function invalidStoredNote(cause: Record<string, unknown>) {
   // Serv 统一记录一次 5xx、添加追踪编号并隐藏内部诊断，服务层不重复输出。
-  return err(HaiCommonError.INTERNAL_ERROR, serverM('notes.invalidStoredData'), cause)
+  return core.err(HaiCommonError.INTERNAL_ERROR, serverM('notes.invalidStoredData'), cause)
 }
 
 export async function pushNotes(userId: string, notes: SyncedNoteRow[]) {

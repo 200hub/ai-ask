@@ -138,6 +138,19 @@ describe('hai sync service over real HTTP', () => {
     expect(response.ok).toBe(false)
     const allowed = await fetch(`${baseUrl}/auth/config`, { headers: { origin: 'http://tauri.localhost' } })
     expect(allowed.headers.get('access-control-allow-origin')).toBe('http://tauri.localhost')
+    const requestedHeaders = ['content-type', 'authorization', 'x-hai-terminal', 'x-request-client', 'x-request-id', 'x-hai-reauthentication']
+    const preflight = await fetch(`${baseUrl}/iam/users/test-user`, {
+      method: 'OPTIONS',
+      headers: {
+        'Origin': 'http://tauri.localhost',
+        'Access-Control-Request-Method': 'PUT',
+        'Access-Control-Request-Headers': requestedHeaders.join(', '),
+      },
+    })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('access-control-allow-origin')).toBe('http://tauri.localhost')
+    const allowedHeaders = preflight.headers.get('access-control-allow-headers')?.toLowerCase().split(',').map(header => header.trim())
+    expect(allowedHeaders).toEqual(expect.arrayContaining(requestedHeaders))
     const denied = await fetch(`${baseUrl}/auth/config`, { headers: { origin: 'https://untrusted.example' } })
     expect(denied.headers.get('access-control-allow-origin')).toBeNull()
   })

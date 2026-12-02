@@ -18,7 +18,7 @@ HTTP/UI 边界只对明确的有效 4xx 状态公开业务提示；错误缺少 
 - 使用 IAM 场景组件（登录/注册/密码/权限守卫/用户资料表单）
 - 使用 Storage 场景组件（文件上传/图片上传/头像上传/文件列表）
 - 使用 CRUD 场景组件（列表过滤、详情/编辑面板、删除确认）
-- 使用反馈收集、图片标注、分页管理与诊断详情；持久化闭环见 [hai-feedback](../hai-feedback/SKILL.md)
+- 使用反馈提交、分页列表、双向回复和附件；持久化闭环见 [hai-feedback](../hai-feedback/SKILL.md)
 - 渲染 AI 输出（Markdown / Mermaid 文档、代码产物预览）
 - 配置主题切换与 i18n 多语言
 - 多端平台检测与适配
@@ -32,7 +32,7 @@ HTTP/UI 边界只对明确的有效 4xx 状态公开业务提示；错误缺少 
 - **优先复用 `@h-ai/ui` 现有组件**，不要在 app 中重复实现同类按钮、表格、表单、弹层或场景页面。
 - **页面级文案与业务逻辑放在应用层**；`@h-ai/ui` 负责展示与交互，不承接业务服务、数据库访问或页面级 i18n 管理。
 - **场景组件自带内置中英日文文案**（如 IAM / CRUD / AI / Storage 场景），除非组件显式提供覆盖 prop，否则不要把页面翻译样板再传进去。
-- **自动导入不是全能魔法**：`toast`、类型导入和 `Range` 仍需显式 `import`；其它公开 Svelte 组件可交给 `autoImportHaiUi()`。
+- **自动导入不是全能魔法**：`toast`、类型导入和 `Range` 仍需显式 `import`；其它公开 Svelte 组件可交给 `ui.autoImport()`。
 - **移动端组件不是样式糖**：使用 `SafeArea` / `BottomNav` / `PullRefresh` / `ActionSheet` 时，务必同步引入 `design-tokens.css` 与 `mobile.css`。
 
 ## AI 使用顺序（先判断，再落地）
@@ -41,7 +41,7 @@ HTTP/UI 边界只对明确的有效 4xx 状态公开业务提示；错误缺少 
 
 至少检查以下四项：
 
-- SvelteKit 3 在 `vite.config.*` 的 `sveltekit({...})` 中设置预处理；纯 Svelte/Vite 使用 `svelte.config.*`。两者都先执行 `vitePreprocess()` 或其他样式/模板语言转换，再执行 `autoImportHaiUi()`；后者按整份 Svelte AST 定位实例脚本，不直接接受转换前的 SCSS/Pug，直接 markup 调用保持同步。
+- SvelteKit 3 在 `vite.config.*` 的 `sveltekit({...})` 中设置预处理；纯 Svelte/Vite 使用 `svelte.config.*`。两者都先执行 `vitePreprocess()` 或其他样式/模板语言转换，再执行 `ui.autoImport()`；后者按整份 Svelte AST 定位实例脚本，不直接接受转换前的 SCSS/Pug，直接 markup 调用保持同步。
 - 自动导入只补模板中实际使用且未被脚本或模板局部作用域绑定的组件；注释、textarea 与脚本字符串里的组件示例不触发导入。
 - `vite.config.*`：`ssr.noExternal` 包含 `@h-ai/ui` 和 `@h-ai/kit`，`optimizeDeps.exclude` 包含 `bits-ui`。
 - `app.css`：已导入 `global.css` / `theme.css`；移动端还要导入 `design-tokens.css` / `mobile.css`。
@@ -78,6 +78,7 @@ HTTP/UI 边界只对明确的有效 4xx 状态公开业务提示；错误缺少 
 | 在线代码浏览与检查 | `CodeWorkspace` | 两个读取回调接入文件树与多标签，按需添加工作区搜索、检查面板和选区操作 |
 | 移动端页面骨架 | `SafeArea` + `AppBar` + `BottomNav` | 原生壳页面优先这一套 |
 | AI 文档/Markdown 展示 | `MarkdownRenderer` / `AiDocumentEditor` | Mermaid、代码高亮、复制/下载已内置 |
+| ACP 会话交互 | [ACP 交互控件](#acp-交互控件) | 复用工具状态、计划、差异、终端和用户操作面板，宿主接入服务 |
 | 工具运行和产物编辑 | `ToolWorkspace` / `ArtifactWorkspace` | 按 [工作台接入](tool-workspaces.md) 连接表单、回调、版本和授权媒体，不在应用重写通用编辑器 |
 
 ### 4. 最后再决定是否自定义样式
@@ -117,7 +118,7 @@ Node adapter 使用 Crypto、Kit 或 IAM 时，还需将 `sm-crypto@0.5.8` 作�
 SvelteKit 3 的预处理、编译器和适配器统一配置在 Vite 插件；纯 Svelte/Vite 工程保留自己的 svelte.config.js。
 
 ```ts
-import { autoImportHaiUi } from '@h-ai/ui/auto-import'
+import { ui } from '@h-ai/ui/auto-import'
 import { haiOptimizeExclude, haiPrebundledDeps } from '@h-ai/ui/vite'
 import adapter from '@sveltejs/adapter-node'
 import { sveltekit } from '@sveltejs/kit/vite'
@@ -129,7 +130,7 @@ export default defineConfig({
   plugins: [
     sveltekit({
       // 在构建时安装 UI 自动导入预处理器，为模板中使用的 Hai 组件补 import。
-      preprocess: [vitePreprocess(), autoImportHaiUi()],
+      preprocess: [vitePreprocess(), ui.autoImport()],
       compilerOptions: { runes: true },
       adapter: adapter(),
       paths: { relative: false },
@@ -206,19 +207,19 @@ export default defineConfig({
 ### 6. 平台检测
 
 ```typescript
-import { detectPlatform, isMobile, isNativeApp, usePlatform } from '@h-ai/ui'
+import { ui } from '@h-ai/ui'
 
 // 一次性检测
 // 根据当前环境检测运行平台，返回 ios、android 或 web。
-const platform = detectPlatform() // 'ios' | 'android' | 'web'
+const platform = ui.detectPlatform() // 'ios' | 'android' | 'web'
 // 判断当前设备是否为移动设备，返回布尔值。
-const mobile = isMobile() // boolean
+const mobile = ui.isMobile() // boolean
 // 判断是否运行在原生 App 宿主中，返回布尔值。
-const native = isNativeApp() // boolean（Capacitor 环境）
+const native = ui.isNativeApp() // boolean（Capacitor 环境）
 
 // Svelte 5 响应式（组件中使用）
 // 返回可在 Svelte 中响应式读取的平台、移动端和原生宿主状态。
-const p = usePlatform()
+const p = ui.usePlatform()
 // p.platform / p.isMobile / p.isNative
 ```
 
@@ -269,84 +270,72 @@ const p = usePlatform()
 | `Skeleton`   | `variant`, `count`, `animation`                                    | 骨架屏        |
 | `Empty`      | `title`, `description`, `icon`                                     | 空状态        |
 
-从 `@h-ai/ui` 接入 `ScheduleInput`，将 `x-hai-input` 经 `normalizeScheduleInputConfig` 后用于 `config`。默认北京时间，明确指定其他 IANA 时区可得到对应日期的 UTC 偏移。通过 `name` 提交 ISO 或五段 Cron 字符串。纯 Node schema 处理可导入 `@h-ai/ui/components/compounds/schedule-input`。
+从 `@h-ai/ui` 接入 `ScheduleInput`，将 `x-hai-input` 经 `ui.normalizeScheduleInputConfig` 后用于 `config`。默认北京时间，明确指定其他 IANA 时区可得到对应日期的 UTC 偏移。通过 `name` 提交 ISO 或五段 Cron 字符串。纯 Node schema 处理可导入 `@h-ai/ui/components/compounds/schedule-input`。
 
 滚动或裁剪容器中的 `Dropdown` 使用默认 `click` 或 `hover` 触发，菜单挂载到 `body`。由调用方控制开关时，使用 `trigger='manual'`，通过 `class` 切换 `dropdown-open` 显示内联菜单。`Popover` 默认挂载到 `body`，`click` 模式下键盘打开后焦点进入面板，Escape 关闭并返回触发控件。
 
 #### 移动端组合组件（7 个）
 
-| 组件             | Props 要点                                                                    | 说明             |
-| ---------------- | ----------------------------------------------------------------------------- | ---------------- |
-| `SafeArea`       | `top`, `bottom`, `left`, `right`                                              | 安全区域容器     |
-| `AppBar`         | `title`, `backHref`, `onback`, `fixed`, `transparent`, snippet `left`/`right` | 顶部导航栏       |
-| `BottomNav`      | `items: BottomNavItem[]`, `active`                                            | 底部导航栏，客户端挂载后启用按钮 |
-| `ActionSheet`    | `open`, `title`, `items: ActionSheetItem[]`, `cancelText`, `onselect`         | 底部弹出操作面板 |
-| `PullRefresh`    | `refreshing`, `onrefresh`, `threshold`, `pullText`, `releaseText`             | 下拉刷新         |
-| `InfiniteScroll` | `loading`, `finished`, `threshold`, `onload`, `loadingText`, `finishedText`   | 无限滚动加载     |
-| `SwipeCell`      | `leftActions`, `rightActions: SwipeCellAction[]`, `threshold`                 | 滑动操作单元格   |
+| 组件 | Props 要点 | 说明 |
+| --- | --- | --- |
+| `SafeArea` | `position: 'top' / 'bottom' / 'all'` | 需要引入移动样式，默认预留四边 |
+| `AppBar` | `title`、`fixed`、`safeArea`、`leading` 和 `trailing` snippets | 顶部导航栏，返回等操作由宿主提供 |
+| `BottomNav` | `items: BottomNavItem[]`、`active`、`onchange(id)` | 导航项使用 `id` 标识，宿主负责切换内容或页面 |
+| `ActionSheet` | `open`、`items: ActionSheetItem[]`、`onselect(id)`、`onclose` | 底部操作面板，宿主在关闭回调更新 `open` |
+| `PullRefresh` | `onrefresh`、`threshold`、`pullText`、`releaseText` | 下拉刷新，失败后复位并可重试 |
+| `InfiniteScroll` | `hasMore`、`threshold`、`onloadmore`、`loadingText`、`noMoreText` | 页面或列表接近末尾时请求下一页 |
+| `SwipeCell` | `actions: SwipeCellAction[]`、`onaction(id)` | 向左滑动，显示右侧操作 |
 
-**移动端组件用法示例**：
+在应用根布局的样式入口引入 `@h-ai/ui/styles/mobile.css`。以下示例在点击导航时切换当前页签，下拉刷新完成后显示更新状态。实际业务可将这两个回调连接到导航和查询。
 
 ```svelte
-<script lang="ts">
+<script lang='ts'>
+  import { AppBar, BottomNav, PullRefresh, SafeArea } from '@h-ai/ui'
   import type { BottomNavItem } from '@h-ai/ui'
 
-  const navItems: BottomNavItem[] = [
-    { key: 'home', label: '首页', icon: 'tabler:home', href: '/' },
-    { key: 'discover', label: '发现', icon: 'tabler:compass', href: '/discover' },
-    { key: 'profile', label: '我的', icon: 'tabler:user', href: '/profile' },
+  const items: BottomNavItem[] = [
+    { id: 'home', label: '首页', iconClass: 'icon-[tabler--home]' },
+    { id: 'orders', label: '订单', iconClass: 'icon-[tabler--list]' },
   ]
+  let active = $state('home')
+  let refreshed = $state(false)
+
+  async function refresh() {
+    refreshed = true
+  }
 </script>
 
-<!-- 为本页内容预留顶部和底部安全区。 -->
-<SafeArea top bottom>
-  <!-- 显示首页标题栏。 -->
-  <AppBar title="首页" />
-  <!-- 用户下拉时调用应用的 loadData，refreshing 绑定同步进行中的状态。 -->
-  <PullRefresh bind:refreshing onrefresh={loadData}>
-    <main class="p-4">
-      <!-- 页面内容 -->
-    </main>
+<SafeArea position='all'>
+  <AppBar title={active === 'home' ? '首页' : '订单'} fixed={false} safeArea={false} />
+  <PullRefresh onrefresh={refresh}>
+    <p class='p-4'>{refreshed ? '已刷新' : '下拉刷新列表'}</p>
   </PullRefresh>
-  <!-- 渲染三个指定的底部导航项，并高亮 home。 -->
-  <BottomNav items={navItems} active="home" />
+  <BottomNav {items} {active} safeArea={false} onchange={id => { active = id }} />
 </SafeArea>
 ```
 
-**ActionSheet 用法**：
+##### 底部菜单和滑动操作
+
+`ActionSheet` 的 `onselect` 与 `SwipeCell` 的 `onaction` 接收操作 ID。依 ID 调用宿主逻辑，例如将当前订单标记为待归档。确认和授权由宿主处理。
 
 ```svelte
-<script lang="ts">
-  import type { ActionSheetItem } from '@h-ai/ui'
+<script lang='ts'>
+  import type { ActionSheetItem, SwipeCellAction } from '@h-ai/ui'
+  import { ActionSheet, Button, SwipeCell } from '@h-ai/ui'
 
-  let showActions = $state(false)
-  const actions: ActionSheetItem[] = [
-    { key: 'camera', label: '拍照' },
-    { key: 'album', label: '从相册选择' },
-    { key: 'delete', label: '删除', destructive: true },
-  ]
+  let open = $state(false)
+  let selected = $state('')
+  const items: ActionSheetItem[] = [{ id: 'receipt', label: '下载回执' }]
+  const actions: SwipeCellAction[] = [{ id: 'archive', label: '归档', variant: 'warning' }]
 </script>
 
-<!-- 根据 showActions 显示操作菜单，选择动作时把对应项目交给 handleAction。 -->
-<ActionSheet bind:open={showActions} title="选择操作" items={actions} onselect={handleAction} />
-```
-
-**SwipeCell 用法**：
-
-```svelte
-<script lang="ts">
-  import type { SwipeCellAction } from '@h-ai/ui'
-
-  const rightActions: SwipeCellAction[] = [
-    { key: 'edit', label: '编辑', color: '#3b82f6' },
-    { key: 'delete', label: '删除', color: '#ef4444' },
-  ]
-</script>
-
-<!-- 向左滑动列表项展示两个指定动作。点击时将动作交给 handleSwipeAction。 -->
-<SwipeCell {rightActions} onaction={handleSwipeAction}>
-  <div class="p-4">列表项内容</div>
+<Button onclick={() => { open = true }}>订单操作</Button>
+<ActionSheet {open} title='选择操作' {items}
+  onselect={id => { selected = id }} onclose={() => { open = false }} />
+<SwipeCell {actions} onaction={id => { selected = id }}>
+  <div class='p-4'>订单 #42</div>
 </SwipeCell>
+{#if selected}<p>已选择 {selected}</p>{/if}
 ```
 
 ### 场景组件（Scenes）
@@ -417,7 +406,9 @@ const p = usePlatform()
 | `AvatarUpload` | `value`, `uploadHandler`, `size`, `fallback`      | 头像上传 |
 | `FileList`    | `files: FileItem[]`, `layout`, `showPreview`   | 文件列表 |
 
-上传协议属于应用 service：组件通过 `uploadHandler(file, { signal, onProgress })` 注入实现，并接收 `{ url?, response? }`。不要把 presign、认证头或 PUT/POST 细节塞进 UI 组件；图片与头像 handler 必须返回安全的 `url`。未提供 handler 时组件只负责文件选择或本地预览。
+上传协议属于应用 service：组件通过 `uploadHandler(file, { signal, onProgress })` 注入实现，并接收 `{ url?, response? }`。不要把 presign、认证头或 PUT/POST 细节塞进 UI 组件；图片与头像 handler 必须返回安全的 `url`。未提供 handler 时组件只负责文件选择或本地预览。宿主应把 `signal` 传给实际请求。清空列表、移除文件或卸载会停止相应的排队和在途上传，验证失败的文件不能重试。替换正在上传的图片或头像时，只采纳当前仍有效的请求结果。
+
+`FileList` 的内置 PDF 预览逐页绘制到画布，关闭时取消读取并释放渲染资源。传入已授权的同源 HTTP(S)、可经 CORS 读取的地址或同源 Blob URL。响应须声明 `application/pdf` 并包含有效的 PDF 文件头，文件上限 20 MiB。应用可通过 `onpreview(file)` 接管预览。
 
 #### AI 场景组件
 
@@ -426,7 +417,7 @@ const p = usePlatform()
 | `MarkdownRenderer`   | Markdown 渲染（内置 Shiki 高亮，支持 `fontSize` / `allowHtmlTags`） |
 | `AiDocumentDownloadMenu` | AI 文档下载菜单              |
 | `AiDocumentEditor`   | AI 文档编辑器（支持 Mermaid、受控代码预览，以及 `fontSize` / `allowHtmlTags`） |
-| `AiTableEditor`      | AI 表格编辑器                    |
+| `AiTableEditor`      | 用 `tableData` 传入 `table_columns` 与 `table_rows`，通过 `ontablechange` 接收更新快照，通过 `ondownloadtable` 接管 CSV 下载 |
 | `AiMindMapEditor`    | mind/v1 脑图查看与编辑；支持布局切换、撤销重做、JSON 导入及 JSON/CSV/XLSX/XMind 导出 |
 
 > AI 场景组件使用 Shiki（纯 ESM）进行代码高亮，支持 27 种语言，通过 CSS 变量 `--hai-hl-*` 自定义颜色。无需额外安装 Shiki，已内置。`AiDocumentEditor` 默认只允许 Markdown 内置预览；HTML / JS / CSS 等高风险预览需要显式启用 `allowUnsafeCodePreview`，或通过 `oncoderun` 返回受控的预览结果。
@@ -456,6 +447,48 @@ const p = usePlatform()
   showToolbar
   showOutline={false}
 />
+```
+
+##### ACP 交互控件
+
+从 `@h-ai/ui/components/scenes/ai/index` 导入组件及展示类型。宿主按会话和工具调用 ID 合并流式更新，并根据 Agent 实际公布的能力、会话配置及到达的事件提供控件数据。
+
+| 交互 | 组件及宿主传入值 |
+| --- | --- |
+| 回答和思考 | `MarkdownRenderer content` 展示累计回答，可传 `remoteImages={false}` 将网络图片显示为替代文字。`AcpThought content` 默认折叠 Agent 发出的思考内容。 |
+| 工具和状态 | `AcpToolCard` 接收 `title`、`status`、`input`、`output`。宿主以最新状态更新同一张卡，可在 `children` 添加差异或终端结果。 |
+| 文件差异 | `AcpDiff` 接收 `path` 和 `oldText`、`newText`，或直接传 `patch`，并通过 `truncated` 标记有界预览。组件以只读方式展示。 |
+| 终端输出 | `AcpTerminal` 接收 `output` 及可选的 `exitCode`、`signal`、`truncated`。宿主负责终端能力协商与进程管理。 |
+| 计划 | `AcpPlan` 接收 `entries` 或 `markdown`，展示当前计划及结构化条目状态。 |
+| 授权 | `AcpPermission` 通过 `onselect(optionId)` 回传所选选项。`pending` 传等待回执的选项 ID，宿主校验当前请求与选项，再记录结果。 |
+| 信息收集 | `AcpElicitation` 接收 `request`，通过 `onrespond` 返回 `accept`、`decline` 或 `cancel`。宿主绑定原请求 ID，按原 schema 校验表单值。URL 模式显示目标地址，接受只表示同意打开链接，外部操作完成由宿主继续处理。 |
+| 模型与配置 | `AcpConfigOptions` 接收 `options`，支持选择和布尔开关。通过 `onchange(id, value)` 请求变更，宿主用服务端回执刷新配置。 |
+| 斜杠命令 | `AcpCommandMenu` 接收 Agent 公布的 `commands`，`onselect(command)` 交由宿主填入输入框。 |
+| 会话 | `AcpSessionList` 接收 `sessions`、`currentId` 和 `onselect(sessionId)`，按已支持的操作传入 `onnew` 及 `onloadmore`。 |
+| 停止 | `AcpStopButton` 通过 `onstop()` 让宿主发起取消。等待结束时传 `pending`，收到任务结局后更新轮次状态。 |
+
+下例中的 `approval` 和 `turn` 由宿主更新。`choosePermission` 的第一个参数关联原审批请求，`stopTurn` 接收宿主的任务 ID。两者通过应用已授权的服务接口操作，并将等待状态和回执反映到对应的 props。
+
+```svelte
+<script lang="ts">
+  import type { AcpPermissionOption } from '@h-ai/ui/components/scenes/ai/index'
+  import { AcpPermission, AcpStopButton } from '@h-ai/ui/components/scenes/ai/index'
+
+  const { approval, turn, choosePermission, stopTurn }: {
+    approval?: { id: string, options: readonly AcpPermissionOption[], pendingOption?: string }
+    turn?: { id: string, stopping: boolean }
+    choosePermission: (requestId: string, optionId: string) => void
+    stopTurn: (turnId: string) => void
+  } = $props()
+</script>
+
+{#if approval}
+  <AcpPermission options={approval.options} pending={approval.pendingOption}
+                 onselect={optionId => choosePermission(approval.id, optionId)} />
+{/if}
+{#if turn}
+  <AcpStopButton pending={turn.stopping} onstop={() => stopTurn(turn.id)} />
+{/if}
 ```
 
 #### Charts 图表
@@ -533,19 +566,19 @@ const p = usePlatform()
 如果想维持侧边编辑体验，可改成：
 
 ```svelte
-form={{ variant: 'drawer', drawerWidth: '40rem' }}
+<CrudPage crud={roleCrud} {data} {nav} form={{ variant: 'drawer', drawerWidth: '40rem' }} />
 ```
 
 抽屉默认可拖动左侧边缘调整宽度，并按 `crud.resource.name` 记忆；传 `drawerResizable: false` 可关闭。
 
 ### 纯客户端控制器与惰性页签
 
-- 无 SvelteKit SSR 时用 `defineCrud` + `createCrudController` 托管 `data` / `nav`：latest-wins（seq + AbortSignal）、失败保留旧数据、并发去重、查询串回填地址栏。`<CrudPage data={c.data} nav={c.nav} loading={c.loading} loaded={c.loaded} error={c.error} onRetry={c.reload} />`。
-- `Tabs` 传 `lazy` 后未激活页签不渲染（`children` 提供 `isActivated(key)`），`onactivate(key)` 首次激活触发一次；配合 `createCrudController({ autoLoad: false })` 在页签首次可见时才 `load()`。
+- 无 SvelteKit SSR 时用 `kit.crud.define` + `ui.createCrudController` 托管 `data` / `nav`：latest-wins（seq + AbortSignal）、失败保留旧数据、并发去重、查询串回填地址栏。成功查询回填日期范围和排序，客户端未配置 `defaultPageSize` 时每页 10 条。删除前检查随本次确认取消而失效，删除请求失败时保留确认框。`<CrudPage data={c.data} nav={c.nav} loading={c.loading} loaded={c.loaded} error={c.error} onRetry={c.reload} />`。
+- `Tabs` 传 `lazy` 后未激活页签不渲染（`children` 提供 `isActivated(key)`），`onactivate(key)` 首次激活触发一次；配合 `ui.createCrudController(crud, { autoLoad: false })` 在页签首次可见时才 `load()`。
 - Toast 默认右下角浮动，由 UI 模块统一用主题语义色区分提示、成功、警告、错误，使用浅色底、细色边及类型图标，不占布局且可关闭，FIFO 队列逐条展示并从展示时计时；根布局只挂载一次 ToastContainer。六方位通过 toast.add 的 position 指定；登录、改密、保存、删除和上传等成功或失败结果均不使用行内 Alert。
-- 状态层从轻量 @h-ai/ui/toast 入口导入 toast/notify*/errorMessage/useToastFeedback，不加载组件及引导 CSS；ToastContainer 在根布局单次挂载。
-- Toast 已内置 `notifySuccess` / `notifyError(err, fallback?)` / `notifyInfo` / `notifyWarning`，业务应用无需自建 toast 工具文件。
-- `message` API 也使用 Toast 的队列和样式，`MessageContainer` 复用 `ToastContainer`，根布局只能选一个。响应式组件使用 `useToastFeedback`，同类型、同内容、同编号合并；更新/清空时替换/移除该来源旧通知。所有警告和错误均交给 ToastContainer，字段只保留错误标记、读屏关联与恢复操作。默认隐藏 traceId，排查图标展开后显示编号、复制和联系支持的说明；悬停、聚焦或展开时暂停计时。普通 Error 即使自带 traceId 也使用兜底文案，编号不能证明原文可公开。
+- 状态层从轻量 `@h-ai/ui/toast` 导入 `ui`，使用 `ui.toast`、`ui.notifySuccess`、`ui.notifyError`、`ui.notifyInfo`、`ui.notifyWarning`、`ui.errorMessage` 和 `ui.useToastFeedback`。在根布局单次挂载 `ToastContainer`。
+- Toast 已内置 `ui.notifySuccess` / `ui.notifyError(err, fallback?)` / `ui.notifyInfo` / `ui.notifyWarning`，业务应用无需自建 toast 工具文件。
+- `message` API 也使用 Toast 的队列和样式，`MessageContainer` 复用 `ToastContainer`，根布局只能选一个。响应式组件使用 `ui.useToastFeedback`，同类型、同内容、同编号合并；更新/清空时替换/移除该来源旧通知。所有警告和错误均交给 ToastContainer，字段只保留错误标记、读屏关联与恢复操作。默认隐藏 traceId，排查图标展开后显示编号、复制和联系支持的说明；悬停、聚焦或展开时暂停计时。普通 Error 即使自带 traceId 也使用兜底文案，编号不能证明原文可公开。
 
 ## Design Token 系统
 
@@ -592,16 +625,16 @@ form={{ variant: 'drawer', drawerWidth: '40rem' }}
 共享 `@h-ai/ui/styles/theme.css` 提供 `high-contrast` 高对比、`formal` 直角商务、`eye-care` 暖绿护眼和 `liquid-glass` 液态玻璃主题。fullstack 生成应用默认可选择液态玻璃。应用显式设置 `fullstack.theme.themes` 时，可在该名单添加 `liquid-glass`。`ThemeSelector` 的可选属性 `themeIds` 将选项限制在已注册且列入名单的主题，省略时显示已注册的所有主题。验收液态玻璃时，在同一控件内移动鼠标检查高光位置。检查叠层后的前景文字与折光，以及后景柔化、密集表格的可读性、键盘焦点、减少动态效果和减少透明度偏好。
 
 ```typescript
-import { applyTheme, getCurrentTheme, getSavedTheme, isDarkTheme, THEMES, THEME_GROUPS } from '@h-ai/ui/theme'
+import { THEMES, THEME_GROUPS, ui } from '@h-ai/ui/theme'
 
 // 把当前文档切换为 dark，并在浏览器支持时保存偏好。
-applyTheme('dark')      // 应用主题（自动持久化 localStorage）
+ui.applyTheme('dark')      // 应用主题（自动持久化 localStorage）
 // 读取当前文档主题，示例返回 dark。
-getCurrentTheme()        // 获取当前主题名
+ui.getCurrentTheme()        // 获取当前主题名
 // 读取已保存主题，未保存时返回传入的 corporate。
-getSavedTheme('corporate') // 存储为空或不可用时使用应用默认主题
+ui.getSavedTheme('corporate') // 存储为空或不可用时使用应用默认主题
 // 判断 dracula 是否属于暗色主题，返回 true。
-isDarkTheme('dracula')   // 检查是否暗色主题
+ui.isDarkTheme('dracula')   // 检查是否暗色主题
 ```
 
 ## 代码高亮（Shiki）
@@ -671,7 +704,7 @@ AuthPanel 在 SSR 阶段禁用原生表单控件，客户端挂载并绑定事�
 ```svelte
 <!-- config 来自 IAM 公开配置，actions 来自 Kit/API client；m 为应用翻译。 -->
 <!-- 用应用提供的 IAM 配置和认证动作展示表单，登录和注册插槽在对应界面可见。 -->
-<AuthPanel {config} {actions}>
+<AuthPanel config={config} {actions}>
   {#snippet loginHeader()}
     <p>{m.loginHelp()}</p>
   {/snippet}
@@ -694,11 +727,11 @@ AuthPanel 在 SSR 阶段禁用原生表单控件，客户端挂载并绑定事�
 6. **`@source` 必须配置**：未配置则 TailwindCSS 无法扫描 `@h-ai/ui` 组件中的 class，样式会丢失
 7. **响应式布局**：后台工作区和数据列表使用可用宽度，避免外壳固定 max-width 造成宽屏两侧留白。flex/grid 子项设 min-width: 0，表格在自身容器滚动；正文和登录框保留阅读宽度。至少验证 390、1440、1920、2560、3840px 的内容占宽、导航与全页溢出。
 8. **`ssr.noExternal`**：Svelte 组件及 `@h-ai/kit/client` 的 `$app/*` 路由别名需要 Vite 编译，UI 和 Kit 保持 noExternal，core 及其他纯服务端包保留原生加载；本地链接的框架包也要显式 external，避免日志、数据库等原生依赖被重复打包。sm-crypto 使用动态 CommonJS require，应放入 `ssr.external`，并以明确版本列入应用 dependencies；adapter-node 只根据直接生产依赖排除二次打包，不能仅依赖它作为框架的传递依赖。
-9. **data-* 属性透传**：公开 Svelte 组件会把调用方传入的 `data-*` 属性透传到根节点或主交互节点；测试和自动化优先直接使用 `data-testid`、`data-analytics-id`，不要为测试 ID 重复封装组件
+9. **data-* 属性透传**：公开 Svelte 组件会把调用方传入的 `data-*` 属性透传到根节点或主交互节点。包括 ACP 控件和反馈组件，`AcpStopButton` 透传到按钮，`FeedbackForm` 透传到表单，`FeedbackModal` 透传到 `dialog`。测试和自动化可直接使用 `data-testid`、`data-analytics-id`。
 
 ## 导出路径
 
-新手引导与帮助中心使用公开 `@h-ai/ui/guide` 入口；`createGuide` 控制器、`GuideHost` 和独立 `HelpCenter` 的接入、首次偏好和导航契约见 [guide.md](guide.md)。
+新手引导与帮助中心使用公开 `@h-ai/ui/guide` 入口；`ui.createGuide` 控制器、`GuideHost` 和独立 `HelpCenter` 的接入、首次偏好和导航契约见 [guide.md](guide.md)。
 
 | 路径                        | 用途                                   |
 | --------------------------- | -------------------------------------- |
@@ -725,7 +758,7 @@ AuthPanel 在 SSR 阶段禁用原生表单控件，客户端挂载并绑定事�
 
 数据新增/修改统一使用 `Form`（托管提交）或原生 `<form>` + `FormLayout`，不要在应用复制字段 grid。两者支持 `columns={1 | 2}`、`labelPosition='top' | 'left'`、`labelWidth`；默认单列/标签在上，窄容器自动收拢。`FormField.colSpan='auto'` 自动让多行文本、上传和多选占两列，`1` / `2` 可覆盖；自定义宽控件标注 `data-form-wide`。已有控件 ID 或原生控件给 FormField 配 `for`，避免重复或失效的标签。
 
-IAM 表单、AuthPanel、UserProfile、FeedbackModal 直接接收同组参数；CRUD 使用 `form={{ columns: 2, labelPosition: 'left', labelWidth: '6rem' }}`，字段支持 `colSpan` 和延迟翻译的 `validation.message: () => m.required()`。通用字段的 `label/error/hint`、Input/Textarea/Select 的 `validationMessage` 支持翻译函数。内置必填、类型、长度和范围错误由 UI 提供；应用只提供业务文案。通过 UI 的 `setGlobalLocale` / `createLocaleStore` 同步语言，已显示的错误随之更新；自定义提示只用于失败，不能把固定提示直接设成持续的 customValidity。FormField 或控件发送含字段名的 Toast，避免父子重复；修正后移除旧通知，关联说明以读屏可读文本保留。
+IAM 表单、AuthPanel、UserProfile、FeedbackModal 直接接收同组参数；CRUD 使用 `form={{ columns: 2, labelPosition: 'left', labelWidth: '6rem' }}`，字段支持 `colSpan` 和延迟翻译的 `validation.message: () => m.required()`。通用字段的 `label/error/hint`、Input/Textarea/Select 的 `validationMessage` 支持翻译函数。内置必填、类型、长度和范围错误由 UI 提供；应用只提供业务文案。通过 UI 的 `ui.setGlobalLocale` / `ui.createLocaleStore` 同步语言，已显示的错误随之更新；自定义提示只用于失败，不能把固定提示直接设成持续的 customValidity。FormField 或控件发送含字段名的 Toast，避免父子重复；修正后移除旧通知，关联说明以读屏可读文本保留。
 
 验证一列/双列与两种标签位置、自动/显式跨列、窄抽屉/手机、无效提交与修正、切换语言后的错误、按钮和回车提交，以及关闭重开后的状态。
 
@@ -751,7 +784,7 @@ IAM 表单、AuthPanel、UserProfile、FeedbackModal 直接接收同组参数；
 
 Node 请求/SSR 必须用 `core.i18n.runWithLocale(locale, callback)`（kit 同名方法）包裹实际异步 resolve；serv 自动建立请求语言上下文。浏览器 setGlobalLocale/createLocaleStore 继续管理应用语言，SSR 的 UI setter/store 不写全局值。显式 MessageOptions.locale 优先；进程默认语言仅在启动时设置。
 
-`@h-ai/ui/i18n` 的 `createLocaleStore` 按“可解析的持久化值 → 完整 navigator.languages（再检查 navigator.language）→ defaultLocale → 支持列表首项”选择语言；首个不支持的候选不触发默认回退。匹配大小写、语言简写及逐级区域/脚本回退，返回 supportedLocales 中的配置代码；同语言多个变体按列表顺序选择。detectBrowserLocale 无实际命中返回 null，不插入框架默认值；空支持列表最终保留调用方默认值。SSR 不读取浏览器候选或修改全局语言。应用若使用 Paraglide，仍需用该项目的 setLocale 同步应用翻译；内置 UI 字典的覆盖范围不因自定义 store 列表而自动增加。
+`@h-ai/ui/i18n` 的 `ui.createLocaleStore` 按“可解析的持久化值 → 完整 navigator.languages（再检查 navigator.language）→ defaultLocale → 支持列表首项”选择语言；首个不支持的候选不触发默认回退。匹配大小写、语言简写及逐级区域/脚本回退，返回 supportedLocales 中的配置代码；同语言多个变体按列表顺序选择。detectBrowserLocale 无实际命中返回 null，不插入框架默认值；空支持列表最终保留调用方默认值。SSR 不读取浏览器候选或修改全局语言。应用若使用 Paraglide，仍需用该项目的 setLocale 同步应用翻译；内置 UI 字典的覆盖范围不因自定义 store 列表而自动增加。
 
 ## 设计、实现与审查交接
 
