@@ -271,6 +271,7 @@ test('keeps PR builds secret-free, signs only release steps, and uploads install
   }
   const pull = await load('pull-request')
   const build = await load('build-desktop')
+  const mobile = await load('build-mobile')
   const release = await load('release')
   assert.equal(pull.permissions.contents, 'read')
   assert.equal(pull.on.pull_request_target, undefined)
@@ -291,10 +292,25 @@ test('keeps PR builds secret-free, signs only release steps, and uploads install
   assert.ok(signed.with.name.startsWith('updater-'))
   assert.equal(release.jobs.desktop.with.signed_updates, true)
   assert.equal(Object.keys(release.jobs.desktop.secrets).length, 2)
+  assert.equal(mobile.permissions.contents, 'read')
+  const android = mobile.jobs['build-android'].steps
+  assert.equal(android.find(step => step.name === 'Checkout repository').with.ref, '$' + '{{ inputs.source_sha }}')
+  assert.equal(android.find(step => step.name === 'Setup Java').with['java-version'], '21')
+  const apk = android.find(step => step.id === 'apk').run
+  assert.match(apk, /pnpm build:android --debug --yes/)
+  assert.match(apk, /apksigner.*verify/)
+  const upload = android.find(step => step.name === 'Upload Android artifacts').with
+  assert.equal(upload.name, 'android-apk-$' + '{{ steps.apk.outputs.version }}')
+  assert.equal(upload.path, '$' + '{{ steps.apk.outputs.path }}')
+  assert.equal(upload['if-no-files-found'], 'error')
+  assert.deepEqual(release.jobs.android.with, { source_sha: release.jobs.desktop.with.source_sha, enable_android: true })
+  assert.equal(release.jobs.android.secrets, undefined)
+  assert.deepEqual(release.jobs.publish.needs, ['prepare', 'desktop', 'android'])
   const publish = release.jobs.publish.steps.find(step => step.name === 'Check installers and publish').run
   assert.ok(publish.indexOf('gh release upload "$TAG"') < publish.indexOf('gh release upload "$TAG" artifacts/latest.json'))
   assert.match(publish, /artifacts\/windows-x64-\$version/)
   assert.match(publish, /artifacts\/macos-intel-\$version/)
+  assert.match(publish, /require_installer 'Android debug APK' "artifacts\/android-apk-\$version\/ai-ask-android-debug-\$version\.apk"/)
   const channel = release.jobs['update-channel']
   assert.deepEqual(channel.needs, ['prepare', 'publish'])
   assert.equal(channel.concurrency.group, 'desktop-updates-channel')
@@ -309,6 +325,5 @@ test('keeps PR builds secret-free, signs only release steps, and uploads install
   const prepare = release.jobs.prepare.steps.find(step => step.id === 'version').run
   assert.match(prepare, /pending=false/)
   assert.match(prepare, /echo "sha=\$sha"/)
-  await load('build-mobile')
 })
 /* eslint test/no-import-node-test: off -- These CI tests run with node --test outside the Vitest workspace. */

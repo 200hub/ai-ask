@@ -76,9 +76,18 @@ jobs:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
+  android:
+    name: Build Android APK
+    needs: prepare
+    if: needs.prepare.outputs.pending == 'true'
+    uses: ./.github/workflows/build-mobile.yml
+    with:
+      source_sha: ${{ needs.prepare.outputs.sha }}
+      enable_android: true
+
   publish:
     name: Publish GitHub Release
-    needs: [prepare, desktop]
+    needs: [prepare, desktop, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -137,6 +146,7 @@ jobs:
           require_installer 'Linux x64 AppImage' "artifacts/linux-x64-$version"/**/*.AppImage
           require_installer 'macOS Intel DMG' "artifacts/macos-intel-$version"/**/*.dmg
           require_installer 'macOS Apple Silicon DMG' "artifacts/macos-arm64-$version"/**/*.dmg
+          require_installer 'Android debug APK' "artifacts/android-apk-$version/ai-ask-android-debug-$version.apk"
 
           # 更新包与普通安装包分开下载和校验，避免复制的 exe 被算作第二个安装包。
           if [[ -f artifacts/latest.json ]]; then

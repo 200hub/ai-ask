@@ -50,6 +50,8 @@ adb shell am start -n com.hai.aiask.android.debug/com.hai.aiask.android.MainActi
 
 桌面和 Android 的发布构建从 `.env.prod` 读取同一个 Supabase 项目。Android 的「同步」页也可指定项目 URL 和 Publishable Key。调试包使用独立应用标识，正式分发使用发布签名和递增的 Android 版本号 `aiAskVersionCode`。
 
+GitHub Actions 的 Release 工作流从同一个提交构建桌面安装包和 Android 调试 APK。验收用 APK 为 `ai-ask-android-debug-<version>.apk`，可从工作流产物和对应的 GitHub Release 下载。
+
 连接本机 Hai 开发服务时，启动 `pnpm dev:serv`，执行 `adb reverse tcp:1422 tcp:1422`，在调试包中选择 Hai Serv 并填写 `http://127.0.0.1:1422/api/v1`。
 
 仓库通过 `pnpm patch` 修复 `@h-ai/capacitor@1.0.0-beta.38` 的 Android SecureStorage 代理等待问题。后续升级框架时应复测原生登录、进程重启后的会话恢复与退出登录，再移除对应补丁。

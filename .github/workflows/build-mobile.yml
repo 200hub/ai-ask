@@ -6,9 +6,8 @@ name: Build Mobile Platforms
 # Platform Requirements:
 #   Android:
 #     - Runs on Ubuntu runners
-#     - Requires Android SDK and Java 17
-#     - Uses debug signing (no release keystore needed)
-#     - Outputs: APK (direct install)
+#     - Uses Capacitor, Android SDK 36, Java 21, and debug signing
+#     - Outputs an installable APK for the resolved source version
 #
 #   iOS:
 #     - Runs on macOS runners (expensive, 10x billing rate)
@@ -16,9 +15,16 @@ name: Build Mobile Platforms
 #     - Needs signing secrets: IOS_CERTIFICATE_P12, provisioning profile
 #     - Outputs: IPA (TestFlight/App Store)
 
+permissions:
+  contents: read
+
 on:
   workflow_call:
     inputs:
+      source_sha:
+        description: Commit to build. Defaults to the triggering ref.
+        type: string
+        required: false
       enable_android:
         description: Enable Android build when true (computed by caller)
         required: false
@@ -55,6 +61,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -63,43 +72,51 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
+        with:
+          cache: true
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
-
-      - name: Setup NDK
-        run: |
-          echo "NDK_HOME=$ANDROID_NDK_HOME" >> $GITHUB_ENV
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build shared API contract
-        run: pnpm --filter ai-ask-contract build
-
-      - name: Build Android APK (debug signed)
+      - name: Build and verify Android APK
+        id: apk
+        shell: bash
         run: |
-          pnpm --filter ai-ask-desktop tauri android init
-          pnpm --filter ai-ask-desktop tauri android build --apk
+          node .github/scripts/validate-version.js --source-only
+          pnpm build:android --debug --yes
+          version=$(node -p "require('./package.json').version")
+          apk=apps/ai-ask-android/android/app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify "$apk"
+          package=$("$tools/aapt" dump badging "$apk" | sed -n '/^package: /p')
+          if [[ "$package" != "package: name='com.hai.aiask.android.debug' "* || "$package" != *" versionName='$version'"* ]]; then
+            echo '::error::The built APK package or version differs from the expected Android build.'
+            exit 1
+          fi
+          artifact="$RUNNER_TEMP/ai-ask-android-debug-$version.apk"
+          install -m 0644 "$apk" "$artifact"
+          {
+            echo "version=$version"
+            echo "path=$artifact"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: android
-          path: |
-            apps/ai-ask-desktop/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
-          if-no-files-found: warn
+          name: android-apk-${{ steps.apk.outputs.version }}
+          path: ${{ steps.apk.outputs.path }}
+          if-no-files-found: error
           retention-days: 5
 
   build-ios:
