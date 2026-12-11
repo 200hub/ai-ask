@@ -27,8 +27,8 @@
   },
   "dependencies": {
     "@lucide/svelte": "^1.72.0",
-    "@h-ai/api-client": "1.0.0-beta.41",
-    "@h-ai/core": "1.0.0-beta.41",
+    "@h-ai/api-client": "1.0.0-beta.42",
+    "@h-ai/core": "1.0.0-beta.42",
     "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-store": "^2.5.1",
@@ -36,7 +36,7 @@
     "turndown-plugin-gfm": "^1.0.2",
     "ai-ask-contract": "workspace:*",
     "ai-ask-shared": "workspace:*",
-    "@h-ai/ui": "1.0.0-beta.41",
+    "@h-ai/ui": "1.0.0-beta.42",
     "@tauri-apps/plugin-updater": "2.14.1"
   },
   "devDependencies": {

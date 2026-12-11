@@ -23,9 +23,9 @@
     "svelte": "^5.57.3"
   },
   "dependencies": {
-    "@h-ai/api-client": "1.0.0-beta.41",
-    "@h-ai/core": "1.0.0-beta.41",
-    "@h-ai/ui": "1.0.0-beta.41",
+    "@h-ai/api-client": "1.0.0-beta.42",
+    "@h-ai/core": "1.0.0-beta.42",
+    "@h-ai/ui": "1.0.0-beta.42",
     "@supabase/supabase-js": "2.120.0",
     "ai-ask-contract": "workspace:*"
   }

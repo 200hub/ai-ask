@@ -1,7 +1,7 @@
 {
-  "version": "1.0.0-beta.41",
+  "version": "1.0.0-beta.42",
   "source": "@h-ai/cli",
-  "integrity": "sha512-vkFYlAPrfAr0iqkNhatGIIAk7YO6NrvCC95Q8eOq1aK9S8o1g6TTVmwUoPSbg6ggHbjymHfjOgbKMlgOKDPRgw==",
+  "integrity": "sha512-taP3Sogj7elKn1yMwU9qbmkyupWquePbt8ltjP2+Y6OsvGz2QvYLCv2rY1oLYnduq3zklggkfpxpKuDYMnNlIg==",
   "skills": [
     "hai-api-client",
     "hai-api-contract",

@@ -37,17 +37,17 @@
     "clean": "rimraf dist .turbo"
   },
   "dependencies": {
-    "@h-ai/cache": "1.0.0-beta.41",
-    "@h-ai/core": "1.0.0-beta.41",
-    "@h-ai/crypto": "1.0.0-beta.41",
-    "@h-ai/iam": "1.0.0-beta.41",
-    "@h-ai/reach": "1.0.0-beta.41",
-    "@h-ai/reldb": "1.0.0-beta.41",
-    "@h-ai/serv": "1.0.0-beta.41",
+    "@h-ai/cache": "1.0.0-beta.42",
+    "@h-ai/core": "1.0.0-beta.42",
+    "@h-ai/crypto": "1.0.0-beta.42",
+    "@h-ai/iam": "1.0.0-beta.42",
+    "@h-ai/reach": "1.0.0-beta.42",
+    "@h-ai/reldb": "1.0.0-beta.42",
+    "@h-ai/serv": "1.0.0-beta.42",
     "ai-ask-contract": "workspace:*",
     "pino-pretty": "^13.1.3"
   },
   "devDependencies": {
-    "@h-ai/api-client": "1.0.0-beta.41"
+    "@h-ai/api-client": "1.0.0-beta.42"
   }
 }

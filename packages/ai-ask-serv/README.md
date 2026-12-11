@@ -85,7 +85,7 @@ node ./node_modules/@h-ai/iam/dist/read-cache-maintenance.js --cache private-cac
 node ./node_modules/@h-ai/iam/dist/read-cache-maintenance.js --cache private-cache.json --apply --expect-epoch missing --writers-drained
 ```
 
-确认返回 `success: true`、新 `epoch` 和 `writers: 0` 后启动服务。标记缺失或无效时，IAM 读取回源数据库，受保护的写入会失败。恢复已有标记时，先停止相关写入口与后台任务，在数据库主库确认事务均已结束，再以预检返回的代次执行维护。参见 [Hai IAM 读缓存恢复说明](https://github.com/hai-series/hai-framework/blob/v1.0.0-beta.41/docs/usage/data/iam.md#iam-read-cache-recovery)。
+确认返回 `success: true`、新 `epoch` 和 `writers: 0` 后启动服务。标记缺失或无效时，IAM 读取回源数据库，受保护的写入会失败。恢复已有标记时，先停止相关写入口与后台任务，在数据库主库确认事务均已结束，再以预检返回的代次执行维护。参见 [Hai IAM 读缓存恢复说明](https://github.com/hai-series/hai-framework/blob/v1.0.0-beta.42/docs/usage/data/iam.md#iam-read-cache-recovery)。
 
 ## 验证
 
