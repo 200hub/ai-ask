@@ -69,6 +69,7 @@
     "about": "About"
   },
   "desktopNotes": {
+    "confirmClose": "Close this note? You can reopen it from the notes list in Settings.",
     "saveFailed": "Could not save notes. Closing was cancelled. Please retry.",
     "openError": "Could not open the note.",
     "markdownLabel": "Markdown",

@@ -69,6 +69,7 @@
     "about": "关于"
   },
   "desktopNotes": {
+    "confirmClose": "关闭这张便签？之后可以从设置中的便签列表重新打开。",
     "saveFailed": "保存便签失败，已取消关闭。请重试。",
     "openError": "便签未能打开。",
     "markdownLabel": "Markdown",

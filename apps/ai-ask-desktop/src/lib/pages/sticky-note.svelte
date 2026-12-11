@@ -22,6 +22,7 @@
   const t = i18n.t
   const appWindow = getCurrentWebviewWindow()
   const noteId = new URLSearchParams(desktopRouter.search).get('noteId') ?? ''
+  const closePromptId = $props.id()
 
   let isExiting = $state(false)
   let saveError = $state(false)
@@ -33,6 +34,7 @@
   let locale = $state<Locale | null>(null)
   let todoPreferences = $state<DesktopNoteTodoPreferences>(DEFAULT_DESKTOP_NOTE_TODO_PREFERENCES)
   let todoPreferencesReady = $state(false)
+  let closeDialog = $state<HTMLDialogElement>()
   let closing = $state(false)
   let geometryTimer: ReturnType<typeof setTimeout> | undefined
   let pendingGeometry = Promise.resolve()
@@ -93,12 +95,28 @@
     mode = 'preview'
   }
 
+  function handleNoteMouseLeave() {
+    if (!isExiting && !closing && !closeDialog?.open) {
+      todoEditor?.finishEditing()
+    }
+  }
+
   async function handleColorChange(color: DesktopNoteColor) {
     await desktopNotesStore.updateNoteColor(noteId, color)
     colorPanelOpen = false
   }
 
+  function promptCloseWindow() {
+    if (!isExiting && !closing) {
+      closeDialog?.showModal()
+    }
+  }
+
   async function handleCloseWindow() {
+    if (isExiting || closing) {
+      return
+    }
+    closeDialog?.close()
     try {
       await appWindow.close()
     }
@@ -173,6 +191,7 @@
         return
       }
       closing = true
+      closeDialog?.close()
       try {
         await initializeReady()
         todoEditor?.flushDrafts()
@@ -212,7 +231,12 @@
         await commitCurrentGeometry()
         await Promise.all([desktopNotesStore.flushPersistPublic(), flushTodoPreferences()])
       },
-      setExiting: (value) => { isExiting = value },
+      setExiting: (value) => {
+        isExiting = value
+        if (value) {
+          closeDialog?.close()
+        }
+      },
       onFailure: () => {
         saveError = true
         appState.setError(t('desktopNotes.saveFailed'))
@@ -244,7 +268,14 @@
     <button type='button' onclick={() => retryInitialization()}>{t('common.retry')}</button>
   </div>
 {:else if currentNote && locale}
-  <div class='note-shell' data-color={currentNote.color} inert={isExiting || closing}>
+  <div
+    class='note-shell'
+    role='group'
+    aria-label={t('desktopNotes.windowTitle')}
+    data-color={currentNote.color}
+    inert={isExiting || closing}
+    onmouseleave={handleNoteMouseLeave}
+  >
     <header class='note-header'>
       <div class='header-tools'>
         <button
@@ -263,13 +294,21 @@
       <button
         class='close-btn'
         type='button'
-        onclick={handleCloseWindow}
+        onclick={promptCloseWindow}
         title={t('common.close')}
         aria-label={t('common.close')}
       >
         ✕
       </button>
     </header>
+
+    <dialog class='close-dialog' bind:this={closeDialog} aria-labelledby={closePromptId}>
+      <p id={closePromptId}>{t('desktopNotes.confirmClose')}</p>
+      <form method='dialog'>
+        <button type='submit'>{t('common.cancel')}</button>
+        <button type='button' onclick={handleCloseWindow}>{t('common.close')}</button>
+      </form>
+    </dialog>
 
     {#if colorPanelOpen}
       <div class='color-panel'>
@@ -435,6 +474,45 @@
         opacity: 1;
         outline: 2px solid color-mix(in srgb, #ef4444 60%, transparent);
         outline-offset: 1px;
+    }
+
+    .close-dialog {
+        box-sizing: border-box;
+        width: min(18rem, calc(100% - 1.25rem));
+        padding: 0.85rem;
+        border: 1px solid var(--note-accent);
+        border-radius: 0.5rem;
+        background: var(--note-bg);
+        color: var(--note-text);
+    }
+
+    .close-dialog::backdrop {
+        background: rgb(0 0 0 / 28%);
+    }
+
+    .close-dialog p {
+        margin: 0 0 0.65rem;
+    }
+
+    .close-dialog form {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.4rem;
+    }
+
+    .close-dialog button {
+        padding: 0.3rem 0.6rem;
+        border: 1px solid var(--note-accent);
+        border-radius: 0.25rem;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+    }
+
+    .close-dialog button:hover {
+        background: color-mix(in srgb, var(--note-accent) 20%, transparent);
     }
 
     .color-dot-btn {

@@ -872,6 +872,41 @@ test('native immediate exit saves both editors, drafts, visibility and last geom
   }
 })
 
+test('native sticky note close confirmation keeps the window or saves the draft', async () => {
+  const testInfo = test.info()
+  await seedExitNotes()
+  const app = await openApp(testInfo)
+  try {
+    const todo = await findWindow(app.context, 'desktop-note-exit-todo')
+    await todo.locator('.view-edit-shortcut').press('F2')
+    const draft = '确认关闭时保存待办草稿'
+    const input = todo.getByRole('textbox', { name: '新待办事项，每行一条，回车添加' })
+    await input.fill(draft)
+    const close = todo.locator('.note-header').getByRole('button', { name: '关闭', exact: true })
+    const dialog = todo.getByRole('dialog', { name: /关闭这张便签/ })
+    await close.click()
+    await expect(dialog).toBeVisible()
+    const cancel = dialog.getByRole('button', { name: '取消', exact: true })
+    await expect(cancel).toBeFocused()
+    await cancel.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(input).toHaveValue(draft)
+    const before = JSON.parse(await readFile(resolve(dataDirectory!, 'config.json'), 'utf8'))
+    expect(before.desktop_notes.find((note: { id: string }) => note.id === 'exit-todo').visible).toBe(true)
+    await close.click()
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+    await expect.poll(() => todo.isClosed()).toBe(true)
+    const after = JSON.parse(await readFile(resolve(dataDirectory!, 'config.json'), 'utf8'))
+    expect(after.desktop_notes.find((note: { id: string }) => note.id === 'exit-todo')).toMatchObject({
+      content: expect.stringContaining(draft),
+      visible: false,
+    })
+  }
+  finally {
+    await app.close()
+  }
+})
+
 test('native failed editor acknowledgement cancels exit and a retry preserves the latest input', async () => {
   const testInfo = test.info()
   await seedExitNotes()
@@ -1191,6 +1226,12 @@ test('native Todo sorts, hides completed tasks and persists manual ordering', as
     await sort.selectOption('manual')
     await order([first, second, third])
     const reorder = todo.getByRole('button', { name: '拖动排序，或用上下方向键移动' })
+    await invoke(app.main, 'hide_window')
+    probe = await openDesktopProbe(app.processHandle.pid!)
+    await probe.inspect('FocusNote')
+    if (await todo.locator('.todo-editor').getAttribute('data-editing') === 'false')
+      await todo.locator('.view-edit-shortcut').press('F2')
+    await expect(reorder.last()).toBeEnabled()
     const [source, target, scale] = await Promise.all([
       reorder.last().boundingBox(),
       rows.first().boundingBox(),
@@ -1199,15 +1240,16 @@ test('native Todo sorts, hides completed tasks and persists manual ordering', as
     expect(source).not.toBeNull()
     expect(target).not.toBeNull()
     const point = (x: number, y: number) => ({ x: Math.round(x * scale), y: Math.round(y * scale) })
-    await invoke(app.main, 'hide_window')
-    probe = await openDesktopProbe(app.processHandle.pid!)
     await probe.inspect('DragNote', undefined, {
       from: point(source!.x + source!.width / 2, source!.y + source!.height / 2),
       to: point(target!.x + target!.width / 2, target!.y + 4),
     })
-    await order([third, first, second])
+    await todo.locator('.note-header').hover()
+    await todo.mouse.move(-1, 10)
+    await expect(todo.locator('span.todo-text')).toHaveText([third, first, second])
     await probe.close()
     probe = undefined
+    await todo.locator('.view-edit-shortcut').press('F2')
     await reorder.last().press('ArrowUp')
     await order([third, second, first])
     await hidden.uncheck()
@@ -1281,7 +1323,12 @@ test('native Todo view keeps controls out of the list and preserves nested tasks
     await expect(todo.getByRole('combobox', { name: '排序' })).toHaveCount(0)
     await view.dblclick({ position: { x: 20, y: 20 } })
     await expect(view).toHaveAttribute('data-editing', 'true')
-    await addTodo(todo, rootText)
+    await todo.getByRole('textbox', { name: '新待办事项，每行一条，回车添加' }).fill(rootText)
+    await finish.press('Enter')
+    const firstTask = todo.getByText(rootText, { exact: true })
+    await expect(firstTask).toBeInViewport()
+    await firstTask.dblclick()
+    await expect(view).toHaveAttribute('data-editing', 'true')
     await expect(todo.getByRole('button', { name: '添加', exact: true })).toHaveCount(0)
     for (const [depth, title] of [childText, grandchildText].entries()) {
       const parent = todo.locator(`li[data-task-depth="${depth}"]`)
@@ -1323,6 +1370,34 @@ test('native Todo view keeps controls out of the list and preserves nested tasks
     await expect(restored.locator('li[data-task-depth="1"] .todo-text')).toHaveText(childText)
     await expect(restored.locator('li[data-task-depth="2"] input[type=checkbox]')).toBeChecked()
     await expect(restored.locator('time[datetime="2026-11-25"]')).toBeVisible()
+  }
+  finally {
+    await app.close()
+  }
+})
+
+test('native Todo saves root and child drafts when the pointer leaves the note', async () => {
+  const testInfo = test.info()
+  await seedExitNotes()
+  const app = await openApp(testInfo)
+  try {
+    const todo = await findWindow(app.context, 'desktop-note-exit-todo')
+    const view = todo.locator('.todo-editor')
+    await todo.locator('.view-edit-shortcut').press('F2')
+    await todo.getByRole('textbox', { name: '编辑待办事项' }).fill('已编辑任务')
+    await todo.getByRole('button', { name: '添加子任务' }).press('Enter')
+    await todo.getByRole('textbox', { name: '新子任务，每行一条，回车添加' }).fill('待保存的子任务')
+    await todo.getByRole('textbox', { name: '新待办事项，每行一条，回车添加' }).fill('待保存的新任务')
+    await view.hover()
+    await todo.locator('.note-header').hover()
+    await expect(view).toHaveAttribute('data-editing', 'true')
+    await todo.mouse.move(-1, 10)
+    await expect(view).toHaveAttribute('data-editing', 'false')
+    await expect(todo.locator('.todo-items .todo-text')).toHaveText(['已编辑任务', '待保存的子任务', '待保存的新任务'])
+    await expect.poll(async () => {
+      const config = JSON.parse(await readFile(resolve(dataDirectory!, 'config.json'), 'utf8'))
+      return config.desktop_notes.find((note: { id: string }) => note.id === 'exit-todo').content
+    }).toBe('- [ ] 已编辑任务\n  - [ ] 待保存的子任务\n- [ ] 待保存的新任务')
   }
   finally {
     await app.close()

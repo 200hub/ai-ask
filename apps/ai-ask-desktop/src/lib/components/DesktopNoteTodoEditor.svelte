@@ -68,32 +68,42 @@
     timeZone: 'UTC',
   }))
 
-  async function toggleEditing() {
-    editing = !editing
+  async function startEditing() {
+    editing = true
+    await tick()
+    newItemInput?.focus()
+  }
+
+  export function finishEditing() {
+    // 原生拖拽期间也可能收到鼠标离开事件，需要先完成放置。
+    if (!editing || dragged) {
+      return
+    }
+    flushDrafts()
+    editing = false
     expanded = null
     addChildTo = null
     childDraft = ''
     endDrag()
+  }
+
+  async function finishEditingFromButton() {
+    finishEditing()
     await tick()
-    if (editing) {
-      newItemInput?.focus()
-    }
-    else {
-      viewEditButton?.focus()
-    }
+    viewEditButton?.focus({ preventScroll: true })
   }
 
   function enterEditOnDoubleClick(event: MouseEvent) {
     if (!editing && event.target instanceof Element
       && !event.target.closest('input, label, button, a, select, textarea, [contenteditable]')) {
-      void toggleEditing()
+      void startEditing()
     }
   }
 
   function handleViewShortcut(event: KeyboardEvent) {
     if (event.key === 'F2') {
       event.preventDefault()
-      void toggleEditing()
+      void startEditing()
     }
   }
 
@@ -129,7 +139,7 @@
     }
   }
 
-  /** Preserve unfinished new-item drafts when the native window closes. */
+  /** 结束编辑或关闭窗口时，将未按回车提交的草稿写入待办列表。 */
   export function flushDrafts() {
     let nextItems: DesktopNoteTodo[] = items
     if (addChildTo !== null && childDraft.trim()) {
@@ -339,7 +349,7 @@
         type='button'
         aria-label={t('desktopNotes.todo.finishEditing')}
         title={t('desktopNotes.todo.finishEditing')}
-        onclick={toggleEditing}
+        onclick={finishEditingFromButton}
       ><Check aria-hidden='true' /></button>
     </div>
   {:else}
@@ -348,7 +358,7 @@
       type='button'
       aria-keyshortcuts='Enter F2'
       bind:this={viewEditButton}
-      onclick={toggleEditing}
+      onclick={startEditing}
       onkeydown={handleViewShortcut}
     >{t('desktopNotes.todo.editList')}</button>
   {/if}

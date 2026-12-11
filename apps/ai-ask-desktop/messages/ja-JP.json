@@ -55,6 +55,7 @@
     "about": "について"
   },
   "desktopNotes": {
+    "confirmClose": "この付箋を閉じますか？設定の付箋一覧から再度開けます。",
     "saveFailed": "付箋を保存できないため終了を中止しました。再試行してください。",
     "openError": "付箋を開けませんでした。",
     "markdownLabel": "Markdown",
