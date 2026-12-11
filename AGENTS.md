@@ -4,7 +4,7 @@
 
 ## Hai 工作流
 
-框架依赖和 `.agents/skills/` 同步到 `1.0.0-beta.38`；来源记录在 `.agents/hai-framework.json`。先按任务读取对应入口及相邻参考，不加载整个技能树；本项目的实际业务规则和用户明确授权优先于模板初始约定。
+框架依赖和 `.agents/skills/` 同步到 `1.0.0-beta.41`；来源记录在 `.agents/hai-framework.json`。先按任务读取对应入口及相邻参考，不加载整个技能树；本项目的实际业务规则和用户明确授权优先于模板初始约定。
 
 - 新增、修改、修复：[hai-app-create](.agents/skills/hai-app-create/SKILL.md)，能力选择见其 [development.md](.agents/skills/hai-app-create/development.md)。
 - 应用审查：[hai-app-review](.agents/skills/hai-app-review/SKILL.md)。

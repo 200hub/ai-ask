@@ -1,6 +1,6 @@
 # AI Ask
 
-AI Ask 是 Hai Framework `1.0.0-beta.38` fullstack 应用。桌面端使用 Tauri 2，支持模型平台、翻译、划词、Markdown 和 Todo 便签。Android 端使用 Capacitor，支持模型平台和两类便签。两个客户端共用 Supabase 账号、平台目录和同步数据。
+AI Ask 是 Hai Framework `1.0.0-beta.41` fullstack 应用。桌面端使用 Tauri 2，支持模型平台、翻译、划词、Markdown 和 Todo 便签。Android 端使用 Capacitor，支持模型平台和两类便签。两个客户端共用 Supabase 账号、平台目录和同步数据。
 
 ## 工程结构
 
@@ -54,7 +54,7 @@ GitHub Actions 的 Release 工作流从同一个提交构建桌面安装包和 A
 
 连接本机 Hai 开发服务时，启动 `pnpm dev:serv`，执行 `adb reverse tcp:1422 tcp:1422`，在调试包中选择 Hai Serv 并填写 `http://127.0.0.1:1422/api/v1`。
 
-仓库通过 `pnpm patch` 修复 `@h-ai/capacitor@1.0.0-beta.38` 的 Android SecureStorage 代理等待问题。后续升级框架时应复测原生登录、进程重启后的会话恢复与退出登录，再移除对应补丁。
+仓库通过 `pnpm patch` 修复 `@h-ai/capacitor@1.0.0-beta.41` 的 Android SecureStorage 代理等待问题。后续升级框架时应复测原生登录、进程重启后的会话恢复与退出登录，再移除对应补丁。
 
 ## 开发运行
 
