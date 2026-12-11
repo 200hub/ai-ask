@@ -41,8 +41,9 @@ try {
   replaceVersion(paths.constants, /(export\s+const\s+APP_INFO\s*=\s*\{[\s\S]*?version:\s*['"])[^'"]*(['"])/, version)
   replaceVersion(paths.publicEnvironment, /(^HAI_CORE_VERSION=)[^\r\n]*(\r?$)/m, version)
   replaceVersion(paths.exampleEnvironment, /(^HAI_CORE_VERSION=)[^\r\n]*(\r?$)/m, version)
+  replaceVersion(paths.serviceExampleEnvironment, /(^HAI_CORE_VERSION=)[^\r\n]*(\r?$)/m, version)
   replaceVersion(paths.coreConfig, /(^version:\s*\$\{HAI_CORE_VERSION:)[^}\r\n]*(\})/m, version)
-  console.info(`Workspace desktop version synchronized to ${version}.`)
+  console.info(`Workspace version synchronized to ${version}.`)
 }
 catch (error) {
   console.error(error instanceof Error ? error.message : String(error))
