@@ -1,0 +1,37 @@
+{
+  "name": "ai-ask-android",
+  "type": "module",
+  "version": "0.0.1-beta.13",
+  "private": true,
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json",
+    "lint": "eslint src tests capacitor.config.ts svelte.config.js vite.config.ts public/runtime-config.js",
+    "lint:fix": "pnpm lint --fix",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aparajita/capacitor-secure-storage": "8.0.1",
+    "@capacitor/android": "8.6.0",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/browser": "8.0.5",
+    "@capacitor/core": "8.6.0",
+    "@capacitor/preferences": "8.0.1",
+    "@h-ai/api-client": "1.0.0-beta.38",
+    "@h-ai/capacitor": "1.0.0-beta.38",
+    "@h-ai/core": "1.0.0-beta.38",
+    "@lucide/svelte": "^1.72.0",
+    "ai-ask-contract": "workspace:*",
+    "ai-ask-shared": "workspace:*",
+    "svelte": "^5.57.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.0",
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "svelte-check": "^4.7.8",
+    "typescript": "~6.0.3",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
+  }
+}

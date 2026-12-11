@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AI Ask</string>
+    <string name="title_activity_main">AI Ask</string>
+    <string name="package_name">com.hai.aiask.android</string>
+    <string name="custom_url_scheme">com.hai.aiask.android</string>
+</resources>

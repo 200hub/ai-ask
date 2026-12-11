@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.18.0",
-  "description": "AI Ask — Hai Framework desktop workspace",
+  "description": "AI Ask — Hai Framework fullstack workspace",
   "engines": {
     "node": "^22.23.4 || ^24.22.1 || ^26.12.1"
   },
@@ -12,10 +12,12 @@
   "scripts": {
     "dev": "pnpm --filter ai-ask-contract build && pnpm --parallel --filter ai-ask-serv --filter ai-ask-desktop dev",
     "dev:desktop": "pnpm --filter ai-ask-contract build && pnpm --filter ai-ask-desktop dev",
+    "dev:android": "pnpm --filter ai-ask-contract build && pnpm --filter ai-ask-android dev",
     "dev:serv": "pnpm --filter ai-ask-contract build && pnpm --filter ai-ask-serv dev",
     "compile": "pnpm -r --if-present build",
     "build": "hai build",
     "build:desktop": "hai build --target desktop",
+    "build:android": "pnpm --filter ai-ask-contract build && hai build --target app --platform android",
     "start": "pnpm --filter ai-ask-serv start",
     "start:test": "pnpm --filter ai-ask-serv start:test",
     "start:prod": "pnpm --filter ai-ask-serv start:prod",

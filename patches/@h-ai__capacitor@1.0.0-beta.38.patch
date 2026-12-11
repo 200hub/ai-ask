@@ -1,0 +1,49 @@
+diff --git a/dist/index.js b/dist/index.js
+index e552cd1ab6d4d9cc2ff7f6619870645e78ed1ae6..0aac016607bd74ee406bd9c29da878bfb41b45b5 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -489,7 +489,7 @@ async function loadSecureStoragePlugin() {
+   if (!Capacitor.isNativePlatform())
+     throw new Error(capacitorM("capacitor_notAvailable"));
+   const { SecureStorage } = await import('@aparajita/capacitor-secure-storage');
+-  return SecureStorage;
++  return { storage: SecureStorage };
+ }
+ function createCapacitorTokenStorage() {
+   let credentialGeneration = 0;
+@@ -504,7 +504,7 @@ function createCapacitorTokenStorage() {
+     const writeGeneration = credentialGeneration;
+     await mutateCredentials(async () => {
+       try {
+-        const storage = await loadSecureStoragePlugin();
++        const { storage } = await loadSecureStoragePlugin();
+         await storage.setItem(key, token);
+         if (writeGeneration === credentialGeneration) {
+           if (key === PREF_ACCESS_TOKEN)
+@@ -523,7 +523,7 @@ function createCapacitorTokenStorage() {
+     async getAccessToken() {
+       const readGeneration = credentialGeneration;
+       await credentialMutationTail;
+-      const storage = await loadSecureStoragePlugin();
++      const { storage } = await loadSecureStoragePlugin();
+       if (accessBlocked)
+         return null;
+       const token = await storage.getItem(PREF_ACCESS_TOKEN);
+@@ -532,7 +532,7 @@ function createCapacitorTokenStorage() {
+     async getRefreshToken() {
+       const readGeneration = credentialGeneration;
+       await credentialMutationTail;
+-      const storage = await loadSecureStoragePlugin();
++      const { storage } = await loadSecureStoragePlugin();
+       if (refreshBlocked)
+         return null;
+       const token = await storage.getItem(PREF_REFRESH_TOKEN);
+@@ -547,7 +547,7 @@ function createCapacitorTokenStorage() {
+     async clear() {
+       blockCredentials();
+       await mutateCredentials(async () => {
+-        const storage = await loadSecureStoragePlugin();
++        const { storage } = await loadSecureStoragePlugin();
+         const results = await Promise.allSettled([
+           storage.removeItem(PREF_ACCESS_TOKEN),
+           storage.removeItem(PREF_REFRESH_TOKEN)

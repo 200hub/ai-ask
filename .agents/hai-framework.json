@@ -10,6 +10,7 @@
     "hai-app-tests",
     "hai-build",
     "hai-cache",
+    "hai-capacitor",
     "hai-change-plan",
     "hai-ci",
     "hai-core",

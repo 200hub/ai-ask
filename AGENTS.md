@@ -14,11 +14,12 @@
 ## 结构与边界
 
 - `apps/ai-ask-desktop`：Tauri 2 + Vite + Svelte 5，页面在 `src/lib/pages`，Hash 路由入口为 `src/App.svelte`。原生代码在该 workspace 的 `src-tauri`，公开资源在 `public`。
-- `packages/ai-ask-shared`：共享平台目录、Todo 序列化、Markdown 渲染和 `messages/*.json` 四语言字典。
+- `apps/ai-ask-android`：Capacitor + Vite + Svelte 5，原生工程在 `android`。使用 `@h-ai/capacitor` 将登录凭据保存在系统安全存储，模型网站在 Android 浏览器标签页运行。
+- `packages/ai-ask-shared`：桌面和 Android 共享平台目录、Todo 序列化、Markdown 渲染和 `messages/*.json` 四语言字典。
 - `packages/ai-ask-contract`：共享 Zod schema 与 typed API contract，根导出编译后的 `dist`；不得引用服务端、数据库或私密配置。
 - `packages/ai-ask-serv`：Hai Serv / IAM / Reldb / Cache / Crypto / Reach 服务；配置在 `config/_*.yml`，模块生命周期在 `src/server/runtime.ts`，procedure 与服务逻辑分层。
 - 根目录只承担 workspace、环境、Hai 构建和验证编排。不要新增根级 src、src-tauri、static、独立同步服务器或第二份契约。
-- 桌面端复用 ai-ask-contract 的数据 Schema。Supabase 生产同步优先复用 ai-ask-shared 的适配器，自建 Hai Serv 通过 @h-ai/api-client。客户端不依赖 service workspace。先判断 HaiResult.success。
+- 桌面端和 Android 复用 ai-ask-contract 的数据 Schema。Supabase 生产同步优先复用 ai-ask-shared 的适配器，自建 Hai Serv 通过 @h-ai/api-client。客户端不依赖 service workspace。先判断 HaiResult.success。
 
 ## 桌面业务约束
 
@@ -47,6 +48,7 @@
 - pnpm dev：构建 contract 后并行启动服务和桌面 Vite。
 - pnpm build：Hai compile 目标，按 workspace 依赖构建。
 - pnpm build:desktop：Hai 原生桌面打包。
+- pnpm build:android --debug：生成独立应用标识的 Android 调试 APK。
 - pnpm test:e2e：桌面 Playwright。Windows 入口 apps/ai-ask-desktop/e2e/run-windows.ps1 使用隔离标识与数据目录。
 
 区分测试夹具与真实网站结果。不得覆盖用户安装版数据，不把隔离测试 exe 当发布包。

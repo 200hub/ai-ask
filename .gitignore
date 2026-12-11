@@ -41,3 +41,4 @@ Thumbs.db
 # Hai module runtime data and local build caches
 **/data/
 **/.turbo/
+/.hai/

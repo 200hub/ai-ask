@@ -1,16 +1,17 @@
 # AI Ask
 
-AI Ask 是 Hai Framework `1.0.0-beta.38` fullstack 应用。桌面端使用 Tauri 2，支持模型平台、翻译、划词、Markdown 和 Todo 便签。Supabase 提供账号、便签和平台配置同步。
+AI Ask 是 Hai Framework `1.0.0-beta.38` fullstack 应用。桌面端使用 Tauri 2，支持模型平台、翻译、划词、Markdown 和 Todo 便签。Android 端使用 Capacitor，支持模型平台和两类便签。两个客户端共用 Supabase 账号、平台目录和同步数据。
 
 ## 工程结构
 
 ```text
 ai-ask/
 ├─ apps/
-│  └─ ai-ask-desktop/       # Vite + Svelte + Tauri 桌面端
-│     ├─ src/lib/pages/     # Hash 路由页面
-│     ├─ src-tauri/         # 原生窗口、划词、凭据库、退出保存
-│     └─ e2e/               # Windows 验收与测试夹具
+│  ├─ ai-ask-desktop/       # Vite + Svelte + Tauri 桌面端
+│  │  ├─ src/lib/pages/     # Hash 路由页面
+│  │  ├─ src-tauri/         # 原生窗口、划词、凭据库、退出保存
+│  │  └─ e2e/               # Windows 验收与测试夹具
+│  └─ ai-ask-android/       # Vite + Svelte + Capacitor，原生工程在 android/
 ├─ packages/
 │  ├─ ai-ask-contract/      # 共享 schema / typed API，独立构建并导出 dist
 │  ├─ ai-ask-shared/        # 平台目录、Todo、Markdown 与中英日韩文案
@@ -32,6 +33,26 @@ ai-ask/
 双击待办便签可进入编辑模式。鼠标移出便签时会保存修改和输入的任务，并回到查看模式。点击便签右上角的关闭按钮时会先提示确认，确认后保存并关闭窗口。
 
 Windows 便签按显示器工作区和缩放恢复位置。显示器切换或远程桌面连接变化时，便签会等显示布局稳定后再定位。远程桌面单独保存窗口位置，切回本地时恢复对应物理屏的记录。
+
+## Android
+
+- 在「模型」中搜索并打开内置及自定义平台。平台在 Android 浏览器标签页中运行，登录与模型选择由各网站提供。管理平台支持启用、排序及增删自定义平台。
+- 在「便签」中离线创建、编辑和删除 Markdown 或 Todo 便签。Todo 支持完成状态、子任务、优先级和截止日期。点「保存」后写入应用本机存储。
+- 在「同步」中使用原有 Supabase 账号登录，也可以注册账号并按邮箱提示确认。登录会将本机未关联的便签归入当前账号。已登录时，应用在打开、恢复联网和编辑保存后尝试同步，也可点「立即同步」。登录凭据通过 Hai Capacitor 保存在 Android Keystore 支持的安全存储中。
+
+打包需要 JDK 21、Android SDK Platform 36、Build Tools 35.0.0 和 `adb`。从根目录运行以下命令，Hai 会打印调试 APK 的归档路径：
+
+```powershell
+pnpm build:android --debug
+adb install -r <调试 APK 路径>
+adb shell am start -n com.hai.aiask.android.debug/com.hai.aiask.android.MainActivity
+```
+
+桌面和 Android 的发布构建从 `.env.prod` 读取同一个 Supabase 项目。Android 的「同步」页也可指定项目 URL 和 Publishable Key。调试包使用独立应用标识，正式分发使用发布签名和递增的 Android 版本号 `aiAskVersionCode`。
+
+连接本机 Hai 开发服务时，启动 `pnpm dev:serv`，执行 `adb reverse tcp:1422 tcp:1422`，在调试包中选择 Hai Serv 并填写 `http://127.0.0.1:1422/api/v1`。
+
+仓库通过 `pnpm patch` 修复 `@h-ai/capacitor@1.0.0-beta.38` 的 Android SecureStorage 代理等待问题。后续升级框架时应复测原生登录、进程重启后的会话恢复与退出登录，再移除对应补丁。
 
 ## 开发运行
 
@@ -60,16 +81,16 @@ pnpm dev:serv
 
 ## Supabase 云同步
 
-发布版连接 [AI Ask Supabase 项目](https://jgmstgqtnfrzlranycvc.supabase.co)。用原有 Supabase 账号登录桌面端，以同步 Markdown、Todo 便签和平台配置。已有 Supabase 项目可应用 [同步表和版本保护 SQL](packages/ai-ask-serv/migrations/supabase-sync.sql)。SQL 复用 `desktop_notes`，并为平台配置建立单独的 RLS 表。
+发布版连接 [AI Ask Supabase 项目](https://jgmstgqtnfrzlranycvc.supabase.co)。用同一个 Supabase 账号登录桌面和 Android，以同步 Markdown、Todo 便签和平台配置。已有 Supabase 项目可应用 [同步表和版本保护 SQL](packages/ai-ask-serv/migrations/supabase-sync.sql)。SQL 复用 `desktop_notes`，并为平台配置建立单独的 RLS 表。
 
-`PUBLIC_SUPABASE_URL` 和 `PUBLIC_SUPABASE_KEY` 是分发给客户端的公开参数。构建只接受 Supabase Publishable Key 或旧版 anon key。同步表拒绝匿名请求，经认证的会话只能读写自己的行。登录凭据保存在操作系统安全存储。 [Supabase 密钥说明](https://supabase.com/docs/guides/getting-started/api-keys)
+`PUBLIC_SUPABASE_URL` 和 `PUBLIC_SUPABASE_KEY` 是分发给客户端的公开参数。构建只接受 Supabase Publishable Key 或旧版 anon key。同步表拒绝匿名请求，经认证的会话只能读写自己的行。两端的登录凭据保存在操作系统安全存储。 [Supabase 密钥说明](https://supabase.com/docs/guides/getting-started/api-keys)
 
 ## 配置
 
 公共环境文件提交 Git，私密覆盖放 `.env.local` 或 `.env.<mode>.local`。Hai 的优先级为进程、模式私有、共享私有、模式公共、公共基础、YAML。文件 mode 使用 dev/test/prod，Core 环境值使用 development/test/production。
 
-- `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_KEY`：生产版本的同步项目公开配置。
-- `PUBLIC_API_BASE`：自建 Hai API 的公开地址。
+- `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_KEY`：桌面和 Android 的生产同步项目公开配置。
+- `PUBLIC_API_BASE`：自建 Hai API 的公开地址。Android 也可通过 `public/runtime-config.js` 提供该默认地址。
 - `HAI_CORE_*`：应用显示名、版本、环境、语言和日志。
 - `HAI_DB_DATABASE`：SQLite 路径，相对于 `packages/ai-ask-serv`，默认 `./data/ai-ask.sqlite`。
 - `HAI_SERV_*`：HTTP 监听、API 与 CORS；来源白名单为逗号分隔字符串。
@@ -92,10 +113,11 @@ pnpm check:workspace  # 结构、版本及依赖边界
 pnpm check           # 契约构建、各 workspace 类型检查
 pnpm check:i18n      # 四语言 JSON key 一致
 pnpm lint            # 工程脚本、各 workspace、Rust fmt/clippy
-pnpm test            # 契约、桌面、服务端、Rust
+pnpm test            # 契约、桌面、Android、服务端、Rust
 pnpm test:ci         # 版本传播、签名更新产物与发布流水线
 pnpm build           # Hai compile 目标，按依赖构建全部 workspace
 pnpm build:desktop   # Hai Tauri 桌面打包
+pnpm build:android --debug # Hai Android 调试 APK
 ```
 
 服务从 `dist/index.js` 启动，前端从桌面 `dist/index.html` 加载；本机辅助页面使用 `index.html#/sticky-note`、`#/toolbar`、`#/toolbar-result`。不依赖 SvelteKit SSR 或开发服务器路径回退。

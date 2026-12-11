@@ -7,6 +7,7 @@ const desktopDir = resolve(rootDir, 'apps/ai-ask-desktop')
 export const paths = {
   workspacePackage: resolve(rootDir, 'package.json'),
   desktopPackage: resolve(desktopDir, 'package.json'),
+  androidPackage: resolve(rootDir, 'apps/ai-ask-android/package.json'),
   sharedPackage: resolve(rootDir, 'packages/ai-ask-shared/package.json'),
   servicePackage: resolve(rootDir, 'packages/ai-ask-serv/package.json'),
   contractPackage: resolve(rootDir, 'packages/ai-ask-contract/package.json'),

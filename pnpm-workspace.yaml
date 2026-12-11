@@ -19,6 +19,7 @@ minimumReleaseAgeExclude:
   - '@h-ai/api-contract@1.0.0-beta.38'
   - '@h-ai/audit@1.0.0-beta.38'
   - '@h-ai/cache@1.0.0-beta.38'
+  - '@h-ai/capacitor@1.0.0-beta.38'
   - '@h-ai/core@1.0.0-beta.38'
   - '@h-ai/crypto@1.0.0-beta.38'
   - '@h-ai/iam@1.0.0-beta.38'
@@ -28,3 +29,5 @@ minimumReleaseAgeExclude:
   - '@h-ai/reach@1.0.0-beta.38'
   - '@h-ai/cli@1.0.0-beta.38'
   - '@h-ai/ui@1.0.0-beta.38'
+patchedDependencies:
+  '@h-ai/capacitor@1.0.0-beta.38': patches/@h-ai__capacitor@1.0.0-beta.38.patch

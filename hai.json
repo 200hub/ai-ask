@@ -1,5 +1,8 @@
 {
   "build": {
+    "app": [
+      "apps/ai-ask-android"
+    ],
     "desktop": [
       "apps/ai-ask-desktop"
     ]

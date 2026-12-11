@@ -26,6 +26,7 @@ test('workspace release scripts propagate versions and reject mismatches indepen
     'packages/ai-ask-shared/package.json': JSON.stringify({ name: 'ai-ask-shared', version: '1.0.0' }),
     'packages/ai-ask-serv/config/_core.yml': 'version: $' + '{HAI_CORE_VERSION:1.0.0}\n',
     'apps/ai-ask-desktop/package.json': JSON.stringify({ name: 'ai-ask-desktop', version: '1.0.0' }),
+    'apps/ai-ask-android/package.json': JSON.stringify({ name: 'ai-ask-android', version: '1.0.0' }),
     'apps/ai-ask-desktop/src-tauri/tauri.conf.json': JSON.stringify({ version: '../../../package.json' }),
     'apps/ai-ask-desktop/src-tauri/Cargo.toml': '[package]\nname = "ai-ask"\nversion = "1.0.0"\n',
     'apps/ai-ask-desktop/src-tauri/Cargo.lock': '[[package]]\nname = "ai-ask"\nversion = "1.0.0"\n',
@@ -49,7 +50,8 @@ test('workspace release scripts propagate versions and reject mismatches indepen
   const synchronized = run('sync-version.js')
   assert.equal(synchronized.status, 0, synchronized.stderr)
   assert.equal(JSON.parse(await readFile(join(desktop, 'package.json'), 'utf8')).version, version)
-  assert.equal(JSON.parse(await readFile(join(directory, 'packages/ai-ask-shared/package.json'), 'utf8')).version, version)
+  for (const path of ['apps/ai-ask-android', 'packages/ai-ask-shared'])
+    assert.equal(JSON.parse(await readFile(join(directory, path, 'package.json'), 'utf8')).version, version)
   assert.equal(JSON.parse(await readFile(join(desktop, 'src-tauri/tauri.conf.json'), 'utf8')).version, '../../../package.json')
   assert.equal(run('validate-version.js', ['--source-only']).status, 0)
   assert.equal(run('validate-version.js', [], { GITHUB_REF_NAME: `v${version}` }).status, 0)

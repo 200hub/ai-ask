@@ -20,6 +20,7 @@ try {
   const expected = readSourceVersion()
   const versions = {
     'desktop package.json': readJson(paths.desktopPackage).version,
+    'Android package.json': readJson(paths.androidPackage).version,
     'shared package.json': readJson(paths.sharedPackage).version,
     'service package.json': readJson(paths.servicePackage).version,
     'contract package.json': readJson(paths.contractPackage).version,

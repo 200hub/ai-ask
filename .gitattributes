@@ -3,6 +3,7 @@
 *.sh.hbs text eol=lf
 *.envsh text eol=lf
 *.envsh.hbs text eol=lf
+/apps/ai-ask-android/android/gradlew text eol=lf
 
 # Linux 容器引擎读取忽略规则和构建文件时统一使用 LF。
 .dockerignore text eol=lf

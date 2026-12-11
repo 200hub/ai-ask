@@ -24,7 +24,7 @@ function replaceVersion(file, pattern, version) {
 
 try {
   const version = readSourceVersion()
-  for (const file of [paths.desktopPackage, paths.sharedPackage, paths.servicePackage, paths.contractPackage]) {
+  for (const file of [paths.desktopPackage, paths.androidPackage, paths.sharedPackage, paths.servicePackage, paths.contractPackage]) {
     updateFile(file, (content) => {
       const packageJson = JSON.parse(content)
       packageJson.version = version
