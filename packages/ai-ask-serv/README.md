@@ -1,12 +1,12 @@
 # ai-ask-serv
 
-AI Ask 的 Hai Serv 服务包，与 `apps/ai-ask-desktop`、`packages/ai-ask-contract` 构成 Hai fullstack 工程。服务仅处理标准 IAM 账号、便签云同步及可选邮件密码重置，Tauri 继续处理本机窗口与落盘。
+AI Ask 的可选 Hai Serv 自建服务。它提供标准 IAM 账号、便签、平台配置同步和可选邮件密码重置接口。客户端发布版的 Supabase 项目使用 [同步迁移 SQL](migrations/supabase-sync.sql)。
 
 ## 结构与生命周期
 
 - `src/index.ts`：读取已初始化的 Core / Serv 配置并启动 HTTP 监听。
 - `src/app-server.ts`：组合共享 contract、IAM、业务 procedures 与框架安全/CORS 策略。
-- `src/server/runtime.ts`：通过 `core.module.createRuntime` 按顺序初始化配置、Reldb、Cache、Crypto、可选 Reach、IAM 和便签表，失败时反序回滚，关闭由同一编排负责。
+- `src/server/runtime.ts`：通过 `core.module.createRuntime` 按顺序初始化配置、Reldb、Cache、Crypto、可选 Reach、IAM、便签表及平台配置表，失败时反序回滚，关闭由同一编排负责。
 - `src/server/procedures/`：认证守卫与便签 procedure 装配。`notes-service.ts` 处理便签领域读写。
 - `config/`：`_core.yml`、`_db.yml`、`_cache.yml`、`_iam.yml`、`_serv.yml`、`_reach.yml`，直接复用 Hai 公开 Schema。
 - `messages/`：密码重置页及便签服务错误的中英日韩文本。
@@ -50,9 +50,10 @@ Core 的 `env` 接受 `development` / `production` / `test` / `staging`；`dev` 
 
 客户端使用 `apiClient.create(syncContract)`；契约仅从 `ai-ask-contract` 的已构建根入口导入，并先检查每次 `HaiResult.success`。
 
-- `iam.auth.register/login/currentUser/logout/refresh`：标准 Hai IAM 流程，桌面终端类型为 `desktop`。
+- `iam.auth.register/login/currentUser/logout/refresh`：标准 Hai IAM 流程，桌面终端类型为 `desktop`，Android 为 `app`。
 - `notes.list({})`：返回当前账号全部便签与删除墓碑。
 - `notes.push({ notes })`：每批最多 100 条，返回当前账号最终全量行。写入 owner 强制来自已认证会话，忽略输入 `user_id`。整批通过 Hai `reldb.tx.wrapResult` 执行，任一写入或最终回复校验失败均回滚；返回原始 `HaiResult` 业务失败，不用异常模拟回滚。
+- `platforms.sync({ changes })`：校验会话后写入最多 100 条平台配置变更，再返回账号的平台配置。空数组只读取。按平台比较版本，自定义平台删除后保留墓碑。服务启动时创建 `ai_ask_platform_configs`，按账号和平台 ID 隔离记录。内置平台同步用户开关和排序，自定义平台同步其配置字段。
 
 数据库原子提交更新，旧时间戳不能覆盖新内容；删除优先于活跃内容，快时钟不能阻断删除。墓碑永久保留，旧设备即使携带更大时间戳也不能复活相同 ID。窗口位置与尺寸仅保存在设备本地，云端 `bounds` 只收 `visible/kind`。
 

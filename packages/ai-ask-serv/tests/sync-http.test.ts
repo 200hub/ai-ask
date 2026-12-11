@@ -121,6 +121,34 @@ describe('hai sync service over real HTTP', () => {
     expect(result[0].updated_at).toBe(4000)
   })
 
+  it('synchronizes platform settings by user and retains custom platform deletions', async () => {
+    const platform = {
+      id: 'custom_model_app',
+      updatedAt: 100,
+      settings: {
+        isCustom: true as const,
+        enabled: true,
+        preload: false,
+        sortOrder: 2,
+        name: 'Test Model',
+        url: 'https://model.example.test/chat',
+      },
+    }
+    expect((await anonymous.platforms.sync({ changes: [platform] })).success).toBe(false)
+    expect(checked(await alice.platforms.sync({ changes: [platform] }))).toEqual([platform])
+    expect(checked(await bob.platforms.sync({ changes: [] }))).toEqual([])
+    expect((await bob.platforms.sync({ changes: [{
+      ...platform,
+      settings: { ...platform.settings, url: 'https://user:secret@model.example.test/chat' },
+    }] })).success).toBe(false)
+    const latest = { ...platform, updatedAt: 200, settings: { ...platform.settings, preload: true } }
+    expect(checked(await alice.platforms.sync({ changes: [latest] }))).toEqual([latest])
+    expect(checked(await alice.platforms.sync({ changes: [platform] }))).toEqual([latest])
+    const deleted = { ...latest, updatedAt: 300, settings: null }
+    expect(checked(await alice.platforms.sync({ changes: [deleted] }))).toEqual([deleted])
+    expect(checked(await alice.platforms.sync({ changes: [{ ...platform, updatedAt: 400 }] }))).toEqual([deleted])
+  })
+
   it('keeps deletion tombstones across offline writes, retries, and equal timestamps', async () => {
     checked(await alice.notes.push({ notes: [note({ updated_at: 4000, deleted_at: 4000 })] }))
     for (const updatedAt of [3000, 4000, 9000]) {

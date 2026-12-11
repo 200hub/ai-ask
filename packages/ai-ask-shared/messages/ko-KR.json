@@ -55,8 +55,8 @@
     "about": "정보"
   },
   "desktopNotes": {
-    "confirmClose": "이 메모를 닫을까요? 설정의 메모 목록에서 다시 열 수 있습니다.",
     "saveFailed": "메모를 저장하지 못해 종료를 취소했습니다. 다시 시도하세요.",
+    "confirmClose": "이 메모를 닫을까요? 설정의 메모 목록에서 다시 열 수 있습니다.",
     "openError": "메모를 열 수 없습니다.",
     "markdownLabel": "Markdown",
     "todo": {
@@ -127,6 +127,7 @@
     "auth": {
       "account": "동기화 계정",
       "accountDescription": "이메일과 비밀번호로 로그인하여 여러 기기에서 메모를 동기화합니다.",
+      "serverRequired": "로그인하거나 가입하려면 먼저 Hai 동기화 서비스 URL을 입력하고 저장하세요.",
       "signIn": "로그인",
       "signUp": "회원가입",
       "signOut": "로그아웃",
@@ -143,12 +144,15 @@
     },
     "sync": {
       "serverUrl": "Hai 동기화 서비스 URL",
+      "cloudServerUrl": "동기화 서비스 URL",
+      "cloudServerDescription": "기본적으로 릴리스에 설정된 Supabase 프로젝트에 연결합니다. 자체 호스팅 Hai API URL을 입력하면 연결 대상을 변경할 수 있습니다.",
       "serverDescription": "배포된 Hai API 주소를 입력하세요. 비워두면 로컬에만 저장합니다.",
       "serverPlaceholder": "https://your-service/api/v1",
       "invalidServerUrl": "올바른 HTTP(S) API 주소를 입력하세요.",
       "title": "클라우드 동기화",
       "enabled": "동기화 사용",
-      "enabledDescription": "메모를 클라우드에 동기화하여 여러 기기에서 사용할 수 있습니다.",
+      "enabledDescription": "같은 Hai 계정으로 로그인한 기기에서 메모와 AI 플랫폼 설정을 동기화합니다.",
+      "platformSyncFailed": "AI 플랫폼 설정을 동기화하지 못했습니다. 동기화 서비스를 확인하고 다시 시도하세요.",
       "now": "지금 동기화",
       "syncing": "동기화 중…",
       "lastSyncedAt": "마지막 동기화",

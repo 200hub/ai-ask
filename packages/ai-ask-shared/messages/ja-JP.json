@@ -55,8 +55,8 @@
     "about": "について"
   },
   "desktopNotes": {
-    "confirmClose": "この付箋を閉じますか？設定の付箋一覧から再度開けます。",
     "saveFailed": "付箋を保存できないため終了を中止しました。再試行してください。",
+    "confirmClose": "この付箋を閉じますか？設定の付箋一覧から再度開けます。",
     "openError": "付箋を開けませんでした。",
     "markdownLabel": "Markdown",
     "todo": {
@@ -127,6 +127,7 @@
     "auth": {
       "account": "同期アカウント",
       "accountDescription": "メールアドレスとパスワードでサインインし、複数デバイスで付箋を同期します。",
+      "serverRequired": "サインインまたはアカウント登録の前に、Hai 同期サービスの URL を入力して保存してください。",
       "signIn": "サインイン",
       "signUp": "サインアップ",
       "signOut": "サインアウト",
@@ -143,12 +144,15 @@
     },
     "sync": {
       "serverUrl": "Hai 同期サービスの URL",
+      "cloudServerUrl": "同期サービスの URL",
+      "cloudServerDescription": "既定ではリリースに設定された Supabase プロジェクトに接続します。独自に運用する Hai API の URL を入力すると接続先を変更できます。",
       "serverDescription": "デプロイした Hai API のアドレスを入力してください。空欄の場合はローカルに保存します。",
       "serverPlaceholder": "https://your-service/api/v1",
       "invalidServerUrl": "有効な HTTP(S) API アドレスを入力してください。",
       "title": "クラウド同期",
       "enabled": "同期を有効化",
-      "enabledDescription": "付箋をクラウドに同期し、複数デバイスで利用できます。",
+      "enabledDescription": "同じ Hai アカウントでサインインしたデバイス間で、付箋と AI プラットフォーム設定を同期します。",
+      "platformSyncFailed": "AI プラットフォームの設定を同期できませんでした。同期サービスを確認し、再試行してください。",
       "now": "今すぐ同期",
       "syncing": "同期中…",
       "lastSyncedAt": "最終同期",

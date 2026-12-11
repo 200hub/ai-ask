@@ -7,6 +7,7 @@ import { serv } from '@h-ai/serv'
 import { syncContract } from 'ai-ask-contract'
 import { PASSWORD_RESET, passwordResetPage } from './server/password-reset.js'
 import { createNotesProcedures } from './server/procedures/notes-procedures.js'
+import { createPlatformConfigProcedures } from './server/procedures/platform-config-procedures.js'
 
 export function createServerApp() {
   const config = core.config.getOrThrow<ServConfig>('serv')
@@ -23,7 +24,7 @@ export function createServerApp() {
 
   return serv.createApp({
     contract: syncContract,
-    procedures: { iam: serv.createIamProcedures({ iam }), notes: createNotesProcedures() },
+    procedures: { iam: serv.createIamProcedures({ iam }), notes: createNotesProcedures(), platforms: createPlatformConfigProcedures() },
     auth: { iam },
     http: {
       ...http,

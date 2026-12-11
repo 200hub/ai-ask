@@ -7,5 +7,6 @@
   "reset.mismatch": "两次输入的密码不一致。",
   "reset.failed": "密码重置失败，请检查密码规则或重新申请重置链接。",
   "reset.done": "密码已更新，请返回 AI Ask 使用新密码登录。",
-  "notes.invalidStoredData": "便签存储数据无效，请联系管理员检查。"
+  "notes.invalidStoredData": "便签存储数据无效，请联系管理员检查。",
+  "platforms.invalidStoredData": "模型平台配置存储数据无效，请联系管理员检查。"
 }

@@ -4,11 +4,11 @@ import { core } from '@h-ai/core'
  * i18n key 一致性测试
  * 确保四种 locale 的 key 集合完全相同，避免漏翻译。
  */
+import enUS from 'ai-ask-shared/messages/en-US.json'
+import jaJP from 'ai-ask-shared/messages/ja-JP.json'
+import koKR from 'ai-ask-shared/messages/ko-KR.json'
+import zhCN from 'ai-ask-shared/messages/zh-CN.json'
 import { describe, expect, it } from 'vitest'
-import enUS from '../../../messages/en-US.json'
-import jaJP from '../../../messages/ja-JP.json'
-import koKR from '../../../messages/ko-KR.json'
-import zhCN from '../../../messages/zh-CN.json'
 import { i18n } from '../i18n'
 
 /** 将嵌套字典展开为扁平 key 集合（点号路径） */

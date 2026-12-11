@@ -7,5 +7,6 @@
   "reset.mismatch": "The passwords do not match.",
   "reset.failed": "Password reset failed. Check the password rules or request a new reset link.",
   "reset.done": "Password updated. Return to AI Ask and sign in with your new password.",
-  "notes.invalidStoredData": "Stored note data is invalid. Contact an administrator."
+  "notes.invalidStoredData": "Stored note data is invalid. Contact an administrator.",
+  "platforms.invalidStoredData": "Stored AI platform settings are invalid. Contact an administrator."
 }

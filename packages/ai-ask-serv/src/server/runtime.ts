@@ -13,6 +13,7 @@ import { reach, ReachConfigSchema } from '@h-ai/reach'
 import { reldb, ReldbConfigSchema } from '@h-ai/reldb'
 import { ServConfigSchema } from '@h-ai/serv'
 import { initializeNotes } from './notes-service.js'
+import { initializePlatformConfigs } from './platform-config-service.js'
 
 const configSchemas = {
   core: CoreConfigSchema,
@@ -87,6 +88,11 @@ const runtime = core.module.createRuntime([
   {
     name: 'notes',
     start: initializeNotes,
+    close: () => {},
+  },
+  {
+    name: 'platforms',
+    start: initializePlatformConfigs,
     close: () => {},
   },
 ])

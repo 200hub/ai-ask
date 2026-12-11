@@ -1,6 +1,6 @@
 # AI Ask 工程规范
 
-请用中文沟通；代码注释中文、日志英文。工程采用 Hai fullstack 桌面布局，不再使用 SvelteKit。
+请用中文沟通；代码注释中文、日志英文。工程采用 Hai fullstack 布局，不再使用 SvelteKit。
 
 ## Hai 工作流
 
@@ -13,11 +13,12 @@
 
 ## 结构与边界
 
-- `apps/ai-ask-desktop`：Tauri 2 + Vite + Svelte 5，页面在 `src/lib/pages`，Hash 路由入口为 `src/App.svelte`。原生代码在该 workspace 的 `src-tauri`，公开资源在 `public`，四语言消息在 `messages/*.json`。
+- `apps/ai-ask-desktop`：Tauri 2 + Vite + Svelte 5，页面在 `src/lib/pages`，Hash 路由入口为 `src/App.svelte`。原生代码在该 workspace 的 `src-tauri`，公开资源在 `public`。
+- `packages/ai-ask-shared`：共享平台目录、Todo 序列化、Markdown 渲染和 `messages/*.json` 四语言字典。
 - `packages/ai-ask-contract`：共享 Zod schema 与 typed API contract，根导出编译后的 `dist`；不得引用服务端、数据库或私密配置。
 - `packages/ai-ask-serv`：Hai Serv / IAM / Reldb / Cache / Crypto / Reach 服务；配置在 `config/_*.yml`，模块生命周期在 `src/server/runtime.ts`，procedure 与服务逻辑分层。
 - 根目录只承担 workspace、环境、Hai 构建和验证编排。不要新增根级 src、src-tauri、static、独立同步服务器或第二份契约。
-- 桌面端只通过 ai-ask-contract 与 @h-ai/api-client 访问服务，不依赖 service workspace。先判断 HaiResult.success。
+- 桌面端复用 ai-ask-contract 的数据 Schema。Supabase 生产同步优先复用 ai-ask-shared 的适配器，自建 Hai Serv 通过 @h-ai/api-client。客户端不依赖 service workspace。先判断 HaiResult.success。
 
 ## 桌面业务约束
 

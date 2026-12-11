@@ -317,6 +317,14 @@ describe('storage utilities', () => {
     ).toBe(false)
   })
 
+  it('keeps equivalent platform settings without rewriting the store', async () => {
+    storeData[STORAGE_KEYS.AI_PLATFORMS] = builtInAI.map(platform =>
+      Object.fromEntries(Object.entries({ ...platform, preload: false }).reverse()),
+    )
+    expect(await getAIPlatforms()).toMatchObject(builtInAI)
+    expect(saveSpy).not.toHaveBeenCalled()
+  })
+
   it('adds and deletes custom AI platforms', async () => {
     const base = await getAIPlatforms()
     expect(base).toHaveLength(2)
@@ -335,6 +343,53 @@ describe('storage utilities', () => {
     await deleteAIPlatform(custom.id)
     const platforms = storeData[STORAGE_KEYS.AI_PLATFORMS] as AIPlatform[]
     expect(platforms.find(item => item.id === custom.id)).toBeUndefined()
+  })
+
+  it('keeps AI platform profiles separate by sync account and preserves local settings on sign-out', async () => {
+    const { applyPlatformConfigs, getPendingPlatformConfigs, releasePlatformConfigProfile, selectPlatformConfigProfile } = await import('$lib/utils/storage')
+    const local = await addCustomPlatform({ name: 'Local model', url: 'https://model.example.test', icon: 'device-model.svg', enabled: true })
+    const privatePlatform = await addCustomPlatform({ name: 'Private model', url: 'https://user:secret@model.example.test', icon: '', enabled: true })
+    const alice = 'https://sync.example.test/api/v1#alice'
+    await selectPlatformConfigProfile(alice)
+    expect((await getPendingPlatformConfigs(alice)).map(row => row.id)).toEqual([local.id])
+    await applyPlatformConfigs(alice, [{
+      id: local.id,
+      updatedAt: 1,
+      settings: {
+        isCustom: true,
+        name: 'Alice remote model',
+        url: local.url,
+        sortOrder: 3,
+        enabled: false,
+        preload: true,
+      },
+    }])
+    expect(await getAIPlatforms()).toContainEqual(expect.objectContaining({ id: privatePlatform.id }))
+    expect(await getAIPlatforms()).toContainEqual(expect.objectContaining({ id: local.id, name: 'Alice remote model', enabled: false, preload: true, icon: 'device-model.svg' }))
+
+    const bob = 'https://sync.example.test/api/v1#bob'
+    await selectPlatformConfigProfile(bob)
+    expect(await getAIPlatforms()).toHaveLength(builtInAI.length)
+    expect(await getPendingPlatformConfigs(bob)).toEqual([])
+    await expect(applyPlatformConfigs(alice, [])).rejects.toThrow('Platform configuration account changed')
+    await releasePlatformConfigProfile()
+    expect(await getAIPlatforms()).toContainEqual(expect.objectContaining({ id: local.id, name: 'Local model' }))
+    await selectPlatformConfigProfile(alice)
+    expect(await getAIPlatforms()).toContainEqual(expect.objectContaining({ id: local.id, name: 'Alice remote model' }))
+  })
+
+  it('keeps an AI platform edit made after sending a sync request', async () => {
+    const { applyPlatformConfigs, getPendingPlatformConfigs, selectPlatformConfigProfile, updateAIPlatform } = await import('$lib/utils/storage')
+    const owner = 'https://sync.example.test/api/v1#alice'
+    await selectPlatformConfigProfile(owner)
+    const custom = await addCustomPlatform({ name: 'Pending model', url: 'https://model.example.test', icon: '', enabled: true })
+    const submitted = await getPendingPlatformConfigs(owner)
+    await updateAIPlatform(custom.id, { preload: true })
+    await applyPlatformConfigs(owner, submitted)
+    expect(await getPendingPlatformConfigs(owner)).toEqual([
+      expect.objectContaining({ id: custom.id, settings: expect.objectContaining({ preload: true }) }),
+    ])
+    expect(await getAIPlatforms()).toContainEqual(expect.objectContaining({ id: custom.id, preload: true }))
   })
 
   it('resets persisted data to defaults', async () => {

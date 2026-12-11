@@ -11,6 +11,7 @@
   import { i18n } from '$lib/i18n'
   import { configStore } from '$lib/stores/config.svelte'
   import { platformsStore } from '$lib/stores/platforms.svelte'
+  import { DEFAULT_AI_PLATFORM_ICON } from '$lib/utils/constants'
   import { logger } from '$lib/utils/logger'
   import {
     ArrowDown,
@@ -28,10 +29,6 @@
   import Button from '../common/Button.svelte'
 
   const t = i18n.t
-
-  // 备用图标 SVG
-  const FALLBACK_ICON
-    = 'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'40\' height=\'40\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'currentColor\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Ccircle cx=\'12\' cy=\'12\' r=\'10\'/%3E%3C/svg%3E'
 
   // 添加平台模态框状态
   let showAddModal = $state(false)
@@ -84,8 +81,8 @@
   // 图标加载失败处理
   function handleIconError(event: Event) {
     const target = event.currentTarget as HTMLImageElement | null
-    if (target && target.src !== FALLBACK_ICON) {
-      target.src = FALLBACK_ICON
+    if (target && target.src !== DEFAULT_AI_PLATFORM_ICON) {
+      target.src = DEFAULT_AI_PLATFORM_ICON
     }
   }
 
@@ -208,8 +205,9 @@
       await platformsStore.addPlatform({
         name: newPlatformName.trim(),
         url: newPlatformUrl.trim(),
-        icon: newPlatformIcon.trim() || FALLBACK_ICON,
+        icon: newPlatformIcon.trim() || DEFAULT_AI_PLATFORM_ICON,
         enabled: newPlatformEnabled,
+        preload: newPlatformPreload,
       })
       closeAddModal()
     }
@@ -281,7 +279,7 @@
               <div class='platform-info'>
                 <span class='order-number'>{index + 1}</span>
                 <img
-                  src={platform.icon || FALLBACK_ICON}
+                  src={platform.icon || DEFAULT_AI_PLATFORM_ICON}
                   alt={platform.name}
                   class='platform-icon'
                   onerror={handleIconError}

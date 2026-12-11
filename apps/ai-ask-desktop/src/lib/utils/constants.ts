@@ -1,21 +1,19 @@
 /**
  * 内置AI平台配置
  */
-import type { AIPlatform, TranslationPlatform } from '../types/platform'
+import type { TranslationPlatform } from '../types/platform'
 
-import anthropicIcon from '$lib/assets/platform-icons/anthropic.svg'
-import wenxinIcon from '$lib/assets/platform-icons/baidu.svg'
-import doubaoIcon from '$lib/assets/platform-icons/bytedance.svg'
-// 引入静态图标，确保 Tauri 安全策略下也能正常显示
-import chatgptIcon from '$lib/assets/platform-icons/chatgpt.svg'
-import copilotIcon from '$lib/assets/platform-icons/copilot.svg'
-import deepseekIcon from '$lib/assets/platform-icons/deepseek.svg'
-import geminiIcon from '$lib/assets/platform-icons/gemini.svg'
-import githubCopilotIcon from '$lib/assets/platform-icons/github-copilot.svg'
-import grokIcon from '$lib/assets/platform-icons/grok.svg'
-import kimiIcon from '$lib/assets/platform-icons/kimi.svg'
-import qianwenIcon from '$lib/assets/platform-icons/qianwen.svg'
-import yuanbaoIcon from '$lib/assets/platform-icons/tencent.svg'
+export { BUILT_IN_AI_PLATFORMS, DEFAULT_AI_PLATFORM_ICON } from 'ai-ask-shared/platforms'
+export {
+  DEFAULT_DESKTOP_NOTE_TODO_PREFERENCES,
+  DESKTOP_NOTE_TODO_INDENT_SIZE,
+  DESKTOP_NOTE_TODO_MARKDOWN_TAB_SIZE,
+  DESKTOP_NOTE_TODO_MAX_DEPTH,
+  DESKTOP_NOTE_TODO_METADATA_PREFIX,
+  DESKTOP_NOTE_TODO_METADATA_SUFFIX,
+  DESKTOP_NOTE_TODO_PRIORITIES,
+  DESKTOP_NOTE_TODO_SORT_MODES,
+} from 'ai-ask-shared/todo-constants'
 
 export const PROXY = {
   DEFAULT_HOST: '127.0.0.1',
@@ -30,147 +28,6 @@ export const PROXY = {
 export const DESKTOP_UPDATE = {
   NOTES_MAX_LENGTH: 6000,
 } as const
-
-/**
- * 内置AI平台列表
- */
-export const BUILT_IN_AI_PLATFORMS: AIPlatform[] = [
-  // 国际平台
-  {
-    id: 'chatgpt',
-    name: 'ChatGPT',
-    icon: chatgptIcon,
-    url: 'https://chat.openai.com',
-    enabled: true,
-    isCustom: false,
-    sortOrder: 1,
-    selectionToolbarAvailable: true,
-    preload: false,
-  },
-  {
-    id: 'claude',
-    name: 'Claude',
-    icon: anthropicIcon,
-    url: 'https://claude.ai',
-    enabled: true,
-    isCustom: false,
-    sortOrder: 2,
-    selectionToolbarAvailable: true,
-    preload: false,
-  },
-  {
-    id: 'gemini',
-    name: 'Gemini',
-    icon: geminiIcon,
-    url: 'https://gemini.google.com',
-    enabled: true,
-    isCustom: false,
-    sortOrder: 3,
-    selectionToolbarAvailable: true,
-    preload: false,
-  },
-  {
-    id: 'copilot',
-    name: 'Copilot',
-    icon: copilotIcon,
-    url: 'https://copilot.microsoft.com',
-    enabled: true,
-    isCustom: false,
-    sortOrder: 4,
-    selectionToolbarAvailable: false,
-    preload: false,
-  },
-  {
-    id: 'grok',
-    name: 'Grok',
-    icon: grokIcon,
-    url: 'https://grok.x.ai',
-    enabled: true,
-    isCustom: false,
-    sortOrder: 5,
-    selectionToolbarAvailable: false,
-    preload: false,
-  },
-  {
-    id: 'github-copilot',
-    name: 'GitHub Copilot',
-    icon: githubCopilotIcon,
-    url: 'https://github.com/copilot',
-    enabled: true,
-    isCustom: false,
-    sortOrder: 6,
-    selectionToolbarAvailable: false,
-    preload: false,
-  },
-  // 国内平台
-  {
-    id: 'deepseek',
-    name: 'DeepSeek',
-    icon: deepseekIcon,
-    url: 'https://chat.deepseek.com',
-    enabled: true,
-    isCustom: false,
-    sortOrder: 7,
-    selectionToolbarAvailable: true,
-    preload: false,
-  },
-  {
-    id: 'kimi',
-    name: 'Kimi',
-    icon: kimiIcon,
-    url: 'https://kimi.moonshot.cn',
-    enabled: true,
-    isCustom: false,
-    sortOrder: 8,
-    selectionToolbarAvailable: false,
-    preload: false,
-  },
-  {
-    id: 'wenxin',
-    name: '文心一言',
-    icon: wenxinIcon,
-    url: 'https://yiyan.baidu.com',
-    enabled: true,
-    isCustom: false,
-    sortOrder: 10,
-    selectionToolbarAvailable: false,
-    preload: false,
-  },
-  {
-    id: 'doubao',
-    name: '豆包',
-    icon: doubaoIcon,
-    url: 'https://www.doubao.com',
-    enabled: true,
-    isCustom: false,
-    sortOrder: 11,
-    selectionToolbarAvailable: false,
-    preload: false,
-  },
-  {
-    id: 'yuanbao',
-    name: '腾讯元宝',
-    icon: yuanbaoIcon,
-    url: 'https://yuanbao.tencent.com',
-    enabled: true,
-    isCustom: false,
-    sortOrder: 12,
-    selectionToolbarAvailable: false,
-    preload: false,
-  },
-  {
-    id: 'qianwen',
-    name: '千问',
-    icon: qianwenIcon,
-    // 使用 www 入口，兼容部分网络环境下 apex 域名解析/跳转异常
-    url: 'https://www.qianwen.com',
-    enabled: true,
-    isCustom: false,
-    sortOrder: 13,
-    selectionToolbarAvailable: true,
-    preload: false,
-  },
-]
 
 /**
  * 内置翻译平台列表
@@ -346,15 +203,7 @@ export const DESKTOP_NOTE_COLOR_PRESETS = [
   { id: 'slate', name: 'Slate', background: '#E6ECF5', accent: '#52667A', text: '#1E2933' },
 ] as const
 
-export const DESKTOP_NOTE_TODO_PRIORITIES = ['high', 'normal', 'low'] as const
-export const DESKTOP_NOTE_TODO_INDENT_SIZE = 2
-export const DESKTOP_NOTE_TODO_MARKDOWN_TAB_SIZE = 4
-export const DESKTOP_NOTE_TODO_MAX_DEPTH = 7
-export const DESKTOP_NOTE_TODO_SORT_MODES = ['manual', 'priority', 'deadline'] as const
-export const DEFAULT_DESKTOP_NOTE_TODO_PREFERENCES = { hideCompleted: false, sort: 'manual' } as const
 export const DESKTOP_NOTE_TODO_PREFERENCES_KEY_PREFIX = 'note_todo_preferences_'
-export const DESKTOP_NOTE_TODO_METADATA_PREFIX = '<!-- ai-ask:todo '
-export const DESKTOP_NOTE_TODO_METADATA_SUFFIX = ' -->'
 
 /**
  * 桌面便签默认配置
@@ -393,7 +242,9 @@ export const MARKDOWN_PREVIEW = {
 
 /** Hai 云端连接与原生退出协议。 */
 export const HAI_SYNC = {
-  DEFAULT_SERVER_URL: import.meta.env.PUBLIC_API_BASE ?? '',
+  DEFAULT_SERVER_URL: import.meta.env.PUBLIC_SUPABASE_URL || import.meta.env.PUBLIC_API_BASE || '',
+  SUPABASE_URL: import.meta.env.PUBLIC_SUPABASE_URL || '',
+  SUPABASE_KEY: import.meta.env.PUBLIC_SUPABASE_KEY || '',
   REQUEST_TIMEOUT_MS: 15000,
   POLL_INTERVAL_MS: 15000,
   PASSWORD_MIN_LENGTH: 8,

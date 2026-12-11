@@ -26,8 +26,9 @@
   const activeNotes = $derived(desktopNotesStore.activeNotes)
   const session = $derived(desktopNotesStore.session)
   const lastSyncedAt = $derived(configStore.config.desktopNotesLastSyncedAt)
-  // 同步仅连接用户配置的 Hai 服务。
+  // 发布版默认使用内置的 Supabase 项目，也支持自建 Hai 服务。
   const syncAvailable = $derived(isCloudSyncAvailable())
+  const usesSupabaseDefault = Boolean(HAI_SYNC.SUPABASE_URL)
 
   onMount(() => {
     void desktopNotesStore.refreshSession()
@@ -367,9 +368,9 @@
   <div class='setting-group'>
     <h3 class='group-title'>{t('desktopNotes.sync.title')}</h3>
     <div class='setting-item stacked'>
-      <label class='label-text' for='sync-server-url'>{t('desktopNotes.sync.serverUrl')}</label>
-      <span class='label-description'>{t('desktopNotes.sync.serverDescription')}</span>
-      <input id='sync-server-url' class='auth-input' type='url' bind:value={serverUrl} disabled={isBusy} placeholder={t('desktopNotes.sync.serverPlaceholder')} />
+      <label class='label-text' for='sync-server-url'>{t(usesSupabaseDefault ? 'desktopNotes.sync.cloudServerUrl' : 'desktopNotes.sync.serverUrl')}</label>
+      <span class='label-description'>{t(usesSupabaseDefault ? 'desktopNotes.sync.cloudServerDescription' : 'desktopNotes.sync.serverDescription')}</span>
+      <input id='sync-server-url' class='auth-input' type='url' bind:value={serverUrl} disabled={isBusy} placeholder={HAI_SYNC.SUPABASE_URL || t('desktopNotes.sync.serverPlaceholder')} />
       <button class='btn-secondary' type='button' onclick={handleSaveServer} disabled={isBusy}>{t('common.save')}</button>
     </div>
 
@@ -416,8 +417,14 @@
             {desktopNotesStore.syncing ? t('desktopNotes.sync.syncing') : t('desktopNotes.sync.now')}
           </button>
         </div>
+        {#if desktopNotesStore.platformSyncFailed}
+          <div class='auth-status' role='status'>{t('desktopNotes.sync.platformSyncFailed')}</div>
+        {/if}
       {:else}
         <div class='auth-form'>
+          {#if !syncAvailable}
+            <div class='muted'>{t('desktopNotes.auth.serverRequired')}</div>
+          {/if}
           <div class='auth-tabs'>
             <button
               class='auth-tab'

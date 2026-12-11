@@ -23,6 +23,7 @@ test('workspace release scripts propagate versions and reject mismatches indepen
     '.env.example': 'HAI_CORE_VERSION=1.0.0\n',
     'packages/ai-ask-serv/package.json': JSON.stringify({ name: 'ai-ask-serv', version: '1.0.0' }),
     'packages/ai-ask-contract/package.json': JSON.stringify({ name: 'ai-ask-contract', version: '1.0.0' }),
+    'packages/ai-ask-shared/package.json': JSON.stringify({ name: 'ai-ask-shared', version: '1.0.0' }),
     'packages/ai-ask-serv/config/_core.yml': 'version: $' + '{HAI_CORE_VERSION:1.0.0}\n',
     'apps/ai-ask-desktop/package.json': JSON.stringify({ name: 'ai-ask-desktop', version: '1.0.0' }),
     'apps/ai-ask-desktop/src-tauri/tauri.conf.json': JSON.stringify({ version: '../../../package.json' }),
@@ -48,6 +49,7 @@ test('workspace release scripts propagate versions and reject mismatches indepen
   const synchronized = run('sync-version.js')
   assert.equal(synchronized.status, 0, synchronized.stderr)
   assert.equal(JSON.parse(await readFile(join(desktop, 'package.json'), 'utf8')).version, version)
+  assert.equal(JSON.parse(await readFile(join(directory, 'packages/ai-ask-shared/package.json'), 'utf8')).version, version)
   assert.equal(JSON.parse(await readFile(join(desktop, 'src-tauri/tauri.conf.json'), 'utf8')).version, '../../../package.json')
   assert.equal(run('validate-version.js', ['--source-only']).status, 0)
   assert.equal(run('validate-version.js', [], { GITHUB_REF_NAME: `v${version}` }).status, 0)

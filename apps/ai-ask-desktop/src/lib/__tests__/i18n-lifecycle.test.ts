@@ -8,8 +8,8 @@ const loaders = vi.hoisted(() => {
   return { english, finishEnglish }
 })
 
-vi.mock('../../../messages/en-US.json', async () => loaders.english)
-vi.mock('../../../messages/ja-JP.json', () => {
+vi.mock('ai-ask-shared/messages/en-US.json', async () => loaders.english)
+vi.mock('ai-ask-shared/messages/ja-JP.json', () => {
   throw new Error('Locale download failed')
 })
 

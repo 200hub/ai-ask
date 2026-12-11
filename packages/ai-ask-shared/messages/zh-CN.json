@@ -69,8 +69,8 @@
     "about": "关于"
   },
   "desktopNotes": {
-    "confirmClose": "关闭这张便签？之后可以从设置中的便签列表重新打开。",
     "saveFailed": "保存便签失败，已取消关闭。请重试。",
+    "confirmClose": "关闭这张便签？之后可以从设置中的便签列表重新打开。",
     "openError": "便签未能打开。",
     "markdownLabel": "Markdown",
     "todo": {
@@ -141,6 +141,7 @@
     "auth": {
       "account": "云同步账号",
       "accountDescription": "使用邮箱和密码登录，将便签同步到云端，支持多设备使用。",
+      "serverRequired": "请先填写并保存 Hai 同步服务地址，再登录或注册。",
       "signIn": "登录",
       "signUp": "注册",
       "signOut": "退出登录",
@@ -157,12 +158,15 @@
     },
     "sync": {
       "serverUrl": "Hai 同步服务地址",
+      "cloudServerUrl": "同步服务地址",
+      "cloudServerDescription": "默认连接发布版配置的 Supabase 项目。填写自建 Hai API 地址可切换服务。",
       "serverDescription": "填写已部署的 Hai 服务 API 地址；留空时仅保存到本机。",
       "serverPlaceholder": "https://你的服务地址/api/v1",
       "invalidServerUrl": "请输入有效的 HTTP(S) API 地址。",
       "title": "云同步",
       "enabled": "启用同步",
-      "enabledDescription": "打开后可将便签同步到云端，适合多设备使用。",
+      "enabledDescription": "将便签和 AI 平台配置同步到同一 Hai 账号的其他设备。",
+      "platformSyncFailed": "AI 平台配置同步失败。请检查同步服务，再试一次。",
       "now": "立即同步",
       "syncing": "同步中…",
       "lastSyncedAt": "最近同步时间",

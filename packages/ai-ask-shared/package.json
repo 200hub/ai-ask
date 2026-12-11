@@ -1,0 +1,32 @@
+{
+  "name": "ai-ask-shared",
+  "type": "module",
+  "version": "0.0.1-beta.13",
+  "private": true,
+  "exports": {
+    "./i18n": "./src/i18n.svelte.ts",
+    "./logger": "./src/logger.ts",
+    "./markdown": "./src/markdown.ts",
+    "./messages/*": "./messages/*",
+    "./platforms": "./src/platforms.ts",
+    "./platform-config-sync": "./src/platform-config-sync.ts",
+    "./supabase-config": "./src/supabase-config.ts",
+    "./supabase-sync": "./src/supabase-sync.ts",
+    "./todo": "./src/todo.ts",
+    "./todo-constants": "./src/todo-constants.ts"
+  },
+  "scripts": {
+    "lint": "eslint src messages",
+    "lint:fix": "eslint src messages --fix"
+  },
+  "peerDependencies": {
+    "svelte": "^5.57.3"
+  },
+  "dependencies": {
+    "@h-ai/api-client": "1.0.0-beta.38",
+    "@h-ai/core": "1.0.0-beta.38",
+    "@h-ai/ui": "1.0.0-beta.38",
+    "@supabase/supabase-js": "2.120.0",
+    "ai-ask-contract": "workspace:*"
+  }
+}

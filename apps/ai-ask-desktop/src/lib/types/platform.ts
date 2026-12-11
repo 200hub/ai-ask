@@ -1,18 +1,6 @@
-/**
- * AI平台配置接口
- */
-export interface AIPlatform {
-  id: string // 唯一标识
-  name: string // 平台名称
-  icon: string // 图标URL或路径
-  url: string // 访问网址
-  enabled: boolean // 是否启用
-  isCustom: boolean // 是否自定义平台
-  sortOrder: number // 排序权重
-  userAgent?: string // 自定义User Agent（可选）
-  selectionToolbarAvailable?: boolean // 是否可用于划词工具栏
-  preload?: boolean // 是否启动时预加载
-}
+import type { AIPlatform } from 'ai-ask-shared/platforms'
+
+export type { AIPlatform } from 'ai-ask-shared/platforms'
 
 /**
  * 翻译平台配置接口

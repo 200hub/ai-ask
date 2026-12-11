@@ -4,6 +4,7 @@ import { configStore } from '$lib/stores/config.svelte'
 import { apiClient } from '@h-ai/api-client'
 import { invoke } from '@tauri-apps/api/core'
 import { syncContract } from 'ai-ask-contract'
+import { SupabaseSync, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
 import { HAI_SYNC } from './constants'
 import { logger } from './logger'
 
@@ -25,6 +26,30 @@ const authListeners = new Set<(event: string, session: AuthSession) => void>()
 let currentClient: { url: string, promise: Promise<CloudClientHandle> } | null = null
 let clientChanges = Promise.resolve()
 const nativeStorages = new Map<string, TokenStorage>()
+let supabaseConnection: { url: string, client: SupabaseSync } | undefined
+
+function supabaseClient(url: string): SupabaseSync | undefined {
+  if (!HAI_SYNC.SUPABASE_URL || url !== normalizeCloudServerUrl(HAI_SYNC.SUPABASE_URL))
+    return undefined
+  if (supabaseConnection?.url !== url)
+    supabaseConnection = { url, client: new SupabaseSync(url, HAI_SYNC.SUPABASE_KEY, createNativeTokenStorage(url)) }
+  return supabaseConnection.client
+}
+
+async function getSupabaseUser(supabase: SupabaseSync, url: string) {
+  try {
+    const user = await supabase.currentUser()
+    if (normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl) !== url)
+      throw new Error('Cloud service changed during the request')
+    return user
+  }
+  catch (error) {
+    const storage = createNativeTokenStorage(url)
+    if (!await storage.getAccessToken() && !await storage.getRefreshToken())
+      notify(null)
+    throw error
+  }
+}
 
 function createClient() {
   return apiClient.create(syncContract)
@@ -136,6 +161,11 @@ export async function getSessionInfo(): Promise<CloudSessionInfo> {
   const storage = createNativeTokenStorage(url)
   if (!await storage.getAccessToken() && !await storage.getRefreshToken())
     return empty
+  const supabase = supabaseClient(url)
+  if (supabase) {
+    const user = await getSupabaseUser(supabase, url)
+    return { authenticated: true, email: user.email ?? null, userId: user.id }
+  }
   const { client } = await getCloudClient(url)
   const result = await client.iam.auth.currentUser()
   if (!result.success)
@@ -148,6 +178,11 @@ export async function getSessionInfo(): Promise<CloudSessionInfo> {
 /** 整次同步使用同一个客户端，绑定身份与后端地址。 */
 export async function getCloudConnection() {
   const url = normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl)
+  const supabase = supabaseClient(url)
+  if (supabase) {
+    const user = await getSupabaseUser(supabase, url)
+    return { client: supabase.forUser(user.id), userId: user.id }
+  }
   const { client } = await getCloudClient(url)
   const user = await client.iam.auth.currentUser()
   if (!user.success)
@@ -184,17 +219,46 @@ async function authenticateWithAction(
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<CloudSessionInfo> {
-  const { client } = await getCloudClient()
-  return authenticateWithAction(client, () => apiClient.createAuthActions(client).login({ identifier: email, password }))
+  return authenticate(email, password, false)
 }
 
 export async function signUpWithEmail(email: string, password: string): Promise<CloudSessionInfo> {
-  const { client } = await getCloudClient()
-  return authenticateWithAction(client, () => apiClient.createAuthActions(client).register({ username: email, email, password }))
+  return authenticate(email, password, true)
+}
+
+async function authenticate(email: string, password: string, register: boolean): Promise<CloudSessionInfo> {
+  const url = normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl)
+  const supabase = supabaseClient(url)
+  if (supabase) {
+    try {
+      const user = await supabase.authenticate(email, password, register)
+      notify({ user })
+      return { authenticated: true, email: user.email ?? email, userId: user.id }
+    }
+    catch (error) {
+      if (register && error instanceof SupabaseSyncError && error.code === 'email_not_confirmed')
+        return { authenticated: false, email, userId: null }
+      throw error
+    }
+  }
+  const { client } = await getCloudClient(url)
+  const actions = apiClient.createAuthActions(client)
+  return authenticateWithAction(client, () => register
+    ? actions.register({ username: email, email, password })
+    : actions.login({ identifier: email, password }))
 }
 
 export async function signOut(options?: { allowOffline?: boolean }): Promise<void> {
   const url = normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl)
+  const supabase = supabaseClient(url)
+  if (supabase) {
+    const failure = await supabase.signOut()
+    supabaseConnection = undefined
+    notify(null)
+    if (failure && !options?.allowOffline)
+      throw failure
+    return
+  }
   let client: CloudClient | undefined
   let logoutFailure: unknown
   try {
@@ -225,7 +289,11 @@ export function onAuthStateChange(callback: (event: string, session: AuthSession
 }
 
 export async function resetPassword(email: string): Promise<void> {
-  const { client } = await getCloudClient()
+  const url = normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl)
+  const supabase = supabaseClient(url)
+  if (supabase)
+    return supabase.resetPassword(email)
+  const { client } = await getCloudClient(url)
   const result = await apiClient.createAuthActions(client).requestPasswordReset(email)
   if (!result.success)
     throw new Error(result.error.message)

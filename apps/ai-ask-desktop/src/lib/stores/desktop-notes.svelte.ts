@@ -15,6 +15,7 @@ import type {
   DesktopNotesSyncResult,
 } from '$lib/types/desktop-note'
 import type { CloudSessionInfo } from '$lib/utils/cloud-auth'
+import type { platformsStore } from './platforms.svelte'
 import { configStore } from '$lib/stores/config.svelte'
 import {
   signOut as cloudSignOut,
@@ -39,7 +40,7 @@ import {
   performFullSync,
   subscribeToChanges,
 } from '$lib/utils/notes-sync'
-import { deleteNoteBounds, deleteNoteTodoPreferences, getDesktopNotes, loadNoteBounds, saveDesktopNotePatches, saveNoteBounds, watchDesktopNotes } from '$lib/utils/storage'
+import { deleteNoteBounds, deleteNoteTodoPreferences, getDesktopNotes, loadNoteBounds, saveDesktopNotePatches, saveNoteBounds, watchDesktopNotes, watchPendingPlatformConfigs } from '$lib/utils/storage'
 import { core } from '@h-ai/core'
 import { invoke } from '@tauri-apps/api/core'
 import { SvelteMap } from 'svelte/reactivity'
@@ -107,6 +108,7 @@ class DesktopNotesStore {
   authPending = $state(false)
   authError = $state<string | null>(null)
   syncError = $state<string | null>(null)
+  platformSyncFailed = $state(false)
   /** 最近一次自动同步的结果状态，用于便签底部提示 */
   lastAutoSyncStatus = $state<'idle' | 'syncing' | 'success' | 'error'>('idle')
 
@@ -125,6 +127,8 @@ class DesktopNotesStore {
   private editRevision = 0
   private noteEditRevisions = new Map<string, number>()
   private unsubscribeLocal: (() => void) | null = null
+  private platformStore?: typeof platformsStore
+  private unsubscribePlatformChanges?: () => void
   private localRefreshQueue = Promise.resolve()
   /** 云端变更取消订阅函数 */
   private unsubscribeChanges: (() => void) | null = null
@@ -191,6 +195,15 @@ class DesktopNotesStore {
     }, { includeBounds: false })
   }
 
+  async startPlatformSync(store: typeof platformsStore) {
+    this.platformStore = store
+    this.unsubscribePlatformChanges?.()
+    this.unsubscribePlatformChanges = await watchPendingPlatformConfigs(() => {
+      if (this.canSync())
+        this.queueAutoSync()
+    })
+  }
+
   async init(force = false) {
     if (this.initialized && !force) {
       return
@@ -233,10 +246,12 @@ class DesktopNotesStore {
     const refreshing = this.syncQueue.then(async () => {
       if (!isCloudSyncAvailable()) {
         this.session = { authenticated: false, email: null, userId: null }
+        await this.platformStore?.releaseSyncProfile()
         return
       }
       try {
         this.session = await getSessionInfo()
+        await this.platformStore?.releaseSyncProfile(this.session.authenticated ? this.getSyncOwnerId() : undefined)
         if (this.canSync())
           this.startChanges()
         else
@@ -569,8 +584,10 @@ class DesktopNotesStore {
       }
       const result = await action()
       this.session = result
-      if (result.authenticated)
+      if (result.authenticated) {
         await this.claimUnownedNotes(this.getSyncOwnerId())
+        await this.platformStore?.releaseSyncProfile(this.getSyncOwnerId())
+      }
       return result
     })
     this.syncQueue = authentication.then(() => {}, () => {})
@@ -597,10 +614,18 @@ class DesktopNotesStore {
       if (this.session.authenticated) {
         await this.claimUnownedNotes(this.getSyncOwnerId())
       }
-      await cloudSignOut()
-      this.session = { authenticated: false, email: null, userId: null }
-      this.stopChanges()
-      await configStore.setDesktopNotesLastSyncedAt(null)
+      try {
+        await cloudSignOut()
+        this.session = { authenticated: false, email: null, userId: null }
+        this.stopChanges()
+        await configStore.setDesktopNotesLastSyncedAt(null)
+      }
+      finally {
+        if (!this.session.authenticated) {
+          this.platformSyncFailed = false
+          await this.platformStore?.releaseSyncProfile()
+        }
+      }
     })
     this.syncQueue = signingOut.then(() => {}, () => {})
     try {
@@ -623,6 +648,8 @@ class DesktopNotesStore {
       this.stopChanges()
       this.session = { authenticated: false, email: null, userId: null }
       this.clearAutoSyncTimer()
+      this.platformSyncFailed = false
+      await this.platformStore?.releaseSyncProfile()
       await configStore.update({ desktopNotesServerUrl: normalized, desktopNotesLastSyncedAt: null, desktopNotesSyncEnabled: false })
     })
     this.syncQueue = changing.then(() => {}, () => {})
@@ -646,6 +673,7 @@ class DesktopNotesStore {
       this.autoSyncRequested = false
       this.stopChanges()
       await this.syncQueue
+      this.platformSyncFailed = false
     }
   }
 
@@ -710,6 +738,17 @@ class DesktopNotesStore {
         throw new Error('Cloud session changed during synchronization')
       }
       await this.applySyncedNotes(snapshot, notes.map(note => ({ ...note, sync: { ...note.sync, ownerId } })))
+
+      if (this.platformStore && this.canSync() && this.getSyncOwnerId() === ownerId) {
+        try {
+          await this.platformStore.syncWithCloud(ownerId, this.session.userId!)
+          this.platformSyncFailed = false
+        }
+        catch (error) {
+          this.platformSyncFailed = true
+          logger.warn('Failed to synchronize platform configuration', { errorName: error instanceof Error ? error.name : 'UnknownError' })
+        }
+      }
 
       logger.info('Sync completed', {
         mergedCount: notes.length,

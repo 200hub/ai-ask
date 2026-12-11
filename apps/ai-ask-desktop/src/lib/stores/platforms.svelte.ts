@@ -1,14 +1,22 @@
 /**
  * AI平台状态管理 - 使用 Svelte 5 Runes
  */
+import type { PlatformConfigRow } from 'ai-ask-contract'
 import type { AIPlatform } from '../types/platform'
 import { i18n } from '$lib/i18n'
+import { PLATFORM_CONFIG_SYNC_BATCH_SIZE } from 'ai-ask-contract'
+import { getCloudConnection } from '../utils/cloud-auth'
 import { logger } from '../utils/logger'
 import {
   addCustomPlatform,
+  applyPlatformConfigs,
   deleteAIPlatform,
   getAIPlatforms,
+  getPendingPlatformConfigs,
+  moveAIPlatform,
+  releasePlatformConfigProfile,
   saveAIPlatforms,
+  selectPlatformConfigProfile,
   updateAIPlatform,
 } from '../utils/storage'
 
@@ -83,7 +91,7 @@ return
 
     try {
       await updateAIPlatform(id, { enabled: !platform.enabled })
-      platform.enabled = !platform.enabled
+      await this.init()
     }
  catch (error) {
       logger.error('Failed to toggle platform', error)
@@ -102,9 +110,7 @@ return
     try {
       const newPreload = !platform.preload
       await updateAIPlatform(id, { preload: newPreload })
-      platform.preload = newPreload
-      // 触发响应式更新
-      this.platforms = [...this.platforms]
+      await this.init()
     }
  catch (error) {
       logger.error('Failed to toggle platform preload', error)
@@ -118,7 +124,7 @@ return
   async addPlatform(platform: Omit<AIPlatform, 'id' | 'isCustom' | 'sortOrder'>) {
     try {
       const newPlatform = await addCustomPlatform(platform)
-      this.platforms = this.normalizeOrder([...this.platforms, newPlatform])
+      await this.init()
       return newPlatform
     }
  catch (error) {
@@ -133,10 +139,7 @@ return
   async updatePlatform(id: string, updates: Partial<AIPlatform>) {
     try {
       await updateAIPlatform(id, updates)
-      const index = this.platforms.findIndex(p => p.id === id)
-      if (index !== -1) {
-        this.platforms[index] = { ...this.platforms[index], ...updates }
-      }
+      await this.init()
     }
  catch (error) {
       logger.error('Failed to update platform', error)
@@ -156,7 +159,7 @@ return
 
     try {
       await deleteAIPlatform(id)
-      this.platforms = this.platforms.filter(p => p.id !== id)
+      await this.init()
     }
  catch (error) {
       logger.error('Failed to remove platform', error)
@@ -170,8 +173,8 @@ return
   async reorderPlatforms(platforms: AIPlatform[]) {
     try {
       const normalized = this.normalizeOrder(platforms)
-      this.platforms = normalized
       await saveAIPlatforms(normalized)
+      await this.init()
     }
  catch (error) {
       logger.error('Failed to reorder platforms', error)
@@ -186,32 +189,9 @@ return
    * @param direction - 移动方向（'up' 向上, 'down' 向下）
    */
   async movePlatform(id: string, direction: 'up' | 'down'): Promise<void> {
-    const platform = this.platforms.find(p => p.id === id)
-    if (!platform) {
-      logger.warn('Platform not found for move', { id })
-      return
-    }
-
-    // 按 sortOrder 排序获取所有平台
-    const sorted = [...this.platforms].sort((a, b) => a.sortOrder - b.sortOrder)
-    const currentIndex = sorted.findIndex(p => p.id === id)
-
-    const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1
-    if (targetIndex < 0 || targetIndex >= sorted.length) {
-      return
-    }
-
-    // 交换两个平台的 sortOrder
-    const targetPlatform = sorted[targetIndex]
-    const tempOrder = platform.sortOrder
-    platform.sortOrder = targetPlatform.sortOrder
-    targetPlatform.sortOrder = tempOrder
-
-    // 触发响应式更新
-    this.platforms = [...this.platforms]
-
     try {
-      await saveAIPlatforms(this.platforms)
+      await moveAIPlatform(id, direction)
+      await this.init()
     }
     catch (error) {
       logger.error('Failed to save platform order', error)
@@ -224,6 +204,30 @@ return
    */
   async reload() {
     await this.init()
+  }
+
+  async releaseSyncProfile(keepOwner?: string) {
+    if (await releasePlatformConfigProfile(keepOwner))
+      await this.init()
+  }
+
+  async syncWithCloud(ownerId: string, expectedUserId: string) {
+    const { client, userId } = await getCloudConnection()
+    if (userId !== expectedUserId)
+      throw new Error('Cloud identity changed during platform synchronization')
+
+    if (await selectPlatformConfigProfile(ownerId))
+      await this.init()
+    const pending = await getPendingPlatformConfigs(ownerId)
+    let rows: PlatformConfigRow[] = []
+    for (let offset = 0; offset < Math.max(pending.length, 1); offset += PLATFORM_CONFIG_SYNC_BATCH_SIZE) {
+      const result = await client.platforms.sync({ changes: pending.slice(offset, offset + PLATFORM_CONFIG_SYNC_BATCH_SIZE) })
+      if (!result.success)
+        throw new Error(result.error.message, { cause: result.error })
+      rows = result.data
+    }
+    if (await applyPlatformConfigs(ownerId, rows))
+      await this.init()
   }
 }
 

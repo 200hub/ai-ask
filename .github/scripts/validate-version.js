@@ -20,6 +20,7 @@ try {
   const expected = readSourceVersion()
   const versions = {
     'desktop package.json': readJson(paths.desktopPackage).version,
+    'shared package.json': readJson(paths.sharedPackage).version,
     'service package.json': readJson(paths.servicePackage).version,
     'contract package.json': readJson(paths.contractPackage).version,
     '.env HAI_CORE_VERSION': readVersion(paths.publicEnvironment, /^HAI_CORE_VERSION=([^\r\n]+)/m),

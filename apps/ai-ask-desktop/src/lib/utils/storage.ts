@@ -1,10 +1,13 @@
+import type { PlatformConfigRow } from 'ai-ask-contract'
 import type { AppConfig, ProxyConfig } from '../types/config'
 import type { DesktopNote, DesktopNoteBounds, DesktopNoteColor, DesktopNotePatch, DesktopNoteSyncState } from '../types/desktop-note'
 import type { AIPlatform, TranslationPlatform } from '../types/platform'
 import type { DesktopNoteTodoPreferences } from './desktop-note-todo'
+import type { PlatformConfigProfile } from './platform-config-sync'
 /**
  * 存储工具类 - 用于配置的持久化
  */
+import { core } from '@h-ai/core'
 import { invoke } from '@tauri-apps/api/core'
 import { Store } from '@tauri-apps/plugin-store'
 import { DEFAULT_CONFIG } from '../types/config'
@@ -15,10 +18,12 @@ import {
   DESKTOP_NOTE_TODO_PREFERENCES_KEY_PREFIX,
   DESKTOP_NOTES,
   GLOBAL_SHORTCUT_SETTINGS,
+  HAI_SYNC,
 } from './constants'
 import { normalizeDesktopNoteBounds, normalizeStoredDesktopNoteBounds } from './desktop-note-bounds'
 import { normalizeDesktopNoteTodoPreferences } from './desktop-note-todo'
 import { logger } from './logger'
+import { mergePlatformConfigRows, recordPlatformConfigChanges, samePlatformFields, seedPlatformConfigProfile } from './platform-config-sync'
 
 /**
  * 配置存储键
@@ -26,6 +31,7 @@ import { logger } from './logger'
 const STORAGE_KEYS = {
   CONFIG: 'app_config',
   AI_PLATFORMS: 'ai_platforms',
+  PLATFORM_CONFIG_SYNC: 'ai_platform_sync',
   TRANSLATION_PLATFORMS: 'translation_platforms',
   CUSTOM_PLATFORMS: 'custom_platforms',
   DESKTOP_NOTES: 'desktop_notes',
@@ -277,6 +283,8 @@ export async function getConfig(): Promise<AppConfig> {
 
     // 合并默认配置（防止新增配置项时出现undefined）
     const merged: AppConfig = { ...DEFAULT_CONFIG, ...config }
+    if (HAI_SYNC.SUPABASE_URL && (typeof merged.desktopNotesServerUrl !== 'string' || !merged.desktopNotesServerUrl.trim()))
+      merged.desktopNotesServerUrl = DEFAULT_CONFIG.desktopNotesServerUrl
     const rawConfig: Record<string, unknown> = { ...config }
 
     merged.proxy = normalizeProxyConfig(config?.proxy ?? merged.proxy)
@@ -470,185 +478,196 @@ export function deleteNoteTodoPreferences(noteId: string): Promise<void> {
   })
 }
 
-/**
- * 获取AI平台列表
- */
-export async function getAIPlatforms(): Promise<AIPlatform[]> {
-  try {
-    const storeInstance = await initStore()
-    const platforms = await storeInstance.get<AIPlatform[]>(STORAGE_KEYS.AI_PLATFORMS)
-
-    if (!platforms) {
-      // 首次运行，返回内置平台
-      await saveAIPlatforms(BUILT_IN_AI_PLATFORMS)
-      return [...BUILT_IN_AI_PLATFORMS]
+function normalizeAIPlatforms(platforms: AIPlatform[]): AIPlatform[] {
+  const defaultsById = new Map(BUILT_IN_AI_PLATFORMS.map(platform => [platform.id, platform]))
+  const normalized: AIPlatform[] = []
+  for (const platform of platforms) {
+    if (platform.isCustom) {
+      normalized.push(platform)
+      continue
     }
-
-    const defaultsById = new Map(BUILT_IN_AI_PLATFORMS.map(platform => [platform.id, platform]))
-    const defaultIds = new Set(defaultsById.keys())
-
-    let hasUpdates = false
-
-    const normalized: AIPlatform[] = []
-
-    for (const platform of platforms) {
-      if (platform.isCustom) {
-        normalized.push(platform)
-        continue
-      }
-
-      const defaults = defaultsById.get(platform.id)
-      if (!defaults) {
-        // 移除已下线的内置平台
-        hasUpdates = true
-        continue
-      }
-
-      const selectionToolbarAvailable = defaults.selectionToolbarAvailable ?? true
-      // 保留用户设置的 preload 值，新平台使用默认值
-      const preload = platform.preload ?? defaults.preload ?? false
-
-      const merged: AIPlatform = {
+    const defaults = defaultsById.get(platform.id)
+    if (defaults) {
+      normalized.push({
         ...defaults,
         enabled: platform.enabled,
         sortOrder: platform.sortOrder ?? defaults.sortOrder,
-        selectionToolbarAvailable,
-        preload,
-      }
-
-      if (platform.icon !== defaults.icon) {
-        hasUpdates = true
-      }
-      if (platform.name !== defaults.name || platform.url !== defaults.url) {
-        hasUpdates = true
-      }
-      if (platform.selectionToolbarAvailable !== selectionToolbarAvailable) {
-        hasUpdates = true
-      }
-      // 检查 preload 是否需要更新
-      if (platform.preload !== preload) {
-        hasUpdates = true
-      }
-
-      normalized.push({ ...merged })
-      defaultIds.delete(platform.id)
+        selectionToolbarAvailable: defaults.selectionToolbarAvailable ?? true,
+        preload: platform.preload ?? defaults.preload ?? false,
+      })
+      defaultsById.delete(platform.id)
     }
-
-    if (defaultIds.size > 0) {
-      // 新增的内置平台
-      for (const id of defaultIds) {
-        const defaults = defaultsById.get(id)
-        if (defaults) {
-          normalized.push({ ...defaults })
-          hasUpdates = true
-        }
-      }
-    }
-
-    normalized.sort((a, b) => {
-      if (a.sortOrder !== b.sortOrder) {
-        return a.sortOrder - b.sortOrder
-      }
-      return a.name.localeCompare(b.name)
-    })
-
-    normalized.forEach((platform, index) => {
-      const expected = index + 1
-      if (platform.sortOrder !== expected) {
-        platform.sortOrder = expected
-        hasUpdates = true
-      }
-    })
-
-    if (hasUpdates) {
-      await saveAIPlatforms(normalized)
-      return normalized
-    }
-
-    return normalized
   }
-  catch (error) {
-    logger.error('Failed to get AI platforms', error)
-    throw error
-  }
+  normalized.push(...defaultsById.values())
+  return normalized
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+    .map((platform, index) => ({ ...platform, sortOrder: index + 1 }))
 }
 
-/**
- * 保存AI平台列表
- */
-export async function saveAIPlatforms(platforms: AIPlatform[]): Promise<void> {
+interface PlatformConfigState {
+  ownerId: string | null
+  initialOwnerId?: string
+  profiles: Record<string, PlatformConfigProfile>
+}
+
+async function readPlatformConfigState(store: Store): Promise<PlatformConfigState> {
+  return await store.get<PlatformConfigState>(STORAGE_KEYS.PLATFORM_CONFIG_SYNC) ?? { ownerId: null, profiles: {} }
+}
+
+async function writePlatformConfigState(store: Store, previous: PlatformConfigState, state: PlatformConfigState) {
+  await store.set(STORAGE_KEYS.PLATFORM_CONFIG_SYNC, state)
   try {
-    const storeInstance = await initStore()
-    await storeInstance.set(STORAGE_KEYS.AI_PLATFORMS, platforms)
-    await storeInstance.save()
+    await store.save()
   }
   catch (error) {
-    logger.error('Failed to save AI platforms', error)
+    await store.set(STORAGE_KEYS.PLATFORM_CONFIG_SYNC, previous)
     throw error
   }
 }
 
-/**
- * 添加自定义AI平台
- */
+async function readLocalAIPlatforms(store: Store): Promise<AIPlatform[]> {
+  const stored = await store.get<AIPlatform[]>(STORAGE_KEYS.AI_PLATFORMS)
+  const platforms = stored ? normalizeAIPlatforms(stored) : [...BUILT_IN_AI_PLATFORMS]
+  if (!stored || stored.length !== platforms.length || platforms.some((platform, index) => !samePlatformFields(platform, stored[index]))) {
+    await store.set(STORAGE_KEYS.AI_PLATFORMS, platforms)
+    await store.save()
+  }
+  return platforms
+}
+
+export function getAIPlatforms(): Promise<AIPlatform[]> {
+  return withConfigWrite(async () => {
+    const store = await initStore()
+    const { ownerId, profiles } = await readPlatformConfigState(store)
+    const profile = ownerId ? profiles[ownerId] : undefined
+    return profile ? normalizeAIPlatforms(profile.platforms) : await readLocalAIPlatforms(store)
+  })
+}
+
+export function selectPlatformConfigProfile(ownerId: string): Promise<boolean> {
+  return withConfigWrite(async () => {
+    const store = await initStore()
+    const state = await readPlatformConfigState(store)
+    if (state.ownerId === ownerId)
+      return false
+    const initialOwnerId = state.initialOwnerId ?? ownerId
+    const profile = state.profiles[ownerId] ?? seedPlatformConfigProfile(initialOwnerId === ownerId
+      ? await readLocalAIPlatforms(store)
+      : [...BUILT_IN_AI_PLATFORMS])
+    await writePlatformConfigState(store, state, { ownerId, initialOwnerId, profiles: { ...state.profiles, [ownerId]: profile } })
+    return true
+  })
+}
+
+export function releasePlatformConfigProfile(keepOwner?: string): Promise<boolean> {
+  return withConfigWrite(async () => {
+    const store = await initStore()
+    const state = await readPlatformConfigState(store)
+    if (!state.ownerId || state.ownerId === keepOwner)
+      return false
+    await writePlatformConfigState(store, state, { ...state, ownerId: null })
+    return true
+  })
+}
+
+export function getPendingPlatformConfigs(ownerId: string): Promise<PlatformConfigRow[]> {
+  return withConfigWrite(async () => {
+    const state = await readPlatformConfigState(await initStore())
+    if (state.ownerId !== ownerId)
+      throw new Error('Platform configuration account changed')
+    return state.profiles[ownerId].rows.filter(row => row.dirty).map(({ id, updatedAt, settings }) => ({ id, updatedAt, settings }))
+  })
+}
+
+export function applyPlatformConfigs(ownerId: string, rows: PlatformConfigRow[]): Promise<boolean> {
+  return withConfigWrite(async () => {
+    const store = await initStore()
+    const state = await readPlatformConfigState(store)
+    if (state.ownerId !== ownerId)
+      throw new Error('Platform configuration account changed')
+    const profile = state.profiles[ownerId]
+    const updated = mergePlatformConfigRows(profile, rows)
+    if (updated === profile)
+      return false
+    await writePlatformConfigState(store, state, { ...state, profiles: { ...state.profiles, [ownerId]: updated } })
+    return true
+  })
+}
+
+export async function watchPendingPlatformConfigs(onChange: () => void): Promise<() => void> {
+  const store = await initStore()
+  return store.onKeyChange<PlatformConfigState>(STORAGE_KEYS.PLATFORM_CONFIG_SYNC, (state) => {
+    if (state?.ownerId && state.profiles[state.ownerId]?.rows.some(row => row.dirty))
+      onChange()
+  })
+}
+
+function mutateAIPlatforms(change: (platforms: AIPlatform[]) => AIPlatform[]): Promise<void> {
+  return withConfigWrite(async () => {
+    const store = await initStore()
+    const state = await readPlatformConfigState(store)
+    const { ownerId } = state
+    if (ownerId) {
+      const profile = state.profiles[ownerId]
+      const platforms = normalizeAIPlatforms(profile.platforms)
+      const updated = change(platforms)
+      if (updated !== platforms) {
+        const next = recordPlatformConfigChanges({ ...profile, platforms }, normalizeAIPlatforms(updated), Date.now())
+        await writePlatformConfigState(store, state, { ...state, profiles: { ...state.profiles, [ownerId]: next } })
+      }
+    }
+    else {
+      const platforms = await readLocalAIPlatforms(store)
+      const updated = change(platforms)
+      if (updated !== platforms) {
+        await store.set(STORAGE_KEYS.AI_PLATFORMS, updated)
+        await store.save()
+      }
+    }
+  })
+}
+
+export function saveAIPlatforms(platforms: AIPlatform[]): Promise<void> {
+  return mutateAIPlatforms(() => platforms)
+}
+
 export async function addCustomPlatform(
   platform: Omit<AIPlatform, 'id' | 'isCustom' | 'sortOrder'>,
 ): Promise<AIPlatform> {
-  try {
-    const platforms = await getAIPlatforms()
-    const newPlatform: AIPlatform = {
-      ...platform,
-      id: `custom_${Date.now()}`,
-      isCustom: true,
-      sortOrder: platforms.length + 1,
-    }
-
-    platforms.push(newPlatform)
-    await saveAIPlatforms(platforms)
-    return newPlatform
+  const newPlatform: AIPlatform = {
+    ...platform,
+    id: `custom_${core.id.uuid()}`,
+    isCustom: true,
+    sortOrder: 0,
   }
-  catch (error) {
-    logger.error('Failed to add custom platform', error)
-    throw error
-  }
+  await mutateAIPlatforms((platforms) => {
+    newPlatform.sortOrder = platforms.length + 1
+    return [...platforms, newPlatform]
+  })
+  return newPlatform
 }
 
-/**
- * 更新AI平台
- */
-export async function updateAIPlatform(id: string, updates: Partial<AIPlatform>): Promise<void> {
-  try {
-    const platforms = await getAIPlatforms()
-    const index = platforms.findIndex(p => p.id === id)
-
-    if (index !== -1) {
-      platforms[index] = { ...platforms[index], ...updates }
-      await saveAIPlatforms(platforms)
-    }
-  }
-  catch (error) {
-    logger.error('Failed to update AI platform', error)
-    throw error
-  }
+export function updateAIPlatform(id: string, updates: Partial<AIPlatform>): Promise<void> {
+  return mutateAIPlatforms(platforms => platforms.map(platform => platform.id === id ? { ...platform, ...updates } : platform))
 }
 
-/**
- * 删除AI平台（仅自定义平台）
- */
-export async function deleteAIPlatform(id: string): Promise<void> {
-  try {
-    const platforms = await getAIPlatforms()
-    const platform = platforms.find(p => p.id === id)
+export function deleteAIPlatform(id: string): Promise<void> {
+  return mutateAIPlatforms(platforms => platforms.filter(platform => platform.id !== id || !platform.isCustom))
+}
 
-    if (platform && platform.isCustom) {
-      const filtered = platforms.filter(p => p.id !== id)
-      await saveAIPlatforms(filtered)
-    }
-  }
-  catch (error) {
-    logger.error('Failed to delete AI platform', error)
-    throw error
-  }
+export function moveAIPlatform(id: string, direction: 'up' | 'down'): Promise<void> {
+  return mutateAIPlatforms((platforms) => {
+    const index = platforms.findIndex(platform => platform.id === id)
+    const targetIndex = index + (direction === 'up' ? -1 : 1)
+    if (index < 0 || targetIndex < 0 || targetIndex >= platforms.length)
+      return platforms
+    const reordered = [...platforms]
+    const current = platforms[index]
+    const target = platforms[targetIndex]
+    reordered[index] = { ...target, sortOrder: current.sortOrder }
+    reordered[targetIndex] = { ...current, sortOrder: target.sortOrder }
+    return reordered
+  })
 }
 
 /**

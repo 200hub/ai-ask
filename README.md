@@ -1,6 +1,6 @@
 # AI Ask
 
-AI Ask 是 Hai Framework `1.0.0-beta.38` fullstack 桌面工程，使用 Tauri 2、Vite 和 Svelte 5 Runes，在独立 Webview 中打开 AI/翻译网站，并提供划词、Markdown 便签与待办便签。
+AI Ask 是 Hai Framework `1.0.0-beta.38` fullstack 应用。桌面端使用 Tauri 2，支持模型平台、翻译、划词、Markdown 和 Todo 便签。Supabase 提供账号、便签和平台配置同步。
 
 ## 工程结构
 
@@ -9,12 +9,11 @@ ai-ask/
 ├─ apps/
 │  └─ ai-ask-desktop/       # Vite + Svelte + Tauri 桌面端
 │     ├─ src/lib/pages/     # Hash 路由页面
-│     ├─ messages/          # 中英日韩 JSON
-│     ├─ public/            # 使用中的公开资源
 │     ├─ src-tauri/         # 原生窗口、划词、凭据库、退出保存
-│     └─ e2e/               # 原生验收与测试夹具
+│     └─ e2e/               # Windows 验收与测试夹具
 ├─ packages/
 │  ├─ ai-ask-contract/      # 共享 schema / typed API，独立构建并导出 dist
+│  ├─ ai-ask-shared/        # 平台目录、Todo、Markdown 与中英日韩文案
 │  └─ ai-ask-serv/          # Hai Serv / IAM / Reldb 服务
 │     ├─ config/_*.yml     # Core、DB、Cache、IAM、Serv、Reach
 │     ├─ src/server/        # 生命周期、procedures、业务服务
@@ -26,7 +25,7 @@ ai-ask/
 └─ pnpm-workspace.yaml
 ```
 
-根目录承担 workspace 编排。桌面端通过独立 `ai-ask-contract` 与 `@h-ai/api-client` 调用服务；服务端使用 Hai YAML Schema 和 `core.module.createRuntime` 管理初始化、失败回滚与关闭。契约不依赖服务端或 Node 初始化代码。
+根目录承担 workspace 编排。Supabase 适配器和自建 Hai API 共用 `ai-ask-contract` 的便签行与平台配置 Schema。自建服务通过 `@h-ai/api-client` 调用，并用 Hai YAML Schema 和 `core.module.createRuntime` 管理初始化、失败回滚与关闭。
 
 本机持久化、子 Webview、快捷键和系统凭据库由 Tauri 管理；窗口位置留在当前设备。界面继续使用纯 CSS、自定义属性、深浅主题和四语言 `i18n.t()`。
 
@@ -51,15 +50,26 @@ pnpm tauri dev
 pnpm dev:serv
 ```
 
-开发服务默认 `http://127.0.0.1:1422`，API 为 `/api/v1`。在桌面便签设置中保存完整 API 地址、注册或登录 Hai 账号并启用同步。跨设备使用需部署各设备可达的 HTTPS 服务。
+开发服务的完整 API 地址为 `http://127.0.0.1:1422/api/v1`。在「设置 → 桌面便签」填写并保存同步服务地址后，即可注册或登录 Hai 账号并启用同步。跨设备使用需部署各设备可达的 HTTPS 服务。
+
+同步支持 Markdown 和待办便签。待办便签的任务、子任务、完成状态、优先级和截止日期会随便签内容同步。
+
+同一同步开关也会同步 AI 平台配置，包括平台列表、启用状态、顺序、各平台的预加载设置以及自定义平台的网址和图标。本机已有的平台设置会加入首次同步的账号，已有的云端设置优先。含登录凭据的网址和本机图标保留在本机。退出登录后回到本机平台配置。
 
 `pnpm dev` 同时启动服务和桌面 Vite，适合不另起 Tauri 的前端开发；不要同时启动两个占用 1420 的 Vite 实例。便签窗口、原生凭据和退出行为须在 Tauri 内验收。
+
+## Supabase 云同步
+
+发布版连接 [AI Ask Supabase 项目](https://jgmstgqtnfrzlranycvc.supabase.co)。用原有 Supabase 账号登录桌面端，以同步 Markdown、Todo 便签和平台配置。已有 Supabase 项目可应用 [同步表和版本保护 SQL](packages/ai-ask-serv/migrations/supabase-sync.sql)。SQL 复用 `desktop_notes`，并为平台配置建立单独的 RLS 表。
+
+`PUBLIC_SUPABASE_URL` 和 `PUBLIC_SUPABASE_KEY` 是分发给客户端的公开参数。构建只接受 Supabase Publishable Key 或旧版 anon key。同步表拒绝匿名请求，经认证的会话只能读写自己的行。登录凭据保存在操作系统安全存储。 [Supabase 密钥说明](https://supabase.com/docs/guides/getting-started/api-keys)
 
 ## 配置
 
 公共环境文件提交 Git，私密覆盖放 `.env.local` 或 `.env.<mode>.local`。Hai 的优先级为进程、模式私有、共享私有、模式公共、公共基础、YAML。文件 mode 使用 dev/test/prod，Core 环境值使用 development/test/production。
 
-- `PUBLIC_API_BASE`：桌面可公开的默认 API；生产留空时由用户在设置中指定。
+- `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_KEY`：生产版本的同步项目公开配置。
+- `PUBLIC_API_BASE`：自建 Hai API 的公开地址。
 - `HAI_CORE_*`：应用显示名、版本、环境、语言和日志。
 - `HAI_DB_DATABASE`：SQLite 路径，相对于 `packages/ai-ask-serv`，默认 `./data/ai-ask.sqlite`。
 - `HAI_SERV_*`：HTTP 监听、API 与 CORS；来源白名单为逗号分隔字符串。
@@ -98,7 +108,7 @@ powershell -ExecutionPolicy Bypass -File apps/ai-ask-desktop/e2e/run-windows.ps1
 
 根 `package.json` 是发布版本来源，`pnpm version:sync` 同步 workspace、Cargo、应用常量及 Core 配置；`pnpm release:validate` 校验一致性。重构验收结果和未验证边界见 [验证记录](docs/validation-status.md)。
 
-## beta.38 数据基线
+## 自建 Hai 服务的 beta.38 数据基线
 
 beta.38 服务以全新数据库和缓存为基线。开发和测试使用新建的 SQLite 数据库与内存缓存，生产使用全新的 PostgreSQL 数据库与 Redis 缓存。beta.35 的服务端账号、云端便签和会话状态不在本次升级中迁移。参见 [服务包说明](packages/ai-ask-serv/README.md)。
 

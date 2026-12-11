@@ -35,6 +35,7 @@
     "turndown": "^7.2.5",
     "turndown-plugin-gfm": "^1.0.2",
     "ai-ask-contract": "workspace:*",
+    "ai-ask-shared": "workspace:*",
     "@h-ai/ui": "1.0.0-beta.38",
     "@tauri-apps/plugin-updater": "2.14.1"
   },

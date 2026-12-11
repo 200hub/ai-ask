@@ -60,6 +60,13 @@ const storageMocks = {
   deleteAIPlatform: vi.fn(async (id: string) => {
     platformData = platformData.filter(item => item.id !== id)
   }),
+  moveAIPlatform: vi.fn(async (id: string, direction: 'up' | 'down') => {
+    const ordered = [...platformData].sort((a, b) => a.sortOrder - b.sortOrder)
+    const index = ordered.findIndex(platform => platform.id === id)
+    const target = index + (direction === 'up' ? -1 : 1)
+    if (index >= 0 && target >= 0 && target < ordered.length)
+      [ordered[index].sortOrder, ordered[target].sortOrder] = [ordered[target].sortOrder, ordered[index].sortOrder]
+  }),
 }
 
 vi.mock('$lib/utils/storage', () => storageMocks)
@@ -75,6 +82,7 @@ beforeEach(async () => {
   storageMocks.addCustomPlatform.mockClear()
   storageMocks.updateAIPlatform.mockClear()
   storageMocks.deleteAIPlatform.mockClear()
+  storageMocks.moveAIPlatform.mockClear()
 
   vi.resetModules();
   ({ platformsStore } = await import('$lib/stores/platforms.svelte'))
@@ -129,7 +137,7 @@ describe('platformsStore', () => {
   it('moves platform down and persists ordering', async () => {
     await platformsStore.movePlatform('claude', 'down')
 
-    expect(storageMocks.saveAIPlatforms).toHaveBeenCalled()
+    expect(storageMocks.moveAIPlatform).toHaveBeenCalledWith('claude', 'down')
     expect(platformsStore.getPlatformById('claude')?.sortOrder).toBe(2)
     expect(platformsStore.getPlatformById('chatgpt')?.sortOrder).toBe(1)
     expect(platformsStore.enabledPlatforms.map(p => p.id)).toEqual(['chatgpt', 'claude'])
@@ -137,7 +145,7 @@ describe('platformsStore', () => {
 
   it('prevents moving platform beyond bounds', async () => {
     await platformsStore.movePlatform('bing', 'down')
-    expect(storageMocks.saveAIPlatforms).not.toHaveBeenCalled()
+    expect(platformsStore.platforms.map(p => p.id)).toEqual(['claude', 'chatgpt', 'bing'])
   })
 
   it('removes custom platform only', async () => {

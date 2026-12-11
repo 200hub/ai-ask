@@ -226,6 +226,7 @@ async function seedConfig(selectionPlatformId = 'chatgpt') {
       selectionToolbarUseFloatingWindow: true,
       selectionToolbarDefaultPlatformId: selectionPlatformId,
       desktopNotesEnabled: false,
+      desktopNotesServerUrl: '',
       globalHotkey: occupied,
       translationHotkey: translation,
       selectionToolbarHotkey: 'Control+Alt+Shift+F8',
@@ -1046,12 +1047,17 @@ test('native Hai authentication and two-device synchronization use the operating
     app = await openApp(testInfo)
     await openSettings(app.main)
     await app.main.getByRole('button', { name: /桌面便签/ }).press('Enter')
+    await app.main.locator('.auth-tabs').getByRole('button', { name: '注册', exact: true }).press('Enter')
+    const register = app.main.locator('.auth-form .btn-primary')
+    const needsServer = app.main.getByText('请先填写并保存 Hai 同步服务地址，再登录或注册。')
+    await expect(register).toBeDisabled()
+    await expect(needsServer).toBeVisible()
     await app.main.getByRole('textbox', { name: 'Hai 同步服务地址' }).fill(server.url)
     await app.main.getByRole('button', { name: '保存', exact: true }).press('Enter')
-    await app.main.locator('.auth-tabs').getByRole('button', { name: '注册', exact: true }).press('Enter')
+    await expect(needsServer).toHaveCount(0)
     await app.main.getByPlaceholder('输入邮箱地址').fill(email)
     await app.main.getByPlaceholder('输入密码').fill(password)
-    await app.main.locator('.auth-form .btn-primary').press('Enter')
+    await register.press('Enter')
     await expect(app.main.getByRole('button', { name: '退出登录', exact: true })).toBeVisible()
     await expect(app.main.locator('.status-box')).toContainText(`已登录：${email}`)
 
@@ -1108,20 +1114,69 @@ test('native Hai authentication and two-device synchronization use the operating
       }
       return Boolean(todo)
     }).toBe(true)
-    await addTodo(todo!, '远端关闭前的已有任务')
+    const rootTask = '同步后的发布检查'
+    const childTask = '检查附件'
+    const additionalChild = '第二台设备补充检查项'
+    const uploadedTodoContent = [
+      `- [ ] ${rootTask}`,
+      '  <!-- ai-ask:todo {"priority":"high","deadline":"2026-12-21"} -->',
+      `  - [x] ${childTask}`,
+    ].join('\n')
+    await todo!.locator('.view-edit-shortcut').press('F2')
+    const newTodoInput = todo!.getByRole('textbox', { name: '新待办事项，每行一条，回车添加' })
+    await newTodoInput.fill(uploadedTodoContent)
+    await todo!.locator('.note-header').hover()
+    await todo!.mouse.move(-1, 10)
     const todoId = noteIdFromUrl(todo!)!
     const todoLabel = (await getLabel(todo!))!
     let remoteTodo = checked(await otherDevice.notes.list({})).find(row => row.id === todoId)
     await expect.poll(async () => {
       remoteTodo = checked(await otherDevice.notes.list({})).find(row => row.id === todoId)
-      return remoteTodo?.content
-    }, { timeout: 25_000 }).toContain('远端关闭前的已有任务')
-    const unfinishedTask = '远端隐藏时尚未提交的本机草稿'
-    await todo!.getByRole('textbox', { name: '新待办事项，每行一条，回车添加' }).fill(unfinishedTask)
-    checked(await otherDevice.notes.push({ notes: [{
+      return remoteTodo
+    }, { timeout: 25_000 }).toMatchObject({
+      content: uploadedTodoContent,
+      bounds: { visible: true, kind: 'todo' },
+    })
+
+    const updatedTodo = {
       ...remoteTodo!,
-      bounds: { ...remoteTodo!.bounds, visible: false },
+      content: [
+        `- [x] ${rootTask}`,
+        '  <!-- ai-ask:todo {"priority":"normal","deadline":"2026-12-24"} -->',
+        `  - [ ] ${childTask}`,
+        `  - [ ] ${additionalChild}`,
+      ].join('\n'),
       updated_at: Math.max(Date.now(), remoteTodo!.updated_at + 1),
+    }
+    const remoteCreatedTask = '第二台设备新建的便签任务'
+    const remoteCreatedTodo = {
+      ...updatedTodo,
+      id: 'native-created-by-second-device',
+      content: `- [ ] ${remoteCreatedTask}`,
+      created_at: updatedTodo.updated_at,
+    }
+    checked(await otherDevice.notes.push({ notes: [updatedTodo, remoteCreatedTodo] }))
+    await expect(synchronize).toBeEnabled()
+    await synchronize.press('Enter')
+    await expect(todo!.locator('.todo-items .todo-text')).toHaveText([rootTask, childTask, additionalChild])
+    await expect(todo!.locator('[data-task-depth="1"] .todo-text')).toHaveText([childTask, additionalChild])
+    const completion = todo!.getByRole('checkbox', { name: '切换完成状态' })
+    await expect(completion.first()).toBeChecked()
+    await expect(completion.nth(1)).not.toBeChecked()
+    await expect(todo!.locator('[data-priority="normal"]')).toBeVisible()
+    await expect(todo!.locator('time[datetime="2026-12-24"]')).toBeVisible()
+    const downloadedTodo = await findWindow(app.context, `desktop-note-${remoteCreatedTodo.id}`)
+    await expect(downloadedTodo.locator('.todo-items .todo-text')).toHaveText([remoteCreatedTask])
+
+    const unfinishedTask = '远端隐藏时尚未提交的本机草稿'
+    await todo!.locator('.view-edit-shortcut').press('F2')
+    await newTodoInput.fill(unfinishedTask)
+    await todo!.getByRole('button', { name: '关闭', exact: true }).press('Enter')
+    await expect(todo!.getByRole('dialog', { name: /关闭这张便签/ })).toBeVisible()
+    checked(await otherDevice.notes.push({ notes: [{
+      ...updatedTodo,
+      bounds: { ...updatedTodo.bounds, visible: false },
+      updated_at: Math.max(Date.now(), updatedTodo.updated_at + 1),
     }] }))
     await expect(synchronize).toBeEnabled()
     await synchronize.press('Enter')
@@ -1140,7 +1195,7 @@ test('native Hai authentication and two-device synchronization use the operating
     expect(await Promise.all(app.context.pages().map(getLabel))).not.toContain(todoLabel)
     await app.main.locator('.note-card').filter({ hasText: unfinishedTask }).getByRole('button', { name: '打开', exact: true }).press('Enter')
     const reopenedTodo = await findWindow(app.context, todoLabel)
-    await expect(reopenedTodo.locator('.todo-text')).toHaveText(['远端关闭前的已有任务', unfinishedTask])
+    await expect(reopenedTodo.locator('.todo-items .todo-text')).toHaveText([rootTask, childTask, additionalChild, unfinishedTask])
     await screenshot(reopenedTodo, testInfo, 'hai-remote-hide-draft-restored')
     note = await findWindow(app.context, noteLabel)
     synchronize = app.main.getByRole('button', { name: '立即同步', exact: true })
@@ -1150,7 +1205,60 @@ test('native Hai authentication and two-device synchronization use the operating
     await expect(synchronize).toBeEnabled()
     await synchronize.press('Enter')
     await expect.poll(() => note.isClosed()).toBe(true)
-    await expect(app.main.locator('.note-card')).toHaveCount(1)
+    await expect(app.main.locator('.note-card')).toHaveCount(2)
+
+    const modelSettings = app.main.locator('.settings-sidebar').getByRole('button', { name: /AI平台/ })
+    const noteSettings = app.main.getByRole('button', { name: /桌面便签/ })
+    await modelSettings.press('Enter')
+    await app.main.getByRole('button', { name: '添加平台', exact: true }).press('Enter')
+    const platformForm = app.main.getByRole('dialog')
+    const localModel = '本机新增的同步模型平台'
+    const modelUrl = 'https://model.example.test/chat'
+    await platformForm.getByRole('textbox', { name: /平台名称/ }).fill(localModel)
+    await platformForm.locator('#platform-url').fill(modelUrl)
+    const preload = platformForm.getByRole('checkbox', { name: '预加载', exact: true })
+    await preload.press('Space')
+    await expect(preload).toBeChecked()
+    await platformForm.getByRole('button', { name: '添加平台', exact: true }).press('Enter')
+    const modelCard = app.main.locator('.platform-card').filter({ hasText: localModel })
+    await expect(modelCard).toBeVisible()
+    const modelOrder = modelCard.locator('.order-number')
+    const localOrder = Number(await modelOrder.textContent()) - 1
+    await modelCard.getByRole('button', { name: '上移', exact: true }).press('Enter')
+    await expect(modelOrder).toHaveText(String(localOrder))
+    const chatGpt = app.main.locator('.platform-card').filter({ has: app.main.getByText('ChatGPT', { exact: true }) })
+    const enabled = chatGpt.getByRole('checkbox').first()
+    await enabled.press('Space')
+    await expect(enabled).not.toBeChecked()
+    const platformRows = async () => checked(await otherDevice.platforms.sync({ changes: [] }))
+    await expect.poll(platformRows, { timeout: 25_000 }).toEqual(expect.arrayContaining([
+      expect.objectContaining({ settings: expect.objectContaining({ isCustom: true, name: localModel, url: modelUrl, enabled: true, preload: true, sortOrder: localOrder }) }),
+      expect.objectContaining({ id: 'chatgpt', settings: expect.objectContaining({ isCustom: false, enabled: false }) }),
+    ]))
+    const syncedModel = (await platformRows()).find(row => row.settings?.isCustom && row.settings.name === localModel)!
+    const remoteModel = '第二台设备新增的同步模型平台'
+    const remotePlatform = {
+      id: 'custom_from_second_device',
+      updatedAt: Date.now(),
+      settings: { isCustom: true as const, name: remoteModel, url: modelUrl, sortOrder: 1, enabled: true, preload: false },
+    }
+    checked(await otherDevice.platforms.sync({ changes: [remotePlatform] }))
+    await noteSettings.press('Enter')
+    await expect(synchronize).toBeEnabled()
+    await synchronize.press('Enter')
+    await modelSettings.press('Enter')
+    await expect(app.main.locator('.platform-card').filter({ hasText: remoteModel })).toBeVisible()
+    checked(await otherDevice.platforms.sync({ changes: [{
+      ...syncedModel,
+      updatedAt: Math.max(Date.now(), syncedModel.updatedAt + 1),
+      settings: null,
+    }] }))
+    await noteSettings.press('Enter')
+    await expect(synchronize).toBeEnabled()
+    await synchronize.press('Enter')
+    await modelSettings.press('Enter')
+    await expect(modelCard).toHaveCount(0)
+    await noteSettings.press('Enter')
 
     const rawConfig = await readFile(resolve(dataDirectory!, 'config.json'), 'utf8')
     expect(rawConfig).not.toContain(password)
@@ -1161,6 +1269,9 @@ test('native Hai authentication and two-device synchronization use the operating
     await signOut.press('Enter')
     await expect(app.main.locator('.auth-form')).toBeVisible()
     await expect.poll(async () => await invoke(app!.main, 'read_cloud_tokens', { serverUrl: server.url }) === null).toBe(true)
+    await modelSettings.press('Enter')
+    await expect(app.main.locator('.platform-card').filter({ hasText: remoteModel })).toHaveCount(0)
+    await expect(chatGpt.getByRole('checkbox').first()).toBeChecked()
   }
   finally {
     if (app) {

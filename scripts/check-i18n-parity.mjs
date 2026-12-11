@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../apps/ai-ask-desktop/messages')
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../packages/ai-ask-shared/messages')
 
 function loadLocale(file) {
   return JSON.parse(readFileSync(resolve(ROOT, file), 'utf8'))

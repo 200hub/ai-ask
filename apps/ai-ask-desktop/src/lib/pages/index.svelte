@@ -255,6 +255,7 @@
     try {
       await desktopNotesStore.init()
       await desktopNotesStore.startLocalChangeListener()
+      void desktopNotesStore.startPlatformSync(platformsStore).catch(error => logger.warn('Failed to watch platform configuration changes', error))
       if (configStore.config.desktopNotesEnabled) {
         await desktopNotesStore.restoreVisibleWindows()
       }

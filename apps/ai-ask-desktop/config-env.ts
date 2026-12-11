@@ -1,4 +1,5 @@
 import { core } from '@h-ai/core'
+import { isSupabasePublishableKey } from 'ai-ask-shared/supabase-config'
 
 export const DESKTOP_PUBLIC_ENV_PREFIXES = ['PUBLIC_', 'VITE_']
 
@@ -7,6 +8,9 @@ export function desktopEnvironmentDefines(mode: string, envDir: string): Record<
   const environment = core.config.loadEnvFiles({ mode, envDir })
   if (!environment.success)
     throw new Error(environment.error.message)
+  const supabaseKey = environment.data.PUBLIC_SUPABASE_KEY
+  if (supabaseKey && !isSupabasePublishableKey(supabaseKey))
+    throw new Error('PUBLIC_SUPABASE_KEY must be a Supabase publishable or anon key')
 
   return Object.fromEntries(
     Object.entries(environment.data)

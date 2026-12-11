@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-/** Synchronize desktop release metadata from the workspace package version. */
+/** 从根 package.json 同步工作区版本。 */
 import { readFileSync, writeFileSync } from 'node:fs'
 import process from 'node:process'
 import { paths, readSourceVersion } from './workspace-version.js'
@@ -24,7 +24,7 @@ function replaceVersion(file, pattern, version) {
 
 try {
   const version = readSourceVersion()
-  for (const file of [paths.desktopPackage, paths.servicePackage, paths.contractPackage]) {
+  for (const file of [paths.desktopPackage, paths.sharedPackage, paths.servicePackage, paths.contractPackage]) {
     updateFile(file, (content) => {
       const packageJson = JSON.parse(content)
       packageJson.version = version

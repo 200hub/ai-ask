@@ -69,8 +69,8 @@
     "about": "About"
   },
   "desktopNotes": {
-    "confirmClose": "Close this note? You can reopen it from the notes list in Settings.",
     "saveFailed": "Could not save notes. Closing was cancelled. Please retry.",
+    "confirmClose": "Close this note? You can reopen it from the notes list in Settings.",
     "openError": "Could not open the note.",
     "markdownLabel": "Markdown",
     "todo": {
@@ -141,6 +141,7 @@
     "auth": {
       "account": "Sync account",
       "accountDescription": "Sign in with email and password to sync notes across devices.",
+      "serverRequired": "Enter and save the Hai sync service URL before signing in or registering.",
       "signIn": "Sign in",
       "signUp": "Sign up",
       "signOut": "Sign out",
@@ -157,12 +158,15 @@
     },
     "sync": {
       "serverUrl": "Hai sync service URL",
+      "cloudServerUrl": "Sync service URL",
+      "cloudServerDescription": "The release uses its configured Supabase project by default. Enter a self-hosted Hai API URL to switch services.",
       "serverDescription": "Enter the deployed Hai API address. Leave empty to keep notes locally.",
       "serverPlaceholder": "https://your-service/api/v1",
       "invalidServerUrl": "Enter a valid HTTP(S) API address.",
       "title": "Cloud Sync",
       "enabled": "Enable sync",
-      "enabledDescription": "Sync notes to the cloud for multi-device access.",
+      "enabledDescription": "Sync notes and AI platform settings across devices signed in to the same Hai account.",
+      "platformSyncFailed": "AI platform settings could not sync. Check the sync service and try again.",
       "now": "Sync now",
       "syncing": "Syncing…",
       "lastSyncedAt": "Last synced",
