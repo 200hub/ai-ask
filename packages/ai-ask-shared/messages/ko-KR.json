@@ -1,4 +1,20 @@
 {
+  "passwordRecovery": {
+    "title": "AI Ask 비밀번호 재설정",
+    "email": "등록한 이메일",
+    "send": "재설정 메일 보내기",
+    "checkInbox": "등록된 주소라면 받은편지함에서 재설정 메일을 확인하세요.",
+    "rateLimited": "요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
+    "mailUnavailable": "이 주소로 메일을 보낼 수 없습니다. 관리자에게 문의하세요.",
+    "password": "새 비밀번호",
+    "confirm": "새 비밀번호 확인",
+    "submit": "새 비밀번호 저장",
+    "invalid": "링크가 만료되었거나 올바르지 않습니다. AI Ask에서 비밀번호 찾기를 선택한 후 최근 메일의 링크를 여세요.",
+    "mismatch": "입력한 비밀번호가 일치하지 않습니다.",
+    "policy": "계정의 비밀번호 요건을 충족하고 이전과 다른 비밀번호를 입력하세요.",
+    "unavailable": "계정 서비스에 연결할 수 없습니다. 잠시 후 다시 시도하세요.",
+    "done": "비밀번호를 변경했습니다. AI Ask로 돌아가 새 비밀번호로 로그인하세요."
+  },
   "markdown": {
     "showExternalImages": "외부 이미지 표시",
     "hideExternalImages": "외부 이미지 숨기기"

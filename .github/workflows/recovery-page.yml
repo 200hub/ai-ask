@@ -1,0 +1,53 @@
+name: Publish password recovery page
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/recovery-page.yml'
+      - '.env'
+      - '.env.prod'
+      - 'packages/ai-ask-shared/**'
+      - 'pnpm-lock.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter ai-ask-shared test
+      - run: pnpm --filter ai-ask-shared build:recovery
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: packages/ai-ask-shared/dist/pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

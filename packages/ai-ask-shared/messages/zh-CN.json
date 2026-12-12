@@ -1,4 +1,20 @@
 {
+  "passwordRecovery": {
+    "title": "重置 AI Ask 密码",
+    "email": "注册邮箱",
+    "send": "发送重置邮件",
+    "checkInbox": "如果该地址已注册，请查收重置邮件。",
+    "rateLimited": "请求过于频繁，请稍后再试。",
+    "mailUnavailable": "当前邮件服务无法向该地址发信，请联系管理员。",
+    "password": "新密码",
+    "confirm": "确认新密码",
+    "submit": "保存新密码",
+    "invalid": "链接已过期或无效。请回到 AI Ask 点击「忘记密码」，再打开最新一封邮件里的链接。",
+    "mismatch": "两次输入的密码不一致。",
+    "policy": "请选择符合账号密码要求、且与旧密码不同的新密码。",
+    "unavailable": "暂时无法连接账号服务。请稍后重试。",
+    "done": "密码已更新。请回到 AI Ask，用新密码登录。"
+  },
   "markdown": {
     "showExternalImages": "显示外部图片",
     "hideExternalImages": "隐藏外部图片"

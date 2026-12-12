@@ -17,8 +17,11 @@
     "./todo-constants": "./src/todo-constants.ts"
   },
   "scripts": {
-    "lint": "eslint src messages",
-    "lint:fix": "eslint src messages --fix"
+    "build:recovery": "vite build --config recovery/vite.config.ts",
+    "test": "vitest run",
+    "typecheck": "svelte-check --tsconfig ./recovery/tsconfig.json",
+    "lint": "eslint src messages recovery",
+    "lint:fix": "eslint src messages recovery --fix"
   },
   "peerDependencies": {
     "svelte": "^5.57.3"
@@ -29,5 +32,13 @@
     "@h-ai/ui": "1.0.0-beta.42",
     "@supabase/supabase-js": "2.120.0",
     "ai-ask-contract": "workspace:*"
+  },
+  "devDependencies": {
+    "@supabase/auth-js": "2.120.0",
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "svelte-check": "^4.7.8",
+    "typescript": "~6.0.3",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
   }
 }

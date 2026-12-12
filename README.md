@@ -92,6 +92,8 @@ pnpm dev:serv
 
 `PUBLIC_SUPABASE_URL` 和 `PUBLIC_SUPABASE_KEY` 是分发给客户端的公开参数。构建只接受 Supabase Publishable Key 或旧版 anon key。同步表拒绝匿名请求，经认证的会话只能读写自己的行。两端的登录凭据保存在操作系统安全存储。 [Supabase 密钥说明](https://supabase.com/docs/guides/getting-started/api-keys)
 
+Supabase Auth 生成一次性密码重置邮件。内置邮件服务仅向项目团队成员的邮箱投递，面向普通注册用户需在 Supabase 配置邮件服务。恢复模板保存在 [email.html](packages/ai-ask-shared/recovery/email.html)，对应 Authentication → Emails → Reset password。收件人打开链接，在项目的 GitHub Pages 设置新密码，再回到 AI Ask 登录。旧版桌面客户端也能使用此模板。自建 Hai 服务使用自己的 SMTP 和 `/reset-password` 页面。[Supabase 发信限制](https://supabase.com/docs/guides/auth/auth-smtp)
+
 ## 配置
 
 公共环境文件提交 Git，私密覆盖放 `.env.local` 或 `.env.<mode>.local`。Hai 的优先级为进程、模式私有、共享私有、模式公共、公共基础、YAML。文件 mode 使用 dev/test/prod，Core 环境值使用 development/test/production。

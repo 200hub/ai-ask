@@ -1,4 +1,20 @@
 {
+  "passwordRecovery": {
+    "title": "Reset your AI Ask password",
+    "email": "Registered email",
+    "send": "Send reset email",
+    "checkInbox": "If this address is registered, check your inbox for a reset email.",
+    "rateLimited": "Too many requests. Try again shortly.",
+    "mailUnavailable": "The mail service cannot send to this address. Contact the administrator.",
+    "password": "New password",
+    "confirm": "Confirm new password",
+    "submit": "Save new password",
+    "invalid": "This link has expired or is invalid. Select Forgot password in AI Ask and open the link in the latest email.",
+    "mismatch": "The passwords do not match.",
+    "policy": "Choose a new password that meets your account’s requirements and differs from your old password.",
+    "unavailable": "The account service is unavailable. Try again shortly.",
+    "done": "Your password has been updated. Return to AI Ask and sign in with your new password."
+  },
   "markdown": {
     "showExternalImages": "Show external images",
     "hideExternalImages": "Hide external images"
