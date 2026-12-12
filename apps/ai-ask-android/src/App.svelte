@@ -48,13 +48,13 @@
     getData(await capacitor.preferences.set('locale', locale))
   }
 
-  function goBack() {
+  async function goBack() {
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')
     if (dialog) {
       dialog.close()
       return
     }
-    if ((tab === 'notes' && notes?.back()) || (tab === 'models' && models?.back()))
+    if ((tab === 'notes' && notes?.back()) || (tab === 'models' && await models?.back()))
       return
     if (tab !== 'models') {
       tab = 'models'
@@ -97,18 +97,20 @@
 </script>
 
 <div class='app-shell'>
-  <header class='brand-bar'>
-    <img src='./favicon.png' alt='' width='30' height='30' />
-    <span>{MOBILE.title}</span>
-    {#if workspace.account}
-      <div class='brand-status' aria-label={t(workspace.syncError ? 'android.sync.syncFailed' : 'android.sync.connected')}>
-        <Cloud size={18} />
-        <span class:warn={workspace.syncError}> </span>
-      </div>
-    {/if}
-  </header>
+  {#if tab !== 'models'}
+    <header class='brand-bar'>
+      <img src='./favicon.png' alt='' width='30' height='30' />
+      <span>{MOBILE.title}</span>
+      {#if workspace.account}
+        <div class='brand-status' aria-label={t(workspace.syncError ? 'android.sync.syncFailed' : 'android.sync.connected')}>
+          <Cloud size={18} />
+          <span class:warn={workspace.syncError}> </span>
+        </div>
+      {/if}
+    </header>
+  {/if}
 
-  <main class='page'>
+  <main class='page' class:models-page={tab === 'models'}>
     {#if loadError}
       <p class='notice error' role='alert'>{loadError}</p>
       <button class='secondary' onclick={initialize}>{t('android.retry')}</button>

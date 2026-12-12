@@ -598,8 +598,6 @@
     "models": {
       "title": "模型平台",
       "manage": "管理平台",
-      "search": "搜索平台",
-      "noMatches": "没有匹配的平台",
       "noEnabled": "请在管理平台中启用一个平台。",
       "add": "添加平台",
       "name": "平台名称",
@@ -608,7 +606,10 @@
       "openFailed": "无法打开平台。请检查 Android 浏览器是否可用。",
       "moveUp": "上移 {name}",
       "moveDown": "下移 {name}",
-      "remove": "删除平台 {name}"
+      "remove": "删除平台 {name}",
+      "browser": "在浏览器中打开",
+      "unavailable": "当前设备无法内嵌此网页。",
+      "loading": "正在打开网页…"
     },
     "notes": {
       "newMarkdown": "新建便签",

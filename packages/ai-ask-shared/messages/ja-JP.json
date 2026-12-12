@@ -598,8 +598,6 @@
     "models": {
       "title": "モデルプラットフォーム",
       "manage": "プラットフォームの管理",
-      "search": "プラットフォームを検索",
-      "noMatches": "一致するプラットフォームがありません",
       "noEnabled": "管理画面でプラットフォームを有効にしてください。",
       "add": "プラットフォームを追加",
       "name": "プラットフォーム名",
@@ -608,7 +606,10 @@
       "openFailed": "プラットフォームを開けませんでした。Android のブラウザーを確認してください。",
       "moveUp": "{name} を上に移動",
       "moveDown": "{name} を下に移動",
-      "remove": "{name} を削除"
+      "remove": "{name} を削除",
+      "browser": "ブラウザで開く",
+      "unavailable": "アプリ内でこのページを表示できません。",
+      "loading": "ページを開いています…"
     },
     "notes": {
       "newMarkdown": "新しいメモ",

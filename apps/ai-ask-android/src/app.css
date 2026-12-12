@@ -125,41 +125,23 @@ h2 { font-size: 17px; line-height: 1.35; }
 .danger-text { color: var(--error); }
 .danger { background: var(--error-soft); color: var(--error); }
 
-.search-field {
-  min-height: 47px;
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  margin-bottom: 14px;
-  padding: 0 13px;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  color: var(--muted);
-  background: var(--surface);
-}
-
-.search-field:focus-within { border-color: var(--accent); }
-.search-field input { min-height: 44px; width: 100%; min-width: 0; border: 0; background: transparent; outline: 0; color: var(--ink); }
-.platform-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.platform-card {
-  display: grid;
-  align-content: start;
-  gap: 5px;
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  text-align: left;
-  color: var(--ink);
-}
-
-.platform-card:active, .note-card:active { background: var(--surface-soft); }
-.platform-top { display: flex; align-items: flex-start; justify-content: space-between; color: var(--muted); margin-bottom: 4px; }
-.platform-icon { width: 39px; height: 39px; display: grid; place-items: center; border-radius: 11px; background: #edf2ed; color: #286048; }
-.platform-icon img { display: block; object-fit: contain; }
-.platform-card strong, .note-summary strong { overflow-wrap: anywhere; font-weight: 720; line-height: 1.26; }
-.platform-card small, .note-summary small, .note-date, .setting-info small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.page.models-page { width: 100%; padding: 0; overflow: hidden; }
+.model-settings { height: 100%; overflow-y: auto; width: min(100%, 740px); margin: auto; padding: 16px; }
+.model-view { height: 100%; display: flex; flex-direction: column; }
+.model-bar, .model-strip { display: flex; align-items: center; }
+.model-bar { flex-shrink: 0; padding: 4px 6px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.model-strip { min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; border-right: 1px solid var(--line); }
+.model-strip::-webkit-scrollbar { display: none; }
+.platform-icon { position: relative; flex: 0 0 45px; height: 46px; background: none; border: 0; padding: 0; display: grid; place-items: center; border-radius: 13px; }
+.platform-icon img, .platform-icon span { object-fit: contain; box-sizing: content-box; display: grid; place-items: center; width: 23px; height: 23px; padding: 4px; border-radius: 10px; color: #17553d; background: #fff; font-weight: 760; }
+.platform-icon[aria-pressed='true'] { background: var(--accent-soft); }
+.platform-icon[aria-pressed='true']::after { content: ''; width: 16px; height: 3px; position: absolute; bottom: 2px; background: var(--accent); border-radius: 4px; }
+.model-viewport { border: 0; flex: 1; width: 100%; min-height: 0; }
+div.model-viewport { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 10px; }
+.model-viewport .notice { width: 100%; text-align: center; }
+.note-card:active { background: var(--surface-soft); }
+.note-summary strong { overflow-wrap: anywhere; font-weight: 720; line-height: 1.26; }
+.note-summary small, .note-date, .setting-info small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .form { display: grid; gap: 12px; padding: 15px; margin-bottom: 12px; }
@@ -243,7 +225,6 @@ dialog::backdrop { background: #14251baa; }
 .dialog-actions { display: flex; justify-content: end; gap: 8px; margin-top: 16px; }
 
 @media (min-width: 640px) {
-  .platform-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .notes-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

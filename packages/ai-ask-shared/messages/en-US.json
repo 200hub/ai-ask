@@ -598,8 +598,6 @@
     "models": {
       "title": "Model platforms",
       "manage": "Manage platforms",
-      "search": "Search platforms",
-      "noMatches": "No platforms match your search",
       "noEnabled": "Enable a platform in Manage platforms.",
       "add": "Add platform",
       "name": "Platform name",
@@ -608,7 +606,10 @@
       "openFailed": "Couldn't open the platform. Check that an Android browser is available.",
       "moveUp": "Move {name} up",
       "moveDown": "Move {name} down",
-      "remove": "Remove platform {name}"
+      "remove": "Remove platform {name}",
+      "browser": "Open in browser",
+      "unavailable": "This page cannot be displayed in the app.",
+      "loading": "Loading page…"
     },
     "notes": {
       "newMarkdown": "New note",

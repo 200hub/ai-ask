@@ -598,8 +598,6 @@
     "models": {
       "title": "모델 플랫폼",
       "manage": "플랫폼 관리",
-      "search": "플랫폼 검색",
-      "noMatches": "검색과 일치하는 플랫폼이 없습니다",
       "noEnabled": "플랫폼 관리에서 플랫폼을 활성화하세요.",
       "add": "플랫폼 추가",
       "name": "플랫폼 이름",
@@ -608,7 +606,10 @@
       "openFailed": "플랫폼을 열지 못했습니다. Android 브라우저를 확인하세요.",
       "moveUp": "{name} 위로 이동",
       "moveDown": "{name} 아래로 이동",
-      "remove": "{name} 플랫폼 삭제"
+      "remove": "{name} 플랫폼 삭제",
+      "browser": "브라우저에서 열기",
+      "unavailable": "앱에서 이 페이지를 표시할 수 없습니다.",
+      "loading": "페이지 여는 중…"
     },
     "notes": {
       "newMarkdown": "새 메모",
