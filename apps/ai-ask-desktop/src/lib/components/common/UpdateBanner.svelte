@@ -67,11 +67,21 @@
   </div>
 {/if}
 
-<Modal bind:open={confirming} title={t('update.confirmInstall')}>
-  <p>{t('update.saveBeforeInstall')}</p>
+<Modal
+  bind:open={confirming}
+  title={t('update.confirmInstall')}
+  width='min(100%, 24rem)'
+  radius='0.75rem'
+  class='update-confirmation'
+  bodyClass='update-confirmation-body'
+  data-desktop-update-dialog=''
+>
+  <p class='update-confirmation-message'>{t('update.saveBeforeInstall')}</p>
   {#snippet footer()}
-    <Button onclick={() => { confirming = false }}>{t('common.cancel')}</Button>
-    <Button variant='primary' data-testid='desktop-update-confirm' onclick={confirmInstall}>{t('common.confirm')}</Button>
+    <div class='update-confirmation-actions'>
+      <Button variant='secondary' onclick={() => { confirming = false }}>{t('common.cancel')}</Button>
+      <Button variant='primary' data-testid='desktop-update-confirm' onclick={confirmInstall}>{t('common.confirm')}</Button>
+    </div>
   {/snippet}
 </Modal>
 
@@ -81,4 +91,97 @@
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
   p { margin: 0; }
   pre { max-height: 12rem; white-space: pre-wrap; overflow: auto; font: inherit; }
+
+  /* 桌面端使用纯 CSS，在更新弹窗内补齐 Hai Modal 的布局和主题。 */
+  :global([data-desktop-update-dialog]) {
+    --color-base-content: var(--text-primary);
+    --color-primary: var(--accent-color);
+    -webkit-app-region: no-drag;
+  }
+
+  :global([data-desktop-update-dialog] button.hai-modal__backdrop) {
+    background: rgb(0 0 0 / 0.42);
+  }
+
+  :global(.update-confirmation[role='dialog']) {
+    display: flex;
+    flex-direction: column;
+    background-color: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-modal);
+    user-select: text;
+  }
+
+  :global(.update-confirmation[role='dialog'] .hai-modal__header) {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.875rem 1.25rem 0;
+    box-shadow: none;
+  }
+
+  :global(.update-confirmation .hai-modal__header h3) {
+    min-width: 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  :global(.update-confirmation .update-confirmation-body) {
+    min-height: 0;
+    padding: 0.5rem 1.25rem 1.125rem;
+    overflow-y: auto;
+  }
+
+  .update-confirmation-message {
+    color: var(--text-secondary);
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+
+  :global(.update-confirmation[role='dialog'] .hai-modal__footer) {
+    flex: none;
+    padding: 0.75rem 1.25rem;
+    border-top: 1px solid var(--border-color);
+    box-shadow: none;
+  }
+
+  .update-confirmation-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
+  .update-confirmation-actions :global(.btn) {
+    min-width: 4.5rem;
+    min-height: 2.25rem;
+    font-family: inherit;
+  }
+
+  .update-confirmation-actions :global(.btn-primary) {
+    background-color: color-mix(in srgb, var(--accent-hover) 82%, black);
+    color: var(--text-on-accent);
+  }
+
+  .update-confirmation-actions :global(.btn-primary:hover) {
+    background-color: color-mix(in srgb, var(--accent-hover) 74%, black);
+  }
+
+  :global(.update-confirmation[role='dialog'] .hai-modal__close:focus-visible),
+  .update-confirmation-actions :global(.btn:focus-visible) {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.update-confirmation[role='dialog']) {
+      animation: none;
+    }
+  }
 </style>
