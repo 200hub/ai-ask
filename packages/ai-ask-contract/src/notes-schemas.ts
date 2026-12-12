@@ -31,3 +31,10 @@ export type SyncedNoteRow = z.infer<typeof noteRowSchema>
 export const notesPushInputSchema = z.object({
   notes: z.array(noteRowSchema).max(NOTE_SYNC_LIMITS.BATCH_SIZE),
 })
+
+/** null 表示只允许新建，数字表示只写入仍处于该版本的记录。 */
+const guardedNoteSchema = noteRowSchema.extend({ expected_updated_at: timestampSchema.nullable() })
+export type GuardedNoteWrite = z.infer<typeof guardedNoteSchema>
+export const notesReconcileInputSchema = z.object({
+  notes: z.array(guardedNoteSchema).max(NOTE_SYNC_LIMITS.BATCH_SIZE),
+})

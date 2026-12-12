@@ -1,10 +1,9 @@
 /**
  * AI平台状态管理 - 使用 Svelte 5 Runes
  */
-import type { PlatformConfigRow } from 'ai-ask-contract'
 import type { AIPlatform } from '../types/platform'
 import { i18n } from '$lib/i18n'
-import { PLATFORM_CONFIG_SYNC_BATCH_SIZE } from 'ai-ask-contract'
+import { synchronizePlatformRows } from 'ai-ask-shared/platform-config-sync'
 import { getCloudConnection } from '../utils/cloud-auth'
 import { logger } from '../utils/logger'
 import {
@@ -219,14 +218,13 @@ return
     if (await selectPlatformConfigProfile(ownerId))
       await this.init()
     const pending = await getPendingPlatformConfigs(ownerId)
-    let rows: PlatformConfigRow[] = []
-    for (let offset = 0; offset < Math.max(pending.length, 1); offset += PLATFORM_CONFIG_SYNC_BATCH_SIZE) {
-      const result = await client.platforms.sync({ changes: pending.slice(offset, offset + PLATFORM_CONFIG_SYNC_BATCH_SIZE) })
+    const rows = await synchronizePlatformRows(pending, async (changes) => {
+      const result = await client.platforms.reconcile({ changes })
       if (!result.success)
         throw new Error(result.error.message, { cause: result.error })
-      rows = result.data
-    }
-    if (await applyPlatformConfigs(ownerId, rows))
+      return result.data
+    })
+    if (await applyPlatformConfigs(ownerId, rows, pending))
       await this.init()
   }
 }

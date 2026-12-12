@@ -155,7 +155,10 @@
       "fillFields": "이메일과 비밀번호를 입력하세요.",
       "passwordTooShort": "비밀번호는 {min}자 이상이어야 합니다.",
       "forgotPassword": "비밀번호 찾기",
-      "resetEmailSent": "비밀번호 재설정 이메일을 전송했습니다.",
+      "resetEmailSent": "{email} 주소가 등록되어 있다면 받은편지함에서 비밀번호 재설정 메일을 확인하세요.",
+      "resetRateLimited": "재설정 요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
+      "resetMailUnavailable": "현재 메일 서비스에서 이 주소로 보낼 수 없습니다. 관리자에게 문의하세요.",
+      "resetFailed": "재설정을 요청하지 못했습니다. 연결을 확인하거나 관리자에게 문의한 후 다시 시도하세요.",
       "enterEmail": "먼저 이메일을 입력하세요."
     },
     "sync": {
@@ -172,6 +175,7 @@
       "now": "지금 동기화",
       "syncing": "동기화 중…",
       "lastSyncedAt": "마지막 동기화",
+      "conflictCopy": "충돌 사본 · {title}",
       "never": "동기화 안 함",
       "successCount": "동기화 완료: {pushed}건 전송, {pulled}건 수신",
       "pending": "동기화 대기 중",

@@ -1,6 +1,6 @@
 import type { TokenStorage } from '@h-ai/api-client'
 import type { Session } from '@supabase/supabase-js'
-import type { PlatformConfigRow, SyncedNoteRow } from 'ai-ask-contract'
+import type { GuardedNoteWrite, GuardedPlatformWrite, PlatformConfigRow, SyncedNoteRow } from 'ai-ask-contract'
 import { core, HaiCommonError } from '@h-ai/core'
 import { createClient } from '@supabase/supabase-js'
 import { noteRowSchema, platformConfigRowSchema } from 'ai-ask-contract'
@@ -26,6 +26,20 @@ const EXPIRED_SESSION_CODES = ['refresh_token_not_found', 'refresh_token_already
 /** Supabase 错误保留可识别的错误码，避免向 UI 或日志传递 SQL 和响应正文。 */
 export class SupabaseSyncError extends Error {
   constructor(readonly code: string, message = 'Supabase request failed') { super(message) }
+}
+
+/** 两端共用密码重置的投递和限流提示，服务响应不包含账号是否存在的信息。 */
+export function passwordResetErrorKey(error: SupabaseSyncError) {
+  switch (error.code) {
+    case 'over_email_send_rate_limit':
+    case 'over_request_rate_limit':
+      return 'desktopNotes.auth.resetRateLimited'
+    case 'email_address_not_authorized':
+    case 'email_provider_disabled':
+      return 'desktopNotes.auth.resetMailUnavailable'
+    default:
+      return 'desktopNotes.auth.resetFailed'
+  }
 }
 
 function checkError(error: { code?: string, name?: string } | null): void {
@@ -58,10 +72,15 @@ async function readPages<T extends { id: string }>(page: (after?: string) => Pro
   }
 }
 
-function responseFailure(error: unknown) {
-  return core.err(HaiCommonError.API_ERROR, 'Supabase sync failed', {
-    code: error instanceof SupabaseSyncError ? error.code : 'invalid_response',
-  })
+async function syncResult<T>(request: Promise<T>) {
+  try {
+    return core.ok(await request)
+  }
+  catch (error) {
+    return core.err(HaiCommonError.API_ERROR, 'Supabase sync failed', {
+      code: error instanceof SupabaseSyncError ? error.code : 'invalid_response',
+    })
+  }
 }
 
 /** 复用现有便签行格式与终端安全凭据库，以 Supabase Auth 和 RLS 表作为同步后端。 */
@@ -69,12 +88,14 @@ export class SupabaseSync {
   private readonly client
   private persisted: { access: string, refresh: string } | null = null
   private sessionQueue = Promise.resolve()
+  private watchId = 0
 
   constructor(url: string, publicKey: string, private readonly storage: TokenStorage) {
     if (!isSupabasePublishableKey(publicKey))
       throw new SupabaseSyncError('invalid_public_key')
     this.client = createClient<SyncDatabase>(url, publicKey, {
       auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+      realtime: { disconnectOnEmptyChannelsAfterMs: 1000 },
       global: {
         fetch: (request, init) => {
           const deadline = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
@@ -183,6 +204,66 @@ export class SupabaseSync {
     checkError((await this.client.auth.resetPasswordForEmail(email)).error)
   }
 
+  /** 通知只触发重新读取。内容始终经当前账号会话和 RLS 校验后合并。 */
+  watchChanges(userId: string, onChange: () => void, onState: (connected: boolean) => void) {
+    let active = true
+    let remove: (() => void) | undefined
+    void this.withSession(async () => {
+      await this.restore()
+      const { data, error } = await this.client.auth.getSession()
+      checkError(error)
+      if (!active || data.session?.user.id !== userId)
+        return
+      await this.client.realtime.setAuth(data.session.access_token)
+      if (!active)
+        return
+      // WebSocket 加入成功时复制槽可能尚未就绪，必须确认数据库订阅后再放缓轮询。
+      // 快速切回前台时，上一个频道可能还在异步退订，不能复用它。
+      const channel = this.client.channel(`ai-ask-sync:${++this.watchId}`, {
+        config: { postgres_changes_options: { wait: true } },
+      })
+      for (const table of ['desktop_notes', 'ai_ask_platform_configs']) {
+        channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `user_id=eq.${userId}` }, () => {
+          if (active)
+            onChange()
+        })
+      }
+      remove = () => {
+        void this.client.removeChannel(channel).catch(() => {})
+      }
+      channel.subscribe((status) => {
+        if (active) {
+          onState(status === 'SUBSCRIBED')
+          if (status === 'SUBSCRIBED')
+            onChange()
+        }
+      })
+    }).catch(() => {
+      if (active)
+        onState(false)
+    })
+    return () => {
+      active = false
+      remove?.()
+    }
+  }
+
+  private async reconcileNotes(userId: string, writes: GuardedNoteWrite[]) {
+    const creates = writes.filter(row => row.expected_updated_at === null).map(row => noteRowSchema.parse({ ...row, user_id: userId }))
+    if (creates.length)
+      checkError((await this.client.from('desktop_notes').upsert(creates, { onConflict: 'user_id,id', ignoreDuplicates: true })).error)
+    const updates = writes.filter(row => row.expected_updated_at !== null)
+    // PostgREST 的版本条件与写入在同一 SQL 语句内判定。限制并发以免离线积压耗尽连接。
+    for (let i = 0; i < updates.length; i += 8) {
+      await Promise.all(updates.slice(i, i + 8).map(async (row) => {
+        const value = noteRowSchema.parse({ ...row, user_id: userId })
+        const result = await this.client.from('desktop_notes').update(value).eq('user_id', userId).eq('id', row.id).eq('updated_at', row.expected_updated_at!).is('deleted_at', null)
+        checkError(result.error)
+      }))
+    }
+    return this.listNotes(userId)
+  }
+
   /** 读取现有 desktop_notes 记录，包括已删除标记。旧记录的窗口位置由共享 Schema 丢弃。 */
   private async listNotes(userId: string): Promise<SyncedNoteRow[]> {
     const rows = await readPages<StoredNote>((after) => {
@@ -192,11 +273,7 @@ export class SupabaseSync {
     return rows.map(row => noteRowSchema.parse({ ...row, bounds: row.bounds ?? {} }))
   }
 
-  private async syncPlatforms(userId: string, changes: readonly PlatformConfigRow[]): Promise<PlatformConfigRow[]> {
-    if (changes.length) {
-      const rows = changes.map(({ id, settings, updatedAt }) => ({ user_id: userId, id, updated_at: updatedAt, settings }))
-      checkError((await this.client.from('ai_ask_platform_configs').upsert(rows, { onConflict: 'user_id,id' })).error)
-    }
+  private async listPlatforms(userId: string): Promise<PlatformConfigRow[]> {
     const rows = await readPages<StoredPlatform>((after) => {
       const query = this.client.from('ai_ask_platform_configs').select('*', { count: 'exact' }).eq('user_id', userId).order('id').limit(READ_PAGE_SIZE)
       return after === undefined ? query : query.gt('id', after)
@@ -204,40 +281,32 @@ export class SupabaseSync {
     return rows.map(({ id, updated_at: updatedAt, settings }) => platformConfigRowSchema.parse({ id, updatedAt, settings }))
   }
 
+  private async reconcilePlatforms(userId: string, changes: GuardedPlatformWrite[]) {
+    const inserts = changes.filter(row => row.expectedUpdatedAt === null).map(row => ({ user_id: userId, id: row.id, updated_at: row.updatedAt, settings: row.settings }))
+    if (inserts.length)
+      checkError((await this.client.from('ai_ask_platform_configs').upsert(inserts, { onConflict: 'user_id,id', ignoreDuplicates: true })).error)
+    const updates = changes.filter(row => row.expectedUpdatedAt !== null)
+    for (let i = 0; i < updates.length; i += 8) {
+      const results = await Promise.all(updates.slice(i, i + 8).map(row => this.client.from('ai_ask_platform_configs')
+        .update({ updated_at: row.updatedAt, settings: row.settings })
+        .eq('user_id', userId)
+        .eq('id', row.id)
+        .eq('updated_at', row.expectedUpdatedAt!)
+        .not('settings', 'is', null)))
+      results.forEach(result => checkError(result.error))
+    }
+    return this.listPlatforms(userId)
+  }
+
   /** 绑定已验证账号，覆写客户端传入 owner，沿用应用已有的 HaiResult 同步边界。 */
   forUser(userId: string) {
     return {
       notes: {
-        list: async (_input: object) => {
-          try {
-            return core.ok(await this.listNotes(userId))
-          }
-          catch (error) {
-            return responseFailure(error)
-          }
-        },
-        push: async ({ notes }: { notes: SyncedNoteRow[] }) => {
-          try {
-            if (notes.length) {
-              const rows = notes.map(note => noteRowSchema.parse({ ...note, user_id: userId }))
-              checkError((await this.client.from('desktop_notes').upsert(rows, { onConflict: 'user_id,id' })).error)
-            }
-            return core.ok(await this.listNotes(userId))
-          }
-          catch (error) {
-            return responseFailure(error)
-          }
-        },
+        reconcile: ({ notes }: { notes: GuardedNoteWrite[] }) => syncResult(this.reconcileNotes(userId, notes)),
+        list: (_input: object) => syncResult(this.listNotes(userId)),
       },
       platforms: {
-        sync: async ({ changes }: { changes: PlatformConfigRow[] }) => {
-          try {
-            return core.ok(await this.syncPlatforms(userId, changes))
-          }
-          catch (error) {
-            return responseFailure(error)
-          }
-        },
+        reconcile: ({ changes }: { changes: GuardedPlatformWrite[] }) => syncResult(this.reconcilePlatforms(userId, changes)),
       },
     }
   }

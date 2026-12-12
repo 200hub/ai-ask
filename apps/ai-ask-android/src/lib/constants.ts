@@ -5,7 +5,6 @@ export const MOBILE = {
   store: 'workspace',
   clientName: 'ai-ask-android',
   requestTimeoutMs: 15_000,
-  pollMs: 15_000,
   passwordMin: 8,
   passwordMax: 128,
   platformNameMax: 256,

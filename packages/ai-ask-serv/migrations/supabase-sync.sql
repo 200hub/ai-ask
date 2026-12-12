@@ -72,4 +72,18 @@ drop trigger if exists ai_ask_guard_platform_update on public.ai_ask_platform_co
 create trigger ai_ask_guard_platform_update before update on public.ai_ask_platform_configs
   for each row execute function public.ai_ask_guard_platform_update();
 
+-- Realtime 按当前用户的 SELECT 策略投递，软删除同样是 UPDATE。
+do $$
+declare
+  relation text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime' and not puballtables) then
+    foreach relation in array array['desktop_notes', 'ai_ask_platform_configs'] loop
+      if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = relation) then
+        execute format('alter publication supabase_realtime add table public.%I', relation);
+      end if;
+    end loop;
+  end if;
+end $$;
+
 commit;

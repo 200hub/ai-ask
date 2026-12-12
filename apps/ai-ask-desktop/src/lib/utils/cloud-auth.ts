@@ -108,6 +108,11 @@ export function isCloudSyncAvailable(): boolean {
   }
 }
 
+export function getCloudWatcher(userId: string) {
+  const client = supabaseClient(normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl))
+  return client && ((change: () => void, state: (connected: boolean) => void) => client.watchChanges(userId, change, state))
+}
+
 function notify(session: AuthSession) {
   for (const callback of authListeners)
     callback(session ? 'SIGNED_IN' : 'SIGNED_OUT', session)

@@ -1,5 +1,6 @@
 import type { DesktopNote, DesktopNoteRow } from '$lib/types/desktop-note'
 import * as syncModule from '$lib/utils/notes-sync'
+import { watchSyncChanges } from 'ai-ask-shared/sync-watch'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { list, push, getCurrentUser } = vi.hoisted(() => ({ list: vi.fn(), push: vi.fn(), getCurrentUser: vi.fn() }))
@@ -8,7 +9,7 @@ vi.mock('$lib/utils/cloud-auth', () => ({
     const user = await getCurrentUser()
     if (!user)
       throw new Error('Not authenticated')
-    return { client: { notes: { list, push } }, userId: user.id }
+    return { client: { notes: { list, reconcile: push } }, userId: user.id }
   },
 }))
 
@@ -57,6 +58,20 @@ function createRemoteRow(overrides: Partial<DesktopNoteRow> = {}): DesktopNoteRo
     deleted_at: overrides.deleted_at ?? null,
   }
 }
+
+it('rebases drafts saved during a remote hide so reopening the note remains an independent change', () => {
+  const before = createLocalNote({ content: 'original', updatedAt: 100 })
+  const editing = { ...before, content: 'new draft', updatedAt: 102, visible: false, sync: { dirty: true, lastSyncedAt: 100 } }
+  const incoming = { ...before, visible: false, title: 'new title', updatedAt: 110 }
+  const result = syncModule.rebaseDesktopEdit(before, editing, incoming, 'user-1')
+  expect(result).toMatchObject({
+    visible: false,
+    title: 'new title',
+    content: 'new draft',
+    updatedAt: 111,
+    sync: { dirty: true, base: { bounds: { visible: false }, content: 'original', updated_at: 110 } },
+  })
+})
 
 describe('mergeRemoteIntoLocal', () => {
   it('reads the to-do kind from remote metadata while retaining device position', () => {
@@ -294,23 +309,29 @@ describe('hai notes transport', () => {
     expect(local.sync.dirty).toBe(true)
   })
 
-  it('pulls before push and keeps the remote newer version', async () => {
-    list.mockResolvedValue({ success: true, data: [createRemoteRow({ updated_at: 3000 })] })
+  it('keeps the remote newer version and saves unbased offline edits as a copy', async () => {
+    const remote = createRemoteRow({ updated_at: 3000 })
+    list.mockResolvedValue({ success: true, data: [remote] })
+    push.mockImplementation(async ({ notes }) => ({ success: true, data: [remote, ...notes] }))
     const result = await syncModule.performFullSync([createLocalNote({ updatedAt: 1000, sync: { dirty: true, lastSyncedAt: null } })], 'user-1')
     expect(result.notes[0].content).toBe('Remote Content')
-    expect(push).not.toHaveBeenCalled()
+    expect(result.notes.find(note => note.id !== remote.id)?.content).toBe('Hello')
     expect(list).toHaveBeenCalledWith({})
   })
 
   it('uses server final version when another device wins during push', async () => {
-    push.mockResolvedValue({ success: true, data: [createRemoteRow({ content: 'concurrent device', updated_at: 4000 })] })
+    const remote = createRemoteRow({ content: 'concurrent device', updated_at: 4000 })
+    push.mockResolvedValueOnce({ success: true, data: [remote] })
+      .mockImplementation(async ({ notes }) => ({ success: true, data: [remote, ...notes] }))
     const result = await syncModule.performFullSync([createLocalNote({ updatedAt: 2000, sync: { dirty: true, lastSyncedAt: null } })], 'user-1')
     expect(result.notes[0].content).toBe('concurrent device')
     expect(result.notes[0].sync.dirty).toBe(false)
   })
 
   it('accepts permanent tombstones returned during push despite clock skew', async () => {
-    push.mockResolvedValue({ success: true, data: [createRemoteRow({ deleted_at: 1000, updated_at: 1000 })] })
+    const tombstone = createRemoteRow({ deleted_at: 1000, updated_at: 1000 })
+    push.mockResolvedValueOnce({ success: true, data: [tombstone] })
+      .mockImplementation(async ({ notes }) => ({ success: true, data: [tombstone, ...notes] }))
     const result = await syncModule.performFullSync([createLocalNote({ updatedAt: 9000, sync: { dirty: true, lastSyncedAt: null } })], 'user-1')
     expect(result.notes[0].deletedAt).toBe(1000)
   })
@@ -324,11 +345,45 @@ describe('hai notes transport', () => {
     expect(note.sync.dirty).toBe(true)
   })
 
+  it('coalesces events, polls until confirmation and falls back again on disconnect', () => {
+    vi.useFakeTimers()
+    const refresh = vi.fn()
+    const remove = vi.fn()
+    let signal!: () => void
+    let connected!: (state: boolean) => void
+    const stop = watchSyncChanges(refresh, (change, state) => {
+      signal = change
+      connected = state
+      return remove
+    })
+    vi.advanceTimersByTime(5000)
+    expect(refresh).toHaveBeenCalledTimes(1)
+    connected(true)
+    signal()
+    signal()
+    vi.advanceTimersByTime(5000)
+    expect(refresh).toHaveBeenCalledTimes(2)
+    expect(refresh).toHaveBeenLastCalledWith(true)
+    vi.advanceTimersByTime(55000)
+    expect(refresh).toHaveBeenCalledTimes(3)
+    connected(false)
+    vi.advanceTimersByTime(5000)
+    expect(refresh).toHaveBeenCalledTimes(4)
+    expect(remove).toHaveBeenCalledTimes(1)
+    signal()
+    stop()
+    connected(true)
+    signal()
+    vi.advanceTimersByTime(60000)
+    expect(remove).toHaveBeenCalledTimes(2)
+    expect(refresh).toHaveBeenCalledTimes(4)
+  })
+
   it('cleans polling and reconnect listeners', () => {
     vi.useFakeTimers()
     const onChange = vi.fn()
     const stop = syncModule.subscribeToChanges(onChange)
-    vi.advanceTimersByTime(15000)
+    vi.advanceTimersByTime(5000)
     window.dispatchEvent(new Event('online'))
     expect(onChange).toHaveBeenCalledTimes(2)
     stop()

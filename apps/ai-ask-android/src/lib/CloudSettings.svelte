@@ -4,7 +4,7 @@
   import type { Workspace } from './workspace.svelte'
   import { Cloud, CloudCheck, Globe2, LogOut, RefreshCw } from '@lucide/svelte'
   import { i18n, SUPPORTED_LOCALES } from 'ai-ask-shared/i18n'
-  import { SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
+  import { passwordResetErrorKey, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
   import { untrack } from 'svelte'
   import { errorText } from './cloud'
   import { MOBILE } from './constants'
@@ -15,6 +15,7 @@
   let provider = $state<SyncProvider>(untrack(() => workspace.syncSettings.provider))
   let publicKey = $state(untrack(() => workspace.syncSettings.publicKey))
   let email = $state('')
+  let emailInput = $state<HTMLInputElement>()
   let password = $state('')
   let register = $state(false)
   let busy = $state(false)
@@ -66,6 +67,21 @@
       }
       password = ''
     }, 'android.sync.authFailed')
+  }
+
+  async function requestReset() {
+    if (busy || settingsChanged || !emailInput?.reportValidity())
+      return
+    const recipient = email.trim()
+    await run(async () => {
+      try {
+        await workspace.resetPassword(recipient)
+        feedback = i18n.format('desktopNotes.auth.resetEmailSent', { email: recipient })
+      }
+      catch (cause) {
+        error = cause instanceof SupabaseSyncError ? t(passwordResetErrorKey(cause)) : errorText(cause, 'desktopNotes.auth.resetFailed')
+      }
+    })
   }
 </script>
 
@@ -119,9 +135,12 @@
     }}>
       <h2 class='form-title'><Cloud size={20} />{t(authLabel)}</h2>
       <p class='field-help'>{t(settingsChanged ? 'android.sync.saveBeforeLogin' : 'android.sync.localImport')}</p>
-      <label>{t('android.sync.email')}<input type='email' required bind:value={email} autocomplete='username' autocapitalize='off' /></label>
+      <label>{t('android.sync.email')}<input type='email' required bind:this={emailInput} bind:value={email} autocomplete='username' autocapitalize='off' disabled={busy} /></label>
       <label>{t('android.sync.password')}<input type='password' required bind:value={password} minlength={register ? MOBILE.passwordMin : undefined} maxlength={MOBILE.passwordMax} autocomplete={register ? 'new-password' : 'current-password'} /></label>
       <button class='primary' disabled={busy || !workspace.server || settingsChanged}>{t(authLabel)}</button>
+      {#if !register}
+        <button type='button' class='text-button' onclick={requestReset} disabled={busy || !workspace.server || settingsChanged}>{t('desktopNotes.auth.forgotPassword')}</button>
+      {/if}
       <button type='button' class='text-button' disabled={busy} onclick={() => {
         register = !register
         error = ''

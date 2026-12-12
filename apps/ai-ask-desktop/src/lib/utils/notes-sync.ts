@@ -1,12 +1,13 @@
 import type { DesktopNote, DesktopNoteRow, DesktopNotesSyncResult } from '$lib/types/desktop-note'
 import type { SyncedNoteRow } from 'ai-ask-contract'
-import { pushNoteBatches, verifyNoteOwners } from 'ai-ask-shared/note-sync'
-import { getCloudConnection } from './cloud-auth'
-import { HAI_SYNC } from './constants'
+import { i18n } from 'ai-ask-shared/i18n'
+import { mergeNoteFields, sameNoteValues, synchronizeNoteRows } from 'ai-ask-shared/note-sync'
+import { watchSyncChanges } from 'ai-ask-shared/sync-watch'
+import { getCloudConnection, getCloudWatcher } from './cloud-auth'
 import { createDefaultDesktopNoteBounds } from './desktop-note-bounds'
 
 /** 内容与可见状态参与跨设备同步，窗口位置只在本机保存。 */
-function noteToRow(note: DesktopNote, userId: string): SyncedNoteRow {
+export function noteToRow(note: DesktopNote, userId: string): SyncedNoteRow {
   return {
     id: note.id,
     user_id: userId,
@@ -40,11 +41,34 @@ function rowToNote(row: DesktopNoteRow, existingLocal?: DesktopNote): DesktopNot
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
     sync: {
-      ...existingLocal?.sync,
+      ...(existingLocal?.sync.ownerId ? { ownerId: existingLocal.sync.ownerId } : {}),
       dirty: false,
       lastSyncedAt: Date.now(),
     },
   }
+}
+
+/** 请求期间继续编辑时，让下一轮只提交尚未确认的改动，特别是远端隐藏后再次打开的操作。 */
+export function rebaseDesktopEdit(before: DesktopNote, current: DesktopNote, incoming: DesktopNote, userId: string): DesktopNote {
+  const base = noteToRow(before, userId)
+  const local = noteToRow(current, userId)
+  const remote = noteToRow(incoming, userId)
+  if (remote.deleted_at !== null && (local.deleted_at !== null || sameNoteValues({ ...local, bounds: { ...local.bounds, visible: before.visible } }, base)))
+    return incoming
+  if (remote.deleted_at === null && local.deleted_at === null) {
+    const merged = mergeNoteFields(base, local, remote)
+    if (merged && incoming.updatedAt < Number.MAX_SAFE_INTEGER) {
+      if (sameNoteValues(merged, remote))
+        return incoming
+      return {
+        ...rowToNote(merged, current),
+        updatedAt: Math.max(current.updatedAt, incoming.updatedAt + 1),
+        sync: { ...current.sync, base: remote },
+      }
+    }
+  }
+  // 冲突仍交给统一的同步流程处理，确认副本上传前保留原始草稿。
+  return { ...current, sync: { ...current.sync, base } }
 }
 
 export function mergeRemoteIntoLocal(
@@ -61,7 +85,7 @@ export function mergeRemoteIntoLocal(
     else if (local.deletedAt !== null && row.deleted_at === null) {
       continue
     }
-    else if (row.updated_at > local.updatedAt || (afterPush && local.sync.dirty)) {
+    else if (row.updated_at > local.updatedAt || (afterPush && (local.sync.dirty || (row.updated_at === local.updatedAt && !sameNoteValues(noteToRow(local, row.user_id), row))))) {
       localMap.set(row.id, rowToNote(row, local))
     }
   }
@@ -75,32 +99,25 @@ export async function performFullSync(
   const connected = await getCloudConnection()
   if (connected.userId !== expectedUserId)
     throw new Error('Cloud identity changed during synchronization')
-  const pulled = await connected.client.notes.list({})
-  if (!pulled.success)
-    throw new Error(pulled.error.message)
-  verifyNoteOwners(pulled.data, expectedUserId)
-  const merged = mergeRemoteIntoLocal(localNotes, pulled.data)
-  const dirty = merged.filter(note => note.sync.dirty).map(note => noteToRow(note, expectedUserId))
-  const confirmed = await pushNoteBatches(dirty, expectedUserId, async (batch) => {
-    const result = await connected.client.notes.push({ notes: batch })
-    if (!result.success)
-      throw new Error(result.error.message)
-    return result.data
-  })
+  const dirty = localNotes.filter(note => note.sync.dirty).map(note => ({ row: noteToRow(note, expectedUserId), base: note.sync.base }))
+  const { rows, pushed } = await synchronizeNoteRows(dirty, expectedUserId, async () => {
+    const pulled = await connected.client.notes.list({})
+    if (!pulled.success)
+      throw new Error(pulled.error.message)
+    return pulled.data
+  }, async (notes) => {
+    const response = await connected.client.notes.reconcile({ notes })
+    if (!response.success)
+      throw new Error(response.error.message)
+    return response.data
+  }, title => i18n.format('desktopNotes.sync.conflictCopy', { title: title || i18n.t('desktopNotes.untitled') }))
   return {
-    notes: confirmed.length ? mergeRemoteIntoLocal(merged, confirmed, true) : merged,
-    result: { pushed: dirty.length, pulled: pulled.data.length, syncedAt: Date.now() },
+    notes: mergeRemoteIntoLocal(localNotes, rows, true),
+    result: { pushed, pulled: rows.length, syncedAt: Date.now() },
   }
 }
 
 /** 定时、网络恢复和窗口聚焦共用同一同步入口。 */
-export function subscribeToChanges(onChange: () => void): () => void {
-  const timer = setInterval(onChange, HAI_SYNC.POLL_INTERVAL_MS)
-  window.addEventListener('online', onChange)
-  window.addEventListener('focus', onChange)
-  return () => {
-    clearInterval(timer)
-    window.removeEventListener('online', onChange)
-    window.removeEventListener('focus', onChange)
-  }
+export function subscribeToChanges(onChange: (changed?: boolean) => void, userId?: string): () => void {
+  return watchSyncChanges(onChange, userId ? getCloudWatcher(userId) : undefined)
 }

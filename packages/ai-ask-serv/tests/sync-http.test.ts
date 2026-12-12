@@ -143,6 +143,11 @@ describe('hai sync service over real HTTP', () => {
     }] })).success).toBe(false)
     const latest = { ...platform, updatedAt: 200, settings: { ...platform.settings, preload: true } }
     expect(checked(await alice.platforms.sync({ changes: [latest] }))).toEqual([latest])
+    const stale = { ...platform, updatedAt: 9000, expectedUpdatedAt: platform.updatedAt }
+    expect((await anonymous.platforms.reconcile({ changes: [stale] })).success).toBe(false)
+    expect(checked(await alice.platforms.reconcile({ changes: [stale] }))).toEqual([latest])
+    expect(checked(await alice.platforms.reconcile({ changes: [{ ...stale, expectedUpdatedAt: null }] }))).toEqual([latest])
+    expect(checked(await bob.platforms.reconcile({ changes: [stale] }))).toEqual([])
     expect(checked(await alice.platforms.sync({ changes: [platform] }))).toEqual([latest])
     const deleted = { ...latest, updatedAt: 300, settings: null }
     expect(checked(await alice.platforms.sync({ changes: [deleted] }))).toEqual([deleted])

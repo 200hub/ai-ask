@@ -53,6 +53,23 @@ it.each([
   })
 })
 
+it('checks the observed revision atomically and never creates or resurrects a missing revision', async () => {
+  const write = async (expected: number | null, content: string, version: number, deleted: number | null = null) => {
+    const result = await pushNotes(row.user_id, [{ ...row, content, updated_at: version, deleted_at: deleted, expected_updated_at: expected }])
+    if (!result.success)
+      throw new Error(result.error.message)
+    return result.data[0]
+  }
+  expect(await write(1, 'absent', 2)).toBeUndefined()
+  expect(await write(null, 'created', 1)).toMatchObject({ content: 'created', updated_at: 1 })
+  expect(await write(null, 'second create', 50)).toMatchObject({ content: 'created' })
+  expect(await write(1, 'first edit', 2)).toMatchObject({ content: 'first edit' })
+  expect(await write(1, 'fast offline device', 90_000)).toMatchObject({ content: 'first edit' })
+  expect(await write(1, 'stale delete', 5, 5)).toMatchObject({ deleted_at: null })
+  expect(await write(2, 'delete', 3, 3)).toMatchObject({ deleted_at: 3 })
+  expect(await write(3, 'after deletion', 4)).toMatchObject({ deleted_at: 3 })
+})
+
 it('rolls back all prior notes when a later note is rejected by the actual database', async () => {
   const constraint = await reldb.sql.execute(`
     CREATE TRIGGER reject_sync_fixture BEFORE INSERT ON ai_ask_notes

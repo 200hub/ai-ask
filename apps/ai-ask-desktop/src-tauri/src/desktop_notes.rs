@@ -140,6 +140,8 @@ pub struct EnsureDesktopNoteWindowPayload {
 #[serde(rename_all = "camelCase")]
 pub struct DesktopNoteIdPayload {
     note_id: String,
+    #[serde(default)]
+    wait_for_close: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -585,7 +587,13 @@ fn apply_note_patches(notes: &mut Vec<Value>, patches: Vec<DesktopNotePatch>) {
                             .entry("sync")
                             .or_insert_with(|| Value::Object(Map::new()));
                         if let Some(current_sync) = current_sync.as_object_mut() {
-                            current_sync.extend(sync.clone());
+                            // 编辑窗口未必已收到主窗口的上传回执。以落盘状态决定是否开始新一轮编辑。
+                            let pending = current_sync.get("dirty") == Some(&Value::Bool(true));
+                            for (field, value) in sync {
+                                if field != "base" || !pending {
+                                    current_sync.insert(field.clone(), value.clone());
+                                }
+                            }
                             continue;
                         }
                     }
@@ -1034,9 +1042,17 @@ pub async fn close_desktop_note_window(
     payload: DesktopNoteIdPayload,
 ) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(&window_label(&payload.note_id)) {
-        // Cloud visibility changes must use the same durable-save close handler
-        // as user closes. Destroying here would discard editor-local drafts.
+        // 远端关闭也让编辑窗口先落盘。删除标记写入后，原生层将拒绝该窗口的任何后续补丁。
         window.close().map_err(|error| error.to_string())?;
+        if payload.wait_for_close {
+            tokio::time::timeout(std::time::Duration::from_secs(8), async {
+                while app.get_webview_window(window.label()).is_some() {
+                    tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+                }
+            })
+            .await
+            .map_err(|_| "Timed out waiting for the note editor to save".to_string())?;
+        }
     }
     Ok(())
 }
@@ -1459,6 +1475,18 @@ mod tests {
             })
         );
         assert_eq!(notes[2]["content"], "untouched");
+    }
+
+    #[test]
+    fn editor_uses_first_base_after_acknowledgement_only() {
+        let mut notes = vec![json!({"id":"a","updatedAt":1,"sync":{"dirty":false}})];
+        let patches = serde_json::from_value(json!([
+            {"noteId":"a","updates":{"content":"first","updatedAt":2,"sync":{"dirty":true,"base":{"content":""}}}},
+            {"noteId":"a","updates":{"content":"second","updatedAt":3,"sync":{"dirty":true,"base":{"content":"first"}}}}
+        ])).unwrap();
+        apply_note_patches(&mut notes, patches);
+        assert_eq!(notes[0]["content"], "second");
+        assert_eq!(notes[0]["sync"]["base"]["content"], "");
     }
 
     #[test]

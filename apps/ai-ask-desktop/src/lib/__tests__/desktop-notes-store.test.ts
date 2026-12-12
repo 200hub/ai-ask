@@ -35,7 +35,8 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: (...args: unknown[]) => mockInvoke(...args),
 }))
 
-vi.mock('$lib/utils/notes-sync', () => ({
+vi.mock('$lib/utils/notes-sync', async importOriginal => ({
+  ...await importOriginal<typeof import('$lib/utils/notes-sync')>(),
   performFullSync: (...args: unknown[]) => mockPerformFullSync(...args),
   subscribeToChanges: (...args: unknown[]) => mockSubscribeToChanges(...args),
 }))
@@ -509,6 +510,22 @@ describe('desktopNotesStore', () => {
 
       expect(mockGetSessionInfo).toHaveBeenCalledTimes(1)
       expect(desktopNotesStore.session.authenticated).toBe(false)
+    })
+
+    it('waits for the latest refresh before opening a note when the store signals during initialization', async () => {
+      const incoming = createTestNote({ id: 'incoming' })
+      let finish!: (notes: DesktopNote[]) => void
+      mockGetDesktopNotes.mockReturnValueOnce(new Promise<DesktopNote[]>((resolve) => {
+        finish = resolve
+      })).mockResolvedValueOnce([incoming])
+      const ready = desktopNotesStore.init().then(() => desktopNotesStore.getNoteById(incoming.id))
+      await vi.waitFor(() => expect(mockGetDesktopNotes).toHaveBeenCalledOnce())
+      const refresh = desktopNotesStore.init(true)
+      const repeated = desktopNotesStore.init(true)
+      finish([])
+      await expect(ready).resolves.toMatchObject({ id: incoming.id })
+      await Promise.all([refresh, repeated])
+      expect(mockGetDesktopNotes).toHaveBeenCalledTimes(2)
     })
 
     it('should preserve an edit persisted after a refresh started reading', async () => {

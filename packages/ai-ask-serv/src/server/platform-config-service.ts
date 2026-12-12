@@ -40,11 +40,20 @@ async function listPlatformConfigs(userId: string, sql: Pick<DmlOperations, 'que
   return core.ok(rows)
 }
 
-export function syncPlatformConfigs(userId: string, changes: PlatformConfigRow[]) {
+export function syncPlatformConfigs(userId: string, changes: (PlatformConfigRow & { expectedUpdatedAt?: number | null })[]) {
   if (changes.length === 0)
     return listPlatformConfigs(userId, reldb.sql)
   return reldb.tx.wrapResult(async (tx) => {
-    for (const row of changes) {
+    for (const { expectedUpdatedAt, ...row } of changes) {
+      if (expectedUpdatedAt !== undefined) {
+        const fields = [row.updatedAt, row.settings === null ? 1 : 0, JSON.stringify(row)]
+        const saved = expectedUpdatedAt === null
+          ? await tx.execute('INSERT INTO ai_ask_platform_configs (user_id, id, updated_at, deleted, payload) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, id) DO NOTHING', [userId, row.id, ...fields])
+          : await tx.execute('UPDATE ai_ask_platform_configs SET updated_at = ?, deleted = ?, payload = ? WHERE user_id = ? AND id = ? AND deleted = 0 AND updated_at = ? AND updated_at < ?', [...fields, userId, row.id, expectedUpdatedAt, row.updatedAt])
+        if (!saved.success)
+          return saved
+        continue
+      }
       // 旧设备仍可能持有已删除的自定义平台，保留墓碑防止重新创建旧 ID。
       const saved = await tx.execute(`
         INSERT INTO ai_ask_platform_configs (user_id, id, updated_at, deleted, payload)

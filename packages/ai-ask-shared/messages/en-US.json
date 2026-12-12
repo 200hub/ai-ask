@@ -169,7 +169,10 @@
       "fillFields": "Please fill in email and password.",
       "passwordTooShort": "Password must be at least {min} characters.",
       "forgotPassword": "Forgot password",
-      "resetEmailSent": "Password reset email sent.",
+      "resetEmailSent": "If {email} is registered, check its inbox for a password reset email.",
+      "resetRateLimited": "Too many reset requests. Try again in a little while.",
+      "resetMailUnavailable": "The email service cannot send to this address. Contact the administrator.",
+      "resetFailed": "The reset request failed. Check your connection or contact the administrator and try again.",
       "enterEmail": "Enter your email first."
     },
     "sync": {
@@ -186,6 +189,7 @@
       "now": "Sync now",
       "syncing": "Syncing…",
       "lastSyncedAt": "Last synced",
+      "conflictCopy": "Conflict copy · {title}",
       "never": "Never synced",
       "successCount": "Sync complete: {pushed} pushed, {pulled} pulled",
       "pending": "Local changes pending sync",

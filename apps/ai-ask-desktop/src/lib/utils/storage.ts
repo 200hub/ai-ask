@@ -1,5 +1,6 @@
 import type { PlatformConfigRow } from 'ai-ask-contract'
-import type { PlatformConfigProfile } from 'ai-ask-shared/platform-config-sync'
+import type { PendingPlatform, PlatformConfigProfile } from 'ai-ask-shared/platform-config-sync'
+
 import type { DesktopNoteTodoPreferences } from 'ai-ask-shared/todo'
 import type { AppConfig, ProxyConfig } from '../types/config'
 import type { DesktopNote, DesktopNoteBounds, DesktopNoteColor, DesktopNotePatch, DesktopNoteSyncState } from '../types/desktop-note'
@@ -10,6 +11,7 @@ import type { AIPlatform, TranslationPlatform } from '../types/platform'
 import { core } from '@h-ai/core'
 import { invoke } from '@tauri-apps/api/core'
 import { Store } from '@tauri-apps/plugin-store'
+import { noteRowSchema } from 'ai-ask-contract'
 import { mergePlatformConfigRows, recordPlatformConfigChanges, samePlatformFields, seedPlatformConfigProfile } from 'ai-ask-shared/platform-config-sync'
 import { normalizeDesktopNoteTodoPreferences } from 'ai-ask-shared/todo'
 import { DEFAULT_CONFIG } from '../types/config'
@@ -56,6 +58,7 @@ function normalizeDesktopNoteSync(value: unknown): DesktopNoteSyncState {
     : null
 
   return {
+    ...(candidate?.base && candidate.dirty ? { base: noteRowSchema.safeParse(candidate.base).data } : {}),
     ...(typeof candidate?.ownerId === 'string' && candidate.ownerId ? { ownerId: candidate.ownerId } : {}),
     dirty: candidate?.dirty !== false,
     lastSyncedAt,
@@ -565,23 +568,23 @@ export function releasePlatformConfigProfile(keepOwner?: string): Promise<boolea
   })
 }
 
-export function getPendingPlatformConfigs(ownerId: string): Promise<PlatformConfigRow[]> {
+export function getPendingPlatformConfigs(ownerId: string): Promise<PendingPlatform[]> {
   return withConfigWrite(async () => {
     const state = await readPlatformConfigState(await initStore())
     if (state.ownerId !== ownerId)
       throw new Error('Platform configuration account changed')
-    return state.profiles[ownerId].rows.filter(row => row.dirty).map(({ id, updatedAt, settings }) => ({ id, updatedAt, settings }))
+    return state.profiles[ownerId].rows.filter(row => row.dirty).map(({ id, updatedAt, settings, base }) => ({ id, updatedAt, settings, base }))
   })
 }
 
-export function applyPlatformConfigs(ownerId: string, rows: PlatformConfigRow[]): Promise<boolean> {
+export function applyPlatformConfigs(ownerId: string, rows: PlatformConfigRow[], sent?: PlatformConfigRow[]): Promise<boolean> {
   return withConfigWrite(async () => {
     const store = await initStore()
     const state = await readPlatformConfigState(store)
     if (state.ownerId !== ownerId)
       throw new Error('Platform configuration account changed')
     const profile = state.profiles[ownerId]
-    const updated = mergePlatformConfigRows(profile, rows)
+    const updated = mergePlatformConfigRows(profile, rows, sent)
     if (updated === profile)
       return false
     await writePlatformConfigState(store, state, { ...state, profiles: { ...state.profiles, [ownerId]: updated } })

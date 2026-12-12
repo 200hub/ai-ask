@@ -11,6 +11,7 @@
   } from '$lib/utils/constants'
   import { logger } from '$lib/utils/logger'
   import { watchDesktopNotes } from '$lib/utils/storage'
+  import { passwordResetErrorKey, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
   import { parseDesktopNoteTodos } from 'ai-ask-shared/todo'
   import { onMount } from 'svelte'
 
@@ -19,6 +20,7 @@
   let isBusy = $state(false)
   let authMode = $state<'signin' | 'signup'>('signin')
   let authEmail = $state('')
+  let emailInput = $state<HTMLInputElement>()
   let authPassword = $state('')
   let authStatus = $state('')
   let serverUrl = $state(configStore.config.desktopNotesServerUrl)
@@ -256,19 +258,22 @@
 
   async function handleResetPassword() {
     const email = authEmail.trim()
-    if (!email) {
+    if (isBusy || !syncAvailable)
+      return
+    if (!emailInput?.reportValidity()) {
       authStatus = t('desktopNotes.auth.enterEmail')
       return
     }
 
     isBusy = true
+    authStatus = ''
     try {
       await resetPassword(email)
-      authStatus = t('desktopNotes.auth.resetEmailSent')
+      authStatus = i18n.format('desktopNotes.auth.resetEmailSent', { email })
     }
     catch (error) {
-      authStatus = error instanceof Error ? error.message : String(error)
-      logger.error('Password reset failed', error)
+      authStatus = error instanceof SupabaseSyncError ? t(passwordResetErrorKey(error)) : t('desktopNotes.auth.resetFailed')
+      logger.warn('Password reset request failed')
     }
     finally {
       isBusy = false
@@ -461,6 +466,8 @@
           <input
             class='auth-input'
             type='email'
+            required
+            bind:this={emailInput}
             autocomplete='username'
             placeholder={t('desktopNotes.auth.emailPlaceholder')}
             bind:value={authEmail}
@@ -476,7 +483,7 @@
           />
 
           {#if authStatus}
-            <div class='auth-status'>{authStatus}</div>
+            <div class='auth-status' role='status'>{authStatus}</div>
           {/if}
 
           <div class='actions-row'>

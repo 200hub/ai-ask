@@ -53,7 +53,8 @@ vi.mock('$lib/utils/cloud-auth', () => ({
   signInWithEmail: vi.fn(),
 }))
 
-vi.mock('$lib/utils/notes-sync', () => ({
+vi.mock('$lib/utils/notes-sync', async importOriginal => ({
+  ...await importOriginal<typeof import('$lib/utils/notes-sync')>(),
   performFullSync: vi.fn(),
   subscribeToChanges: vi.fn(() => () => undefined),
 }))

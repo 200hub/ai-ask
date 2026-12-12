@@ -1,14 +1,15 @@
 import type { SyncedNoteRow } from 'ai-ask-contract'
 import type { PlatformConfigProfile } from 'ai-ask-shared/platform-config-sync'
-import { noteRowSchema } from 'ai-ask-contract'
-import { verifyNoteOwners } from 'ai-ask-shared/note-sync'
+import { NOTE_SYNC_LIMITS, noteRowSchema } from 'ai-ask-contract'
+import { i18n } from 'ai-ask-shared/i18n'
+import { mergeNoteFields, sameNoteValues, verifyNoteOwners } from 'ai-ask-shared/note-sync'
 import { seedPlatformConfigProfile } from 'ai-ask-shared/platform-config-sync'
 import { BUILT_IN_AI_PLATFORMS } from 'ai-ask-shared/platforms'
 
 export type NoteKind = NonNullable<SyncedNoteRow['bounds']['kind']>
 export type NoteColor = SyncedNoteRow['color']
 export type NoteDraft = Pick<SyncedNoteRow, 'title' | 'content' | 'color'> & { kind: NoteKind }
-export type LocalNote = SyncedNoteRow & { dirty: boolean }
+export type LocalNote = SyncedNoteRow & { dirty: boolean, base?: SyncedNoteRow }
 export type SyncProvider = 'supabase' | 'hai'
 
 export interface SyncSettings {
@@ -96,7 +97,12 @@ export function saveLocalNote(draft: NoteDraft, userId: string, existing?: Local
       deleted_at: null,
     }),
     dirty: true,
+    base: existing && baseBeforeEdit(existing),
   }
+}
+
+export function baseBeforeEdit(note: LocalNote): SyncedNoteRow | undefined {
+  return note.dirty ? note.base : noteRowSchema.parse(note)
 }
 
 /** 手机编辑器只修改这些字段；桌面的窗口显隐可以和手机编辑同时生效。 */
@@ -105,28 +111,40 @@ export function sameNoteDraft(left: SyncedNoteRow, right: SyncedNoteRow): boolea
     && (left.bounds.kind ?? 'markdown') === (right.bounds.kind ?? 'markdown')
 }
 
+export function saveConflictCopy(note: SyncedNoteRow, userId: string): LocalNote {
+  const title = i18n.format('desktopNotes.sync.conflictCopy', { title: note.title || i18n.t('desktopNotes.untitled') })
+  return saveLocalNote({ ...note, title: title.slice(0, NOTE_SYNC_LIMITS.MAX_TITLE_LENGTH), kind: note.bounds.kind ?? 'markdown' }, userId)
+}
+
 /** 更新同步期间仍可编辑。较新的本地写入继续待同步，墓碑禁止旧设备复活记录。 */
-export function mergeSyncedNotes(local: readonly LocalNote[], remote: readonly SyncedNoteRow[], userId: string, sent: readonly LocalNote[] = local): LocalNote[] {
+export function mergeSyncedNotes(local: readonly LocalNote[], remote: readonly SyncedNoteRow[], userId: string, sent?: readonly LocalNote[]): LocalNote[] {
   verifyNoteOwners(remote, userId)
   const notes = new Map(local.map(note => [note.id, note]))
-  const snapshot = sent === local ? notes : new Map(sent.map(note => [note.id, note]))
+  const snapshot = !sent || sent === local ? notes : new Map(sent.map(note => [note.id, note]))
   for (const row of remote) {
     const existing = notes.get(row.id)
     const before = snapshot.get(row.id)
-    if (existing?.dirty && existing.deleted_at === null && before && existing !== before && (row.deleted_at !== null || !sameNoteDraft(existing, row))) {
-      // 原版本获确认后再补传新编辑。两端都改过正文或远端已删除时，独立保留本机草稿。
-      if (row.deleted_at === null && sameNoteDraft(before, row) && row.updated_at < Number.MAX_SAFE_INTEGER) {
-        notes.set(row.id, {
-          ...existing,
-          bounds: { ...existing.bounds, visible: row.bounds.visible ?? existing.bounds.visible },
-          updated_at: Math.max(existing.updated_at, row.updated_at + 1),
-        })
+    if (sent && existing?.dirty && existing !== before) {
+      if (!before)
+        continue
+      if (existing.deleted_at !== null && row.deleted_at === null) {
+        notes.set(row.id, { ...existing, base: noteRowSchema.parse(before) })
         continue
       }
-      const copy = saveLocalNote({ ...existing, kind: existing.bounds.kind ?? 'markdown' }, userId)
-      notes.set(copy.id, copy)
+      if (existing.deleted_at === null && !sameNoteValues(existing, row)) {
+        // 编辑基于请求发出时的画面，回执到达后基于该画面合并，再补传新写入。
+        const merged = row.deleted_at === null && mergeNoteFields(before, existing, row)
+        if (merged && !sameNoteValues(merged, row) && row.updated_at < Number.MAX_SAFE_INTEGER) {
+          notes.set(row.id, { ...merged, dirty: true, base: noteRowSchema.parse(row), updated_at: Math.max(existing.updated_at, row.updated_at + 1) })
+          continue
+        }
+        if (!merged || !sameNoteValues(merged, row)) {
+          const copy = saveConflictCopy(existing, userId)
+          notes.set(copy.id, copy)
+        }
+      }
     }
-    else if (existing && row.deleted_at === null && (existing.deleted_at !== null || existing.updated_at > row.updated_at)) {
+    else if (existing && row.deleted_at === null && (existing.deleted_at !== null || (existing.updated_at > row.updated_at && !(sent && existing === before && existing.dirty)))) {
       continue
     }
     notes.set(row.id, { ...row, dirty: false })

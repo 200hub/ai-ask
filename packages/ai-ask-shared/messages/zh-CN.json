@@ -169,7 +169,10 @@
       "fillFields": "请填写邮箱和密码。",
       "passwordTooShort": "密码至少 {min} 个字符。",
       "forgotPassword": "忘记密码",
-      "resetEmailSent": "密码重置邮件已发送，请查收。",
+      "resetEmailSent": "如果 {email} 已注册，请查收密码重置邮件。",
+      "resetRateLimited": "重置请求过于频繁，请稍后再试。",
+      "resetMailUnavailable": "当前邮件服务无法向此地址发信，请联系管理员。",
+      "resetFailed": "重置请求失败，请检查网络或联系管理员后重试。",
       "enterEmail": "请先输入邮箱地址。"
     },
     "sync": {
@@ -186,6 +189,7 @@
       "now": "立即同步",
       "syncing": "同步中…",
       "lastSyncedAt": "最近同步时间",
+      "conflictCopy": "冲突副本 · {title}",
       "never": "从未同步",
       "successCount": "同步完成：推送 {pushed} 条，拉取 {pulled} 条",
       "pending": "本机修改待同步",

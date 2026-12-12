@@ -80,7 +80,7 @@ export const BUILT_IN_TRANSLATION_PLATFORMS: TranslationPlatform[] = [
  */
 export const APP_INFO = {
   name: 'AI Ask',
-  version: '0.0.1-beta.15',
+  version: '0.0.1-beta.16',
   description: '一个简洁高效的AI问答助手',
   author: 'AI Ask Team',
   repository: 'https://github.com/200hub/ai-ask',
@@ -227,7 +227,7 @@ export const DESKTOP_NOTES = {
   WINDOW_LABEL_PREFIX: 'desktop-note-',
   WINDOW_ROUTE: '/sticky-note',
   SAVE_DEBOUNCE_MS: 250,
-  SYNC_DEBOUNCE_MS: 800,
+  SYNC_DEBOUNCE_MS: 350,
   GEOMETRY_DEBOUNCE_MS: 250,
   GEOMETRY_CAPTURE_EVENT: 'desktop-note:capture-geometry',
 } as const
@@ -243,7 +243,6 @@ export const HAI_SYNC = {
   SUPABASE_URL: import.meta.env.PUBLIC_SUPABASE_URL || '',
   SUPABASE_KEY: import.meta.env.PUBLIC_SUPABASE_KEY || '',
   REQUEST_TIMEOUT_MS: 15000,
-  POLL_INTERVAL_MS: 15000,
   PASSWORD_MIN_LENGTH: 8,
   CLIENT_NAME: 'ai-ask-desktop',
   TERMINAL_TYPE: 'desktop',

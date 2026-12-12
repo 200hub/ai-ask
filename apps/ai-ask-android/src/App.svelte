@@ -11,7 +11,7 @@
   import { capacitor } from '@h-ai/capacitor'
   import { Cloud, Layers3, NotebookPen } from '@lucide/svelte'
   import { i18n, SUPPORTED_LOCALES } from 'ai-ask-shared/i18n'
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
 
   const t = i18n.t
   const workspace = new Workspace()
@@ -23,6 +23,9 @@
   let tab = $state<(typeof tabs)[number]['id']>('models')
   let loadError = $state('')
   let editing = $state(false)
+  let foreground = $state(!document.hidden)
+  let nativeActive = $state(true)
+  const watchedScope = $derived(foreground && nativeActive && workspace.ready ? workspace.scope : null)
   let models: ModelPlatforms | undefined = $state()
   let notes: NotesPage | undefined = $state()
 
@@ -64,25 +67,30 @@
     document.documentElement.lang = i18n.locale.get()
   })
 
+  $effect(() => {
+    if (watchedScope) {
+      return untrack(() => {
+        workspace.scheduleSync()
+        return workspace.watchChanges()
+      })
+    }
+  })
+
   onMount(() => {
     void initialize()
-    const refresh = () => workspace.scheduleSync()
-    const timer = window.setInterval(() => {
-      if (!document.hidden)
-        refresh()
-    }, MOBILE.pollMs)
-    window.addEventListener('online', refresh)
+    const visibility = () => {
+      foreground = !document.hidden
+    }
+    document.addEventListener('visibilitychange', visibility)
     const handles: Promise<PluginListenerHandle>[] = []
     if (capacitor.isNative()) {
       handles.push(NativeApp.addListener('backButton', goBack))
       handles.push(NativeApp.addListener('appStateChange', ({ isActive }) => {
-        if (isActive)
-          refresh()
+        nativeActive = isActive
       }))
     }
     return () => {
-      window.clearInterval(timer)
-      window.removeEventListener('online', refresh)
+      document.removeEventListener('visibilitychange', visibility)
       void Promise.allSettled(handles.map(async handle => (await handle).remove()))
     }
   })

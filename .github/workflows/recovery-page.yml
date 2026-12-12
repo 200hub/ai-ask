@@ -32,6 +32,7 @@ jobs:
         with:
           cache: true
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter ai-ask-contract build
       - run: pnpm --filter ai-ask-shared test
       - run: pnpm --filter ai-ask-shared build:recovery
       - uses: actions/upload-pages-artifact@v4

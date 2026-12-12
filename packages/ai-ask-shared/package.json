@@ -1,7 +1,7 @@
 {
   "name": "ai-ask-shared",
   "type": "module",
-  "version": "0.0.1-beta.15",
+  "version": "0.0.1-beta.16",
   "private": true,
   "exports": {
     "./i18n": "./src/i18n.svelte.ts",
@@ -13,13 +13,14 @@
     "./platform-config-sync": "./src/platform-config-sync.ts",
     "./supabase-config": "./src/supabase-config.ts",
     "./supabase-sync": "./src/supabase-sync.ts",
+    "./sync-watch": "./src/sync-watch.ts",
     "./todo": "./src/todo.ts",
     "./todo-constants": "./src/todo-constants.ts"
   },
   "scripts": {
     "build:recovery": "vite build --config recovery/vite.config.ts",
     "test": "vitest run",
-    "typecheck": "svelte-check --tsconfig ./recovery/tsconfig.json",
+    "typecheck": "svelte-check --tsconfig ./recovery/tsconfig.json --config ./recovery/svelte.config.js",
     "lint": "eslint src messages recovery",
     "lint:fix": "eslint src messages recovery --fix"
   },

@@ -37,7 +37,9 @@ import {
 } from '$lib/utils/desktop-note-bounds'
 import { logger } from '$lib/utils/logger'
 import {
+  noteToRow,
   performFullSync,
+  rebaseDesktopEdit,
   subscribeToChanges,
 } from '$lib/utils/notes-sync'
 import { deleteNoteBounds, deleteNoteTodoPreferences, getDesktopNotes, loadNoteBounds, saveDesktopNotePatches, saveNoteBounds, watchDesktopNotes, watchPendingPlatformConfigs } from '$lib/utils/storage'
@@ -107,7 +109,8 @@ class DesktopNotesStore {
   private queuedSyncs = 0
   private signingOut = false
   private cloudSuspended = false
-  private readRevision = 0
+  private reading?: Promise<void>
+  private readRequested = false
   private editRevision = 0
   private noteEditRevisions = new Map<string, number>()
   private unsubscribeLocal: (() => void) | null = null
@@ -116,6 +119,7 @@ class DesktopNotesStore {
   private localRefreshQueue = Promise.resolve()
   /** 云端变更取消订阅函数 */
   private unsubscribeChanges: (() => void) | null = null
+  private changesOwner?: string
   /** Auth 状态变化取消订阅函数 */
   private unsubscribeAuth: (() => void) | null = null
 
@@ -188,12 +192,31 @@ class DesktopNotesStore {
     })
   }
 
-  async init(force = false) {
-    if (this.initialized && !force) {
-      return
+  init(force = false): Promise<void> {
+    if (this.reading) {
+      this.readRequested ||= force
+      return this.reading
     }
+    if (this.initialized && !force)
+      return Promise.resolve()
+    this.reading = this.refreshNotes()
+    return this.reading
+  }
 
-    const revision = ++this.readRevision
+  /** 同一份落盘结果可能同时触发存储监听和同步回执。打开窗口前必须等最后一次读取完成。 */
+  private async refreshNotes() {
+    try {
+      do {
+        this.readRequested = false
+        await this.readStoredNotes()
+      } while (this.readRequested)
+    }
+    finally {
+      this.reading = undefined
+    }
+  }
+
+  private async readStoredNotes() {
     const editRevision = this.editRevision
     await this.flushPersist()
     const notes = await getDesktopNotes()
@@ -207,7 +230,7 @@ class DesktopNotesStore {
       }),
     )
 
-    if (revision === this.readRevision) {
+    if (!this.readRequested) {
       const current = new SvelteMap(this.notes.map(note => [note.id, note]))
       this.notes = mergedNotes.map((stored) => {
         const local = current.get(stored.id)
@@ -317,7 +340,7 @@ class DesktopNotesStore {
             this.pendingUpdates.set(noteId, {
               ...updates,
               ...latest,
-              sync: { ...updates.sync, ...latest?.sync },
+              sync: { ...updates.sync, ...latest?.sync, base: updates.sync?.base ?? latest?.sync?.base },
             })
           }
           throw error
@@ -349,7 +372,7 @@ class DesktopNotesStore {
     }
     await saveDesktopNotePatches([{ noteId: note.id, updates: note }])
     this.noteEditRevisions.set(note.id, ++this.editRevision)
-    this.notes = [note, ...this.notes]
+    this.notes = [note, ...this.notes.filter(current => current.id !== note.id)]
     return note
   }
 
@@ -360,6 +383,7 @@ class DesktopNotesStore {
     }
     const updatedAt = updates.updatedAt ?? Math.max(Date.now(), note.updatedAt + 1)
     const sync = {
+      ...(markDirty && !note.sync.dirty ? { base: noteToRow(note, this.session.userId ?? '') } : {}),
       ...updates.sync,
       ...(!note.sync.ownerId && this.session.authenticated ? { ownerId: this.getSyncOwnerId() } : {}),
       dirty: markDirty ? true : (updates.sync?.dirty ?? note.sync.dirty),
@@ -368,7 +392,9 @@ class DesktopNotesStore {
       ? { ...n, ...updates, updatedAt, sync: { ...n.sync, ...sync } }
       : n,
     )
-    this.queuePersist(noteId, { ...updates, updatedAt, sync })
+    // 在本次编辑落盘前，主窗口可能已经确认了上一版。交给原生层决定是否采用编辑前的快照。
+    const base = markDirty ? this.pendingUpdates.get(noteId)?.sync?.base ?? sync.base ?? noteToRow(note, this.session.userId ?? '') : undefined
+    this.queuePersist(noteId, { ...updates, updatedAt, sync: base ? { ...sync, base } : sync })
   }
 
   async updateNoteContent(noteId: string, content: string) {
@@ -755,11 +781,10 @@ class DesktopNotesStore {
   }
 
   /**
-   * 编辑后自动同步（防抖）
+   * 合并短时间内的保存，连续输入也不会一直推迟已落盘的上传。
    */
   queueAutoSync() {
-    this.clearAutoSyncTimer()
-    if (!this.canSync())
+    if (!this.canSync() || this.autoSyncTimer)
       return
     this.autoSyncTimer = setTimeout(() => {
       this.autoSyncTimer = null
@@ -813,12 +838,19 @@ class DesktopNotesStore {
   private startChanges(retrySession = false) {
     const canRetrySession = retrySession && configStore.config.desktopNotesSyncEnabled
       && !this.cloudSuspended && !this.signingOut && isCloudSyncAvailable()
-    if (this.unsubscribeChanges || (!this.canSync() && !canRetrySession)) {
+    const owner = this.session.authenticated ? this.getSyncOwnerId() : undefined
+    if ((this.unsubscribeChanges && this.changesOwner === owner) || (!this.canSync() && !canRetrySession)) {
       return
     }
-    this.unsubscribeChanges = subscribeToChanges(() => {
+    this.stopChanges()
+    this.changesOwner = owner
+    this.unsubscribeChanges = subscribeToChanges((changed) => {
+      if (changed && this.cloudChangeActive && this.canSync()) {
+        void this.performAutoSync()
+        return
+      }
       void this.observeCloudChange()
-    })
+    }, this.session.userId ?? undefined)
   }
 
   private observeCloudChange(): Promise<void> {
@@ -843,31 +875,38 @@ class DesktopNotesStore {
   private stopChanges() {
     this.unsubscribeChanges?.()
     this.unsubscribeChanges = null
-  }
-
-  /**
-   * 远端隐藏或删除后请求关闭本地窗口，由目标窗口先保存正文和草稿。
-   */
-  private async closeSyncedNoteWindow(noteId: string) {
-    try {
-      await invoke('close_desktop_note_window', {
-        payload: { noteId },
-      })
-    }
-    catch (error) {
-      logger.warn('Failed to close desktop note window (cloud changes)', { noteId, error })
-    }
+    this.changesOwner = undefined
   }
 
   private async applySyncedNotes(snapshot: DesktopNote[], merged: DesktopNote[]) {
     // 先落盘网络请求期间的新编辑，再应用条件补丁，避免旧响应仍匹配旧磁盘版本。
     await this.flushPersist()
     const previous = new Map(snapshot.map(note => [note.id, note]))
-    const patches = merged.filter(note => note !== previous.get(note.id)).map(note => ({
-      noteId: note.id,
-      updates: note,
-      ifUnchanged: { updatedAt: previous.get(note.id)?.updatedAt ?? null },
-    }))
+    const changed = merged.filter(note => note !== previous.get(note.id))
+    if (!changed.length)
+      return
+    // 不提交远端删除标记，直到编辑窗口保存了仍在输入框里的待办草稿。
+    for (const note of changed) {
+      const before = previous.get(note.id)
+      if (before?.visible && before.deletedAt === null && (!note.visible || note.deletedAt !== null)) {
+        await invoke('close_desktop_note_window', { payload: { noteId: note.id, waitForClose: true } })
+      }
+    }
+    const latest = new Map((await getDesktopNotes()).map(note => [note.id, note]))
+    const patches: DesktopNotePatch[] = []
+    for (const note of changed) {
+      const before = previous.get(note.id)
+      const current = latest.get(note.id)
+      if (before && current?.sync.dirty && current.sync.ownerId === before.sync.ownerId && current.updatedAt !== before.updatedAt) {
+        const updates = rebaseDesktopEdit(before, current, note, this.session.userId!)
+        patches.push({ noteId: note.id, updates, ifUnchanged: { updatedAt: current.updatedAt } })
+        if (updates.sync.dirty)
+          this.queueAutoSync()
+      }
+      else {
+        patches.push({ noteId: note.id, updates: note, ifUnchanged: { updatedAt: before?.updatedAt ?? null } })
+      }
+    }
     if (patches.length) {
       await saveDesktopNotePatches(patches)
     }
@@ -875,14 +914,8 @@ class DesktopNotesStore {
     if (this.cloudSuspended) {
       return
     }
-    for (const note of snapshot) {
-      const updated = this.getNoteById(note.id)
-      if (note.visible && updated && (!updated.visible || updated.deletedAt !== null)) {
-        await this.closeSyncedNoteWindow(note.id)
-      }
-    }
     if (configStore.config.desktopNotesEnabled) {
-      for (const incoming of merged) {
+      for (const incoming of changed) {
         const before = previous.get(incoming.id)
         const current = this.getNoteById(incoming.id)
         if (

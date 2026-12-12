@@ -2,9 +2,11 @@ import type { AIPlatform } from 'ai-ask-shared/platforms'
 import type { DeviceLibrary, Library, LocalNote, NoteDraft, SyncSettings } from './library'
 import { capacitor } from '@h-ai/capacitor'
 import { platformConfigUrlSchema } from 'ai-ask-contract'
+import { mergeNoteFields } from 'ai-ask-shared/note-sync'
 import { mergePlatformConfigRows, recordPlatformConfigChanges } from 'ai-ask-shared/platform-config-sync'
+import { watchSyncChanges } from 'ai-ask-shared/sync-watch'
 import { AppError, CloudService, errorText, getData, validateSettings } from './cloud'
-import { accountKey, attachAccount, currentLibrary, emptyLibrary, mergeSyncedNotes, sameNoteDraft, saveLocalNote, updateLibrary } from './library'
+import { accountKey, attachAccount, baseBeforeEdit, currentLibrary, emptyLibrary, mergeSyncedNotes, sameNoteDraft, saveConflictCopy, saveLocalNote, updateLibrary } from './library'
 import { readDevice, writeDevice } from './persistence'
 
 const runtime = (globalThis as typeof globalThis & { AI_ASK_CONFIG?: Record<string, string> }).AI_ASK_CONFIG
@@ -14,11 +16,20 @@ const defaultSettings: SyncSettings = supabaseUrl || !haiUrl
   ? { provider: 'supabase', server: supabaseUrl, publicKey: import.meta.env.PUBLIC_SUPABASE_KEY ?? '' }
   : { provider: 'hai', server: haiUrl, publicKey: '' }
 
-function currentEditorNote(library: Library, opened: LocalNote): LocalNote {
+function saveEditorDraft(library: Library, draft: NoteDraft, userId: string, opened?: LocalNote): LocalNote {
+  if (!opened)
+    return saveLocalNote(draft, userId)
   const note = library.notes.find(item => item.id === opened.id)
-  if (!note || note.deleted_at !== null || !sameNoteDraft(note, opened))
+  if (note?.deleted_at === null && sameNoteDraft(note, opened))
+    return saveLocalNote(draft, userId, note)
+  // 编辑期间收到推送，以打开时看到的内容为共同版本，避免覆盖另一端的修改。
+  const edited = saveLocalNote(draft, userId, opened)
+  if (sameNoteDraft(edited, opened))
     throw new AppError('android.notes.conflict')
-  return note
+  const merged = note?.deleted_at === null && mergeNoteFields(opened, edited, note)
+  return merged
+    ? saveLocalNote({ ...merged, kind: merged.bounds.kind ?? 'markdown' }, userId, note)
+    : saveConflictCopy(edited, userId)
 }
 
 /** 保存与身份切换分别排队。同步合并在保存队列内重读最新本机版本。 */
@@ -85,8 +96,7 @@ export class Workspace {
     await this.commit((device) => {
       this.verifyScope(device, scope)
       return updateLibrary(device, (library) => {
-        const existing = original && currentEditorNote(library, original)
-        const note = saveLocalNote(draft, device.account?.userId ?? '', existing)
+        const note = saveEditorDraft(library, draft, device.account?.userId ?? '', original)
         return { ...library, notes: [note, ...library.notes.filter(item => item.id !== note.id)] }
       })
     })
@@ -97,11 +107,13 @@ export class Workspace {
     await this.commit((device) => {
       this.verifyScope(device, scope)
       return updateLibrary(device, (library) => {
-        const existing = currentEditorNote(library, original)
+        const existing = library.notes.find(item => item.id === original.id)
+        if (existing?.deleted_at !== null || !sameNoteDraft(existing, original))
+          throw new AppError('android.notes.conflict')
         const timestamp = Math.max(Date.now(), existing.updated_at + 1)
         return {
           ...library,
-          notes: library.notes.map(note => note === existing ? { ...note, deleted_at: timestamp, updated_at: timestamp, dirty: true } : note),
+          notes: library.notes.map(note => note === existing ? { ...note, base: baseBeforeEdit(note), deleted_at: timestamp, updated_at: timestamp, dirty: true } : note),
         }
       })
     })
@@ -166,6 +178,15 @@ export class Workspace {
     this.scheduleSync()
   }
 
+  resetPassword(email: string): Promise<void> {
+    const settings = this.syncSettings
+    return this.queueCloud(async (cloud) => {
+      if (this.account || this.data.server !== settings.server || this.data.provider !== settings.provider || this.data.publicKey !== settings.publicKey)
+        throw new AppError('android.sync.accountChanged')
+      await cloud.resetPassword(settings, email)
+    })
+  }
+
   async signOut(): Promise<void> {
     await this.queueCloud(async (cloud) => {
       await cloud.signOut(this.syncSettings)
@@ -180,6 +201,11 @@ export class Workspace {
     if (afterWrite && this.syncJob)
       this.syncAfterWrite = true
     void this.sync()
+  }
+
+  watchChanges() {
+    if (this.ready && this.account && this.cloud)
+      return watchSyncChanges(changed => this.scheduleSync(changed), this.cloud.watcher(this.syncSettings, this.account.userId))
   }
 
   /** 同一时间仅运行一次云同步。失败保留脏记录，下次启动或联网时再次发送。 */
@@ -200,7 +226,7 @@ export class Workspace {
           this.verifyScope(device, scope)
           return updateLibrary(device, library => ({
             notes: mergeSyncedNotes(library.notes, result.notes, account.userId, snapshot.notes),
-            platformConfig: result.platforms ? mergePlatformConfigRows(library.platformConfig, result.platforms) : library.platformConfig,
+            platformConfig: result.platforms ? mergePlatformConfigRows(library.platformConfig, result.platforms, snapshot.platformConfig.rows) : library.platformConfig,
             syncedAt: Date.now(),
           }))
         })

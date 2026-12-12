@@ -1,13 +1,13 @@
 import type { HaiError, HaiResult } from '@h-ai/core'
-import type { PlatformConfigRow, SyncedNoteRow } from 'ai-ask-contract'
 import type { Account, Library, SyncSettings } from './library'
 import { apiClient } from '@h-ai/api-client'
 import { capacitor } from '@h-ai/capacitor'
 import { core } from '@h-ai/core'
-import { noteRowSchema, PLATFORM_CONFIG_SYNC_BATCH_SIZE, syncContract } from 'ai-ask-contract'
+import { noteRowSchema, syncContract } from 'ai-ask-contract'
 import { i18n } from 'ai-ask-shared/i18n'
 import { logger } from 'ai-ask-shared/logger'
-import { pushNoteBatches } from 'ai-ask-shared/note-sync'
+import { synchronizeNoteRows } from 'ai-ask-shared/note-sync'
+import { synchronizePlatformRows } from 'ai-ask-shared/platform-config-sync'
 import { isSupabasePublishableKey } from 'ai-ask-shared/supabase-config'
 import { SupabaseSync, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
 import { MOBILE } from './constants'
@@ -115,6 +115,21 @@ export class CloudService {
     return Boolean(await this.storage.getAccessToken() || await this.storage.getRefreshToken())
   }
 
+  watcher(settings: SyncSettings, userId: string) {
+    if (settings.provider === 'supabase') {
+      const client = this.supabaseClient(settings)
+      return (change: () => void, state: (connected: boolean) => void) => client.watchChanges(userId, change, state)
+    }
+  }
+
+  /** 由当前同步后端向账号邮箱发送重置邮件，无需本机登录。 */
+  async resetPassword(settings: SyncSettings, email: string): Promise<void> {
+    if (settings.provider === 'supabase')
+      return this.supabaseClient(settings).resetPassword(email)
+    const { client } = await this.connect(settings.server)
+    getData(await apiClient.createAuthActions(client).requestPasswordReset(email))
+  }
+
   async authenticate(settings: SyncSettings, email: string, password: string, register: boolean): Promise<Account> {
     if (settings.provider === 'supabase') {
       const user = await this.supabaseClient(settings).authenticate(email, password, register)
@@ -173,18 +188,12 @@ export class CloudService {
       throw new AppError('android.sync.sessionExpired')
     }
 
-    const pendingNotes = library.notes.filter(note => note.dirty).map(note => noteRowSchema.parse({ ...note, user_id: id }))
-    const notes: SyncedNoteRow[] = pendingNotes.length
-      ? await pushNoteBatches(pendingNotes, id, async batch => getData(await client.notes.push({ notes: batch })))
-      : getData(await client.notes.list({}))
+    const pendingNotes = library.notes.filter(note => note.dirty).map(note => ({ row: noteRowSchema.parse({ ...note, user_id: id }), base: note.base }))
+    const { rows: notes } = await synchronizeNoteRows(pendingNotes, id, async () => getData(await client.notes.list({})), async writes => getData(await client.notes.reconcile({ notes: writes })), title => i18n.format('desktopNotes.sync.conflictCopy', { title: title || i18n.t('desktopNotes.untitled') }))
 
     const pendingPlatforms = library.platformConfig.rows.filter(row => row.dirty)
-    let platforms: PlatformConfigRow[] = []
     try {
-      for (let offset = 0; offset < Math.max(1, pendingPlatforms.length); offset += PLATFORM_CONFIG_SYNC_BATCH_SIZE) {
-        const changes = pendingPlatforms.slice(offset, offset + PLATFORM_CONFIG_SYNC_BATCH_SIZE).map(({ id, updatedAt, settings }) => ({ id, updatedAt, settings }))
-        platforms = getData(await client.platforms.sync({ changes }))
-      }
+      const platforms = await synchronizePlatformRows(pendingPlatforms, async changes => getData(await client.platforms.reconcile({ changes })))
       return { notes, platforms, platformError: '' }
     }
     catch (error) {

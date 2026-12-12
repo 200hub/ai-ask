@@ -1212,6 +1212,19 @@ test('native Hai authentication and two-device synchronization use the operating
     await expect.poll(() => note.isClosed()).toBe(true)
     await expect(app.main.locator('.note-card')).toHaveCount(2)
 
+    // 不点立即同步。另一端删除时，仍在编辑框里的草稿必须进入单独的冲突副本。
+    const unsaved = '删除时还在输入的待办'
+    await reopenedTodo.locator('.view-edit-shortcut').press('F2')
+    await reopenedTodo.getByRole('textbox', { name: '新待办事项，每行一条，回车添加' }).fill(unsaved)
+    const prior = checked(await otherDevice.notes.list({})).find(row => row.id === todoId)!
+    const removedAt = Math.max(Date.now(), prior.updated_at + 1)
+    checked(await otherDevice.notes.push({ notes: [{ ...prior, deleted_at: removedAt, updated_at: removedAt }] }))
+    await expect.poll(() => reopenedTodo.isClosed(), { timeout: 15_000 }).toBe(true)
+    await expect.poll(async () => {
+      const rows = checked(await otherDevice.notes.list({}))
+      return rows.filter(row => row.id !== todoId && row.deleted_at === null && row.content.includes(unsaved)).length
+    }, { timeout: 15_000 }).toBe(1)
+
     const modelSettings = app.main.locator('.settings-sidebar').getByRole('button', { name: /AI平台/ })
     const noteSettings = app.main.getByRole('button', { name: /桌面便签/ })
     await modelSettings.press('Enter')

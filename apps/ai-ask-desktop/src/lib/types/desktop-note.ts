@@ -33,6 +33,8 @@ export interface DesktopNoteBounds extends DesktopNoteGeometry {
  * 同步状态（纯本地跟踪字段，不上传到云端）
  */
 export interface DesktopNoteSyncState {
+  /** 第一次离线修改前的云端版本，用于三方合并。 */
+  base?: SyncedNoteRow
   /** 归属的云端实例与账号；退出账号后保留，避免被其他账号上传。 */
   ownerId?: string
   /** 本地有未推送的变更 */

@@ -43,9 +43,14 @@ export const platformConfigRowSchema = z.object({
 export const PLATFORM_CONFIG_SYNC_BATCH_SIZE = 100
 export type PlatformConfigRow = z.infer<typeof platformConfigRowSchema>
 export type PlatformConfigSettings = z.infer<typeof platformConfigSettingsSchema>
+const guardedPlatformSchema = platformConfigRowSchema.extend({ expectedUpdatedAt: platformConfigRowSchema.shape.updatedAt.nullable() })
+export type GuardedPlatformWrite = z.infer<typeof guardedPlatformSchema>
 
 export const platformConfigContract = {
   sync: apiContract.route({ method: 'POST', path: '/platforms/sync' })
     .input(z.object({ changes: z.array(platformConfigRowSchema).max(PLATFORM_CONFIG_SYNC_BATCH_SIZE) }))
+    .output(apiContract.haiResultSchema(z.array(platformConfigRowSchema))),
+  reconcile: apiContract.route({ method: 'POST', path: '/platforms/reconcile' })
+    .input(z.object({ changes: z.array(guardedPlatformSchema).max(PLATFORM_CONFIG_SYNC_BATCH_SIZE) }))
     .output(apiContract.haiResultSchema(z.array(platformConfigRowSchema))),
 }

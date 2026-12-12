@@ -61,3 +61,35 @@ it('protects a changed note from a stale editor even when both devices used the 
   await expect(workspace.deleteNote(original, workspace.scope)).rejects.toThrow('android.notes.conflict')
   expect(workspace.library.notes[0]).toMatchObject({ content: remote.content, deleted_at: null })
 })
+
+it('merges a desktop title received while the phone editor is open with the saved Todo', async () => {
+  const remote = { ...original, title: '桌面标题', updated_at: original.updated_at + 1 }
+  vi.spyOn(CloudService.prototype, 'synchronize').mockResolvedValue({ notes: [remote], platforms: [], platformError: '' })
+  const workspace = new Workspace()
+  await workspace.initialize()
+  await workspace.sync()
+  vi.spyOn(workspace, 'scheduleSync').mockImplementation(() => {})
+  await workspace.saveNote({ ...draft, content: '- [x] 原始任务' }, workspace.scope, original)
+  expect(workspace.library.notes).toHaveLength(1)
+  expect(workspace.library.notes[0]).toMatchObject({
+    id: original.id,
+    title: remote.title,
+    content: '- [x] 原始任务',
+    dirty: true,
+    base: { title: remote.title, content: original.content },
+  })
+})
+
+it.each([false, true])('keeps an open draft as a separate note on conflict (deleted = %s)', async (deleted) => {
+  const remote = { ...original, content: '- [ ] 桌面稿', deleted_at: deleted ? 1 : null }
+  vi.spyOn(CloudService.prototype, 'synchronize').mockResolvedValue({ notes: [remote], platforms: [], platformError: '' })
+  const workspace = new Workspace()
+  await workspace.initialize()
+  await workspace.sync()
+  vi.spyOn(workspace, 'scheduleSync').mockImplementation(() => {})
+  await workspace.saveNote({ ...draft, content: '- [ ] 手机稿' }, workspace.scope, original)
+  const [copy, saved] = workspace.library.notes
+  expect(saved).toMatchObject({ id: original.id, content: remote.content, deleted_at: remote.deleted_at })
+  expect(copy.id).not.toBe(original.id)
+  expect(copy).toMatchObject({ content: '- [ ] 手机稿', dirty: true, deleted_at: null })
+})
