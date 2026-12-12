@@ -1,4 +1,5 @@
 import type { AIPlatform } from 'ai-ask-shared/platforms'
+import type { TaskChange } from './home'
 import type { DeviceLibrary, Library, LocalNote, NoteDraft, SyncSettings } from './library'
 import { capacitor } from '@h-ai/capacitor'
 import { platformConfigUrlSchema } from 'ai-ask-contract'
@@ -6,6 +7,7 @@ import { mergeNoteFields } from 'ai-ask-shared/note-sync'
 import { mergePlatformConfigRows, recordPlatformConfigChanges } from 'ai-ask-shared/platform-config-sync'
 import { watchSyncChanges } from 'ai-ask-shared/sync-watch'
 import { AppError, CloudService, errorText, getData, validateSettings } from './cloud'
+import { taskContent } from './home'
 import { accountKey, attachAccount, baseBeforeEdit, currentLibrary, emptyLibrary, mergeSyncedNotes, sameNoteDraft, saveConflictCopy, saveLocalNote, updateLibrary } from './library'
 import { readDevice, writeDevice } from './persistence'
 
@@ -90,6 +92,46 @@ export class Workspace {
   private verifyScope(device: DeviceLibrary, expected: string | null) {
     if (accountKey(device) !== expected)
       throw new AppError('android.sync.accountChanged')
+  }
+
+  /**
+   * 在本机写入队列里核对归属与正文，避免把勾选写到已被桌面重排或删除的任务。
+   * @param opened - 触摸时显示的便签
+   * @param index - 从零开始的任务序号
+   * @param scope - 显示时的工作区归属
+   * @throws 归属、任务或存储变化时拒绝写入
+   * @example await workspace.toggleTask(note, 0, workspace.scope)
+   */
+  async toggleTask(opened: LocalNote, index: number, scope: string | null): Promise<void> {
+    return this.changeTask(opened, { action: 'toggle', index }, scope)
+  }
+
+  /**
+   * 小组件与应用共用写入队列，保存后立即安排同步。
+   * @param opened - 交互开始时显示的便签
+   * @param change - 修改的任务及操作
+   * @param scope - 打开时的账号及服务归属
+   * @throws 归属或内容变更时保留原数据
+   * @example await workspace.changeTask(note, { action: 'delete', index: 0 }, workspace.scope)
+   */
+  async changeTask(opened: LocalNote, change: TaskChange, scope: string | null): Promise<void> {
+    await this.commit((device) => {
+      this.verifyScope(device, scope)
+      return updateLibrary(device, (library) => {
+        const current = library.notes.find(note => note.id === opened.id)
+        if (current?.deleted_at !== null || current.content !== opened.content)
+          throw new AppError('android.notes.changed')
+        const updated = {
+          ...current,
+          content: taskContent(current, change),
+          base: baseBeforeEdit(current),
+          updated_at: Math.max(Date.now(), current.updated_at + 1),
+          dirty: true,
+        }
+        return { ...library, notes: library.notes.map(note => note === current ? updated : note) }
+      })
+    })
+    this.scheduleSync(true)
   }
 
   async saveNote(draft: NoteDraft, scope: string | null, original?: LocalNote): Promise<void> {

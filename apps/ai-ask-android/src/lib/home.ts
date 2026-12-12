@@ -1,4 +1,9 @@
 import type { AIPlatform } from 'ai-ask-shared/platforms'
+import type { DesktopNoteTodo } from 'ai-ask-shared/todo'
+import type { LocalNote } from './library'
+import { NOTE_SYNC_LIMITS } from 'ai-ask-contract'
+import { parseDesktopNoteTodos, removeDesktopNoteTodo, serializeDesktopNoteTodos } from 'ai-ask-shared/todo'
+import { AppError } from './cloud'
 
 /**
  * 仅记录本机最近使用的平台编号，忽略损坏的偏好。
@@ -30,4 +35,76 @@ export function modelOrder(platforms: AIPlatform[], recent: string[]): AIPlatfor
   const rank = new Map(recent.map((id, index) => [id, index]))
   return platforms.filter(item => item.enabled).sort((a, b) =>
     (rank.get(a.id) ?? recent.length) - (rank.get(b.id) ?? recent.length) || a.sortOrder - b.sortOrder)
+}
+
+/**
+ * 按共享解析器的任务顺序只改一个标记，保留桌面端的换行、元数据及未知行。
+ * @param note - 用户看到的便签
+ * @param index - 从零开始的任务序号
+ * @returns 新正文
+ * @throws 任务不存在时拒绝写入
+ * @example toggleContent(note, 0)
+ */
+export function toggleContent(note: LocalNote, index: number): string {
+  const task = note.bounds.kind === 'todo' && parseDesktopNoteTodos(note.content)[index]
+  if (!task)
+    throw new AppError('android.notes.changed')
+  let current = 0
+  return note.content.replace(/(^|\n)([ \t]*- \[)[ x](?=\] )/gi, (mark, start, prefix) =>
+    current++ === index ? start + prefix + (task.completed ? ' ' : 'x') : mark)
+}
+
+/** 组件只操作便签内的任务，序号永远使用原始清单位置。 @example { action: 'delete', index: 0 } */
+export type TaskChange
+  = | { action: 'toggle', index: number }
+    | { action: 'delete', index: number }
+    | ({ action: 'add' } & Pick<DesktopNoteTodo, 'text' | 'priority' | 'deadline'>)
+    | ({ action: 'edit', index: number } & Pick<DesktopNoteTodo, 'text' | 'priority' | 'deadline'>)
+
+/**
+ * 对一条任务应用修改。原有层级和元数据由共享格式负责，不覆盖不能无损读取的旧清单。
+ * @param note - 当前便签
+ * @param change - 用户确认的具体操作
+ * @returns 修改后的便签内容
+ * @throws 类型、任务、正文或容量不允许修改时拒绝写入
+ * @example taskContent(note, { action: 'add', text: '取票' })
+ */
+export function taskContent(note: LocalNote, change: TaskChange): string {
+  if (change.action === 'toggle')
+    return toggleContent(note, change.index)
+  const items = parseDesktopNoteTodos(note.content)
+  if (note.bounds.kind !== 'todo' || (change.action !== 'add' && !items[change.index]))
+    throw new AppError('android.notes.changed')
+  if (serializeDesktopNoteTodos(items) !== note.content.replaceAll('\r\n', '\n').trimEnd())
+    throw new AppError('android.notes.legacy')
+  if (change.action === 'delete')
+    return serializeDesktopNoteTodos(removeDesktopNoteTodo(items, change.index))
+  const text = change.text.trim().replace(/[\r\n]+/g, ' ')
+  if (!text)
+    throw new AppError('android.notes.required')
+  const fields = { text, priority: change.priority, deadline: change.deadline }
+  if (change.action === 'add')
+    items.push({ ...fields, completed: false })
+  else
+    items[change.index] = { ...items[change.index], ...fields }
+  const content = serializeDesktopNoteTodos(items)
+  if (content.length > NOTE_SYNC_LIMITS.MAX_CONTENT_LENGTH)
+    throw new AppError('android.notes.contentTooLong')
+  return content
+}
+
+/**
+ * 供手机卡片及桌面小组件使用的纯文本摘要，不加载图片。
+ * @param content - 便签原文
+ * @returns 有长度上限的预览
+ * @example plainPreview('## 标题')
+ */
+export function plainPreview(content: string): string {
+  return content.slice(0, 2048)
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\*\*|__|~~|\x60/g, '')
+    .trim()
+    .slice(0, 640)
 }

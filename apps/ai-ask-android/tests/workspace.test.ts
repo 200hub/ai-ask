@@ -2,7 +2,7 @@ import type { DeviceLibrary, Library } from '../src/lib/library'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { CloudService } from '../src/lib/cloud'
 import { attachAccount, emptyLibrary, saveLocalNote } from '../src/lib/library'
-import { readDevice } from '../src/lib/persistence'
+import { readDevice, writeDevice } from '../src/lib/persistence'
 import { Workspace } from '../src/lib/workspace.svelte'
 
 vi.mock('@h-ai/capacitor', () => ({
@@ -19,6 +19,41 @@ beforeEach(() => {
   vi.restoreAllMocks()
   vi.mocked(readDevice).mockResolvedValue(attachAccount({ ...local, local: { ...emptyLibrary, notes: [original] } }, account))
   vi.spyOn(CloudService.prototype, 'hasCredentials').mockResolvedValue(true)
+})
+
+it('saves a tap immediately, queues sync and rejects stale or foreign taps', async () => {
+  const workspace = new Workspace()
+  await workspace.initialize()
+  const schedule = vi.spyOn(workspace, 'scheduleSync').mockImplementation(() => {})
+  const opened = workspace.library.notes[0]
+  await expect(workspace.toggleTask(opened, 0, null)).rejects.toThrow('android.sync.accountChanged')
+  vi.mocked(writeDevice).mockRejectedValueOnce(new Error('full'))
+  await expect(workspace.toggleTask(opened, 0, workspace.scope)).rejects.toThrow('full')
+  expect(workspace.library.notes[0]).toBe(opened)
+  expect(schedule).not.toHaveBeenCalled()
+  await workspace.toggleTask(opened, 0, workspace.scope)
+  expect(workspace.library.notes[0]).toMatchObject({ content: '- [x] 原始任务', dirty: true })
+  expect(schedule).toHaveBeenCalledWith(true)
+  await expect(workspace.toggleTask(opened, 0, workspace.scope)).rejects.toThrow('android.notes.changed')
+  expect(workspace.library.notes).toHaveLength(1)
+})
+
+it('adds, edits and removes just the requested widget task and rejects stale actions', async () => {
+  const workspace = new Workspace()
+  await workspace.initialize()
+  const schedule = vi.spyOn(workspace, 'scheduleSync').mockImplementation(() => {})
+  const current = () => workspace.library.notes[0]
+  const opened = current()
+  await workspace.changeTask(opened, { action: 'add', text: '取票' }, workspace.scope)
+  expect(current().content).toBe('- [ ] 原始任务\n- [ ] 取票')
+  await expect(workspace.changeTask(opened, { action: 'delete', index: 0 }, workspace.scope)).rejects.toThrow('android.notes.changed')
+  await expect(workspace.changeTask(current(), { action: 'delete', index: 1 }, null)).rejects.toThrow('android.sync.accountChanged')
+  await workspace.changeTask(current(), { action: 'edit', index: 1, text: '取车票' }, workspace.scope)
+  expect(current().content).toContain('- [ ] 取车票')
+  await workspace.changeTask(current(), { action: 'delete', index: 1 }, workspace.scope)
+  expect(current().content).toBe(opened.content)
+  expect(schedule).toHaveBeenCalledTimes(3)
+  expect(workspace.library.notes).toHaveLength(1)
 })
 
 it('uploads edits saved during a slow sync together, even when the response has a faster clock', async () => {

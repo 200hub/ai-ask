@@ -612,32 +612,14 @@
       "loading": "Loading page…"
     },
     "notes": {
-      "newMarkdown": "New note",
-      "newTodo": "New checklist",
-      "filter": "Filter notes",
-      "all": "All",
       "markdown": "Markdown notes",
       "todo": "Todo notes",
       "untitled": "Untitled",
       "empty": "No notes yet",
       "emptyContent": "Empty note",
       "progress": "{done}/{total} completed",
-      "title": "Title",
-      "color": "Color",
-      "edit": "Edit",
-      "preview": "Preview",
-      "content": "Write Markdown",
       "delete": "Delete",
-      "discard": "Discard changes",
-      "confirmDelete": "Delete this note?",
-      "confirmDiscard": "Discard unsaved changes?",
-      "contentTooLong": "This note is too long. Shorten it and save again.",
       "conflict": "This note was changed or deleted on another device. You can save your draft as a new note.",
-      "saveCopy": "Save as a new note",
-      "task": "Task name",
-      "addTask": "Add task",
-      "addSubtask": "Add subtask",
-      "removeTask": "Remove task and subtasks",
       "priority": {
         "label": "Priority",
         "none": "None",
@@ -645,7 +627,11 @@
         "normal": "Normal",
         "low": "Low"
       },
-      "deadline": "Due date"
+      "viewAll": "View all {count} tasks",
+      "desktopHint": "Notes you create on your computer will appear here.",
+      "loginHint": "Sign in with your desktop account to read notes and check off tasks.",
+      "connect": "Sign in to sync",
+      "changed": "This list changed. Check it and try again."
     },
     "colors": {
       "sunny": "Sunny",

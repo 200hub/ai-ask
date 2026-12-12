@@ -612,32 +612,14 @@
       "loading": "페이지 여는 중…"
     },
     "notes": {
-      "newMarkdown": "새 메모",
-      "newTodo": "새 할 일 목록",
-      "filter": "메모 필터",
-      "all": "전체",
       "markdown": "Markdown 메모",
       "todo": "할 일 메모",
       "untitled": "제목 없음",
       "empty": "메모가 없습니다",
       "emptyContent": "빈 메모",
       "progress": "{done}/{total}개 완료",
-      "title": "제목",
-      "color": "색상",
-      "edit": "편집",
-      "preview": "미리 보기",
-      "content": "Markdown 입력",
       "delete": "삭제",
-      "discard": "변경사항 버리기",
-      "confirmDelete": "이 메모를 삭제할까요?",
-      "confirmDiscard": "저장하지 않은 변경사항을 버릴까요?",
-      "contentTooLong": "메모가 너무 깁니다. 내용을 줄인 후 저장하세요.",
       "conflict": "다른 기기에서 이 메모를 수정하거나 삭제했습니다. 작성 중인 내용을 새 메모로 저장할 수 있습니다.",
-      "saveCopy": "새 메모로 저장",
-      "task": "할 일 이름",
-      "addTask": "할 일 추가",
-      "addSubtask": "하위 할 일 추가",
-      "removeTask": "할 일과 하위 할 일 삭제",
       "priority": {
         "label": "우선순위",
         "none": "없음",
@@ -645,7 +627,11 @@
         "normal": "보통",
         "low": "낮음"
       },
-      "deadline": "마감일"
+      "viewAll": "전체 {count}개 보기",
+      "desktopHint": "컴퓨터에서 작성한 메모가 여기에 표시됩니다.",
+      "loginHint": "컴퓨터와 같은 계정으로 로그인하면 메모를 읽고 할 일을 완료할 수 있습니다.",
+      "connect": "로그인하여 동기화",
+      "changed": "할 일이 변경되었습니다. 확인 후 다시 시도하세요."
     },
     "colors": {
       "sunny": "노랑",

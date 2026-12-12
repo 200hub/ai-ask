@@ -612,32 +612,14 @@
       "loading": "正在打开网页…"
     },
     "notes": {
-      "newMarkdown": "新建便签",
-      "newTodo": "新建待办",
-      "filter": "筛选便签",
-      "all": "全部",
       "markdown": "Markdown 便签",
       "todo": "Todo 便签",
       "untitled": "无标题",
       "empty": "暂无便签",
       "emptyContent": "空白便签",
       "progress": "已完成 {done}/{total} 项",
-      "title": "标题",
-      "color": "颜色",
-      "edit": "编辑",
-      "preview": "预览",
-      "content": "输入 Markdown 正文",
       "delete": "删除",
-      "discard": "放弃修改",
-      "confirmDelete": "删除这张便签？",
-      "confirmDiscard": "放弃未保存的修改？",
-      "contentTooLong": "内容超过便签容量。请缩短后保存。",
       "conflict": "这张便签已在其他设备更改或删除。可以将当前内容另存为新便签。",
-      "saveCopy": "另存为新便签",
-      "task": "任务名称",
-      "addTask": "添加任务",
-      "addSubtask": "添加子任务",
-      "removeTask": "删除任务和子任务",
       "priority": {
         "label": "优先级",
         "none": "无",
@@ -645,7 +627,11 @@
         "normal": "普通",
         "low": "低"
       },
-      "deadline": "截止日期"
+      "viewAll": "查看全部 {count} 项",
+      "desktopHint": "在电脑端创建便签后，这里会自动同步。",
+      "loginHint": "用电脑端的同一账号登录，即可查看便签、勾选待办。",
+      "connect": "登录同步",
+      "changed": "待办已更新，请核对后重试。"
     },
     "colors": {
       "sunny": "太阳黄",

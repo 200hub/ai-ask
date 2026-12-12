@@ -16,18 +16,17 @@
   const t = i18n.t
   const workspace = new Workspace()
   const tabs = [
-    { id: 'models', label: 'android.tabs.models', icon: Layers3 },
     { id: 'notes', label: 'android.tabs.notes', icon: NotebookPen },
+    { id: 'models', label: 'android.tabs.models', icon: Layers3 },
     { id: 'sync', label: 'android.tabs.sync', icon: Cloud },
   ] as const
-  let tab = $state<(typeof tabs)[number]['id']>('models')
+  let tab = $state<(typeof tabs)[number]['id']>('notes')
   let loadError = $state('')
-  let editing = $state(false)
+  let noteId = $state('')
   let foreground = $state(!document.hidden)
   let nativeActive = $state(true)
   const watchedScope = $derived(foreground && nativeActive && workspace.ready ? workspace.scope : null)
   let models: ModelPlatforms | undefined = $state()
-  let notes: NotesPage | undefined = $state()
 
   async function initialize() {
     loadError = ''
@@ -48,16 +47,21 @@
     getData(await capacitor.preferences.set('locale', locale))
   }
 
+  function navigate(next: typeof tab) {
+    noteId = ''
+    tab = next
+  }
+
   async function goBack() {
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')
     if (dialog) {
       dialog.close()
       return
     }
-    if ((tab === 'notes' && notes?.back()) || (tab === 'models' && await models?.back()))
+    if (tab === 'models' && await models?.back())
       return
-    if (tab !== 'models') {
-      tab = 'models'
+    if (noteId || tab !== 'notes') {
+      navigate('notes')
       return
     }
     void NativeApp.minimizeApp()
@@ -119,20 +123,18 @@
     {:else if tab === 'models'}
       <ModelPlatforms {workspace} bind:this={models} />
     {:else if tab === 'notes'}
-      <NotesPage {workspace} bind:this={notes} bind:editing />
+      <NotesPage {workspace} bind:noteId onsync={() => navigate('sync')} />
     {:else}
       <CloudSettings {workspace} {setLocale} />
     {/if}
   </main>
 
-  {#if !editing}
-    <nav class='bottom-nav' aria-label={t('android.navigation')}>
-      {#each tabs as item (item.id)}
-        <button type='button' class:active={tab === item.id} aria-current={tab === item.id ? 'page' : undefined} onclick={() => { tab = item.id }}>
-          <span><item.icon size={22} strokeWidth={1.9} /></span>
-          {t(item.label)}
-        </button>
-      {/each}
-    </nav>
-  {/if}
+  <nav class='bottom-nav' aria-label={t('android.navigation')}>
+    {#each tabs as item (item.id)}
+      <button type='button' class:active={tab === item.id} aria-current={tab === item.id ? 'page' : undefined} onclick={() => navigate(item.id)}>
+        <span><item.icon size={22} strokeWidth={1.9} /></span>
+        {t(item.label)}
+      </button>
+    {/each}
+  </nav>
 </div>

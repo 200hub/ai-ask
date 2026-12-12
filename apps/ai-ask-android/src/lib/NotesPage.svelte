@@ -1,74 +1,121 @@
 <script lang='ts'>
-  import type { LocalNote, NoteKind } from './library'
+  import type { LocalNote } from './library'
   import type { Workspace } from './workspace.svelte'
-  import { FileText, ListChecks, NotebookPen, Plus } from '@lucide/svelte'
+  import { ArrowLeft, ChevronRight, Cloud, FileText, ListChecks, NotebookPen } from '@lucide/svelte'
   import { i18n } from 'ai-ask-shared/i18n'
-  import { parseDesktopNoteTodos } from 'ai-ask-shared/todo'
-  import NoteEditor from './NoteEditor.svelte'
+  import { getDesktopNoteTodoDepth, parseDesktopNoteTodos } from 'ai-ask-shared/todo'
+  import { errorText } from './cloud'
+  import { plainPreview } from './home'
 
-  let { workspace, editing = $bindable(false) }: { workspace: Workspace, editing?: boolean } = $props()
+  let { workspace, noteId = $bindable(''), onsync }: { workspace: Workspace, noteId: string, onsync: () => void } = $props()
   const t = i18n.t
-  const filters = ['all', 'markdown', 'todo'] as const
-  let filter = $state<(typeof filters)[number]>('all')
-  let draft = $state.raw<{ kind: NoteKind, note?: LocalNote, scope: string | null }>()
-  let editor = $state<NoteEditor>()
-  const notes = $derived(workspace.library.notes.filter(note => note.deleted_at === null
-    && (filter === 'all' || filter === (note.bounds.kind ?? 'markdown'))).sort((left, right) => right.updated_at - left.updated_at))
+  let saving = $state(false)
+  let error = $state('')
+  // 按创建时间固定卡片次序，连续勾选时卡片不会跳到首行。
+  const notes = $derived(workspace.library.notes.filter(note => note.deleted_at === null).sort((a, b) => b.created_at - a.created_at))
+  const selected = $derived(notes.find(note => note.id === noteId))
 
-  function edit(kind: NoteKind, note?: LocalNote) {
-    draft = { kind, note, scope: workspace.scope }
-    editing = true
-  }
+  $effect(() => {
+    if (noteId && !selected)
+      noteId = ''
+  })
 
-  function close(saved = false) {
-    if (saved && draft && filter !== 'all' && filter !== draft.kind)
-      filter = draft.kind
-    draft = undefined
-    editing = false
-  }
-
-  export function back(): boolean {
-    if (!draft)
-      return false
-    editor?.back()
-    return true
-  }
-
-  function date(timestamp: number) {
-    return new Intl.DateTimeFormat(i18n.locale.get(), { month: 'short', day: 'numeric' }).format(timestamp)
+  async function toggle(note: LocalNote, index: number) {
+    if (saving)
+      return
+    saving = true
+    error = ''
+    try {
+      await workspace.toggleTask(note, index, workspace.scope)
+    }
+    catch (cause) {
+      error = errorText(cause, 'android.saveFailed')
+    }
+    finally {
+      saving = false
+    }
   }
 </script>
 
-{#if draft}
-  <NoteEditor {workspace} {...draft} onclose={close} bind:this={editor} />
+{#snippet checklist(note: LocalNote, expanded: boolean)}
+  {@const tasks = parseDesktopNoteTodos(note.content)}
+  <div class='task-list'>
+    {#each expanded ? tasks : tasks.slice(0, 3) as task, index (index)}
+      <label class='task' class:done={task.completed} style:--task-depth={Math.min(getDesktopNoteTodoDepth(task), 5)}>
+        <input type='checkbox' checked={task.completed} disabled={saving} onchange={(event) => {
+          // 原子保存成功后由工作区驱动勾选，失败时保持原样。
+          event.currentTarget.checked = task.completed
+          void toggle(note, index)
+        }} />
+        <span>{task.text}
+          {#if expanded && (task.priority || task.deadline)}
+            <small>{[task.priority && t(`android.notes.priority.${task.priority}`), task.deadline].filter(Boolean).join(' · ')}</small>
+          {/if}
+        </span>
+      </label>
+    {:else}
+      <p class='field-help'>{t('android.notes.emptyContent')}</p>
+    {/each}
+    {#if !expanded && tasks.length > 3}
+      <button type='button' class='text-button more-tasks' onclick={() => { noteId = note.id }}>
+        {i18n.format('android.notes.viewAll', { count: tasks.length })}<ChevronRight size={15} />
+      </button>
+    {/if}
+  </div>
+{/snippet}
+
+{#if error}<p class='notice error' role='alert'>{error}</p>{/if}
+{#if selected}
+  <button type='button' class='text-button back' onclick={() => { noteId = '' }}><ArrowLeft size={17} />{t('android.tabs.notes')}</button>
+  <article class='card note-detail' data-color={selected.color}>
+    <h1>{selected.title || t(selected.bounds.kind === 'todo' ? 'android.notes.todo' : 'android.notes.untitled')}</h1>
+    {#if selected.bounds.kind === 'todo'}
+      {@render checklist(selected, true)}
+    {:else}
+      <div class='markdown-preview'>
+        {#await import('ai-ask-shared/markdown')}
+          <p role='status'>{t('android.loading')}</p>
+        {:then { renderMarkdown }}
+          <!-- 共享解析器过滤 HTML 和链接，默认不加载外部图片。 -->
+          <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+          {@html renderMarkdown(selected.content || t('android.notes.emptyContent'))}
+        {:catch}
+          <p class='notice error' role='alert'>{t('android.loadFailed')}</p>
+        {/await}
+      </div>
+    {/if}
+  </article>
 {:else}
   <section aria-labelledby='notes-title'>
     <div class='section-heading'>
       <h1 id='notes-title'>{t('android.tabs.notes')}</h1>
     </div>
-    <div class='create-note-actions'>
-      <button type='button' class='primary' onclick={() => edit('markdown')}><Plus size={18} />{t('android.notes.newMarkdown')}</button>
-      <button type='button' class='secondary' onclick={() => edit('todo')}><ListChecks size={19} />{t('android.notes.newTodo')}</button>
-    </div>
-    <div class='filters' aria-label={t('android.notes.filter')}>
-      {#each filters as item (item)}
-        <button type='button' class:active={filter === item} aria-pressed={filter === item} onclick={() => { filter = item }}>{t(`android.notes.${item}`)}</button>
-      {/each}
-    </div>
     <div class='notes-list'>
       {#each notes as note (note.id)}
-        {@const kind = note.bounds.kind ?? 'markdown'}
-        {@const tasks = kind === 'todo' ? parseDesktopNoteTodos(note.content) : []}
-        <button type='button' class='note-card' data-color={note.color} onclick={() => edit(kind, note)}>
-          <span class='note-mark'>{#if kind === 'todo'}<ListChecks size={20} />{:else}<FileText size={20} />{/if}</span>
-          <span class='note-summary'>
-            <strong>{note.title || tasks[0]?.text || t('android.notes.untitled')}</strong>
-            <small>{kind === 'todo' ? i18n.format('android.notes.progress', { done: tasks.filter(item => item.completed).length, total: tasks.length }) : note.content.trim() || t('android.notes.emptyContent')}</small>
-          </span>
-          <small class='note-date'>{date(note.updated_at)}</small>
-        </button>
+        {@const todo = note.bounds.kind === 'todo'}
+        {@const tasks = todo ? parseDesktopNoteTodos(note.content) : []}
+        <article class='card note-card' data-color={note.color}>
+          <button type='button' class='note-open' onclick={() => { noteId = note.id }}>
+            <span class='note-mark'>{#if todo}<ListChecks size={19} />{:else}<FileText size={18} />{/if}</span>
+            <strong>{note.title || t(todo ? 'android.notes.todo' : 'android.notes.untitled')}</strong>
+            {#if todo}
+              {@const done = tasks.filter(task => task.completed).length}
+              <small aria-label={i18n.format('android.notes.progress', { done, total: tasks.length })}>{done}/{tasks.length}</small>
+            {/if}
+            <ChevronRight size={17} />
+            {#if !todo}<span class='note-excerpt'>{plainPreview(note.content) || t('android.notes.emptyContent')}</span>{/if}
+          </button>
+          {#if todo}{@render checklist(note, false)}{/if}
+        </article>
       {:else}
-        <div class='empty-state'><NotebookPen size={30} strokeWidth={1.6} /><strong>{t('android.notes.empty')}</strong></div>
+        <div class='empty-state'>
+          <NotebookPen size={32} strokeWidth={1.6} />
+          <strong>{t('android.notes.empty')}</strong>
+          <p>{t(workspace.account ? 'android.notes.desktopHint' : 'android.notes.loginHint')}</p>
+          {#if !workspace.account}
+            <button type='button' class='primary' onclick={onsync}><Cloud size={18} />{t('android.notes.connect')}</button>
+          {/if}
+        </div>
       {/each}
     </div>
   </section>
