@@ -231,9 +231,9 @@ test('publishes seven installers, two Mac update archives and one signed feed fr
       await writeFile(join(options.outputDirectory, 'AI Ask.deb'), 'Debian installer')
   }
   const apkFolder = join(root, `android-apk-${version}`)
-  const apk = `ai-ask-android-debug-${version}.apk`
+  const apk = `ai-ask-android-${version}.apk`
   await mkdir(apkFolder)
-  await writeFile(join(apkFolder, apk), 'Android debug installer')
+  await writeFile(join(apkFolder, apk), 'Android release installer')
   const output = join(directory, 'public-assets')
   const notes = await stageRelease(root, output, version, 'example/ai-ask', key)
   const manifest = JSON.parse(await readFile(join(output, 'latest.json'), 'utf8'))
@@ -252,6 +252,7 @@ test('publishes seven installers, two Mac update archives and one signed feed fr
     assert.deepEqual(await readFile(join(output, decodeURIComponent(basename(new URL(after.url).pathname)))), await readFile(join(folder, decodeURIComponent(basename(new URL(before.url).pathname)))))
   }
   await rm(join(apkFolder, apk))
+  await writeFile(join(apkFolder, `ai-ask-android-debug-${version}.apk`), 'Android debug installer')
   await assert.rejects(stageRelease(root, join(directory, 'missing-apk'), version, 'example/ai-ask', key), /android-apk/)
 })
 
@@ -342,15 +343,21 @@ test('keeps PR builds secret-free, uploads one artifact per target and publishes
   const android = mobile.jobs['build-android'].steps
   assert.equal(android.find(step => step.name === 'Checkout repository').with.ref, '$' + '{{ inputs.source_sha }}')
   assert.equal(android.find(step => step.name === 'Setup Java').with['java-version'], '21')
-  const apk = android.find(step => step.id === 'apk').run
-  assert.match(apk, /pnpm build:android --debug --yes/)
-  assert.match(apk, /apksigner.*verify/)
+  assert.match(mobile.jobs['build-android'].if, /enable_android.*pull_request/)
+  const unsigned = android.find(step => step.name === 'Build unsigned Android release APK')
+  assert.match(unsigned.run, /:app:assembleRelease/)
+  const apk = android.find(step => step.id === 'apk')
+  assert.deepEqual(android.filter(step => JSON.stringify(step).includes('secrets.AI_ASK_ANDROID_')), [apk])
+  assert.match(apk.run, /apksigner.*sign --ks/)
+  assert.match(apk.run, /apksigner.*verify --print-certs/)
+  assert.match(apk.run, /release-cert\.sha256/)
+  assert.match(apk.run, /name='com\.hai\.aiask\.android' versionCode='/)
   const upload = android.find(step => step.name === 'Upload Android artifacts').with
   assert.equal(upload.name, 'android-apk-$' + '{{ steps.apk.outputs.version }}')
   assert.equal(upload.path, '$' + '{{ steps.apk.outputs.path }}')
   assert.equal(upload['if-no-files-found'], 'error')
   assert.deepEqual(release.jobs.android.with, { source_sha: release.jobs.desktop.with.source_sha, enable_android: true })
-  assert.equal(release.jobs.android.secrets, undefined)
+  assert.deepEqual(Object.keys(release.jobs.android.secrets).sort(), ['AI_ASK_ANDROID_KEYSTORE_BASE64', 'AI_ASK_ANDROID_KEYSTORE_PASSWORD'])
   assert.deepEqual(release.jobs.publish.needs, ['prepare', 'desktop', 'android'])
   assert.deepEqual(release.on.push.tags, ['v*.*.*'])
   assert.equal(release.jobs.publish.concurrency.group, 'publish-application-release')

@@ -262,7 +262,7 @@ export async function stageRelease(root, output, version, repository, key = proc
     ['macOS · Intel', `AI.Ask_${version}_x64.dmg`, 'macos-intel', '.dmg'],
     ['Linux · x64 便携版', publicFilename('linux-x86_64', version)],
     ['Debian / Ubuntu · x64', `AI.Ask_${version}_amd64.deb`, 'linux-x64', '.deb'],
-    ['Android · 调试版', `ai-ask-android-debug-${version}.apk`, 'android-apk', '.apk'],
+    ['Android', `ai-ask-android-${version}.apk`, 'android-apk', '.apk'],
   ]
   const notes = ['## 下载安装', '', '| 系统 | 安装包 |', '| --- | --- |']
   for (const [label, name, source, suffix] of installers) {
@@ -276,6 +276,7 @@ export async function stageRelease(root, output, version, repository, key = proc
     const url = `https://github.com/${repository}/releases/download/v${encodeURIComponent(version)}/${encodeURIComponent(name)}`
     notes.push(`| ${label} | [${name}](${url}) |`)
   }
+  notes.push('', 'Android 正式版可以与旧调试版同时安装。要迁移便签，请先在旧版完成同步，再在新版登录同一账号。')
   return `${notes.join('\n')}\n`
 }
 

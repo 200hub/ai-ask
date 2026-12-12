@@ -17,10 +17,12 @@
 
 1. 将新版本提交合并到 `main`，或推送与源码版本匹配的 `v版本号` 标签。Release 工作流按该提交构建五个桌面目标和 Android。
 2. 工作流校验五份桌面签名，把安装包和清单上传到草稿，成功后公开为普通 GitHub Release。后续 beta 也遵循此规则。发布任务串行比较 SemVer，最新应用版本显示 Latest，补发旧版本不会取代它。已有标签缺少 Release 时会补建，已公开版本可以重复运行通道检查。
-3. 发布说明列出七个手动下载项。Windows x64 / ARM64 的安装程序和 Linux x64 AppImage 同时用于自动更新。Linux 另提供 DEB，macOS 分别提供 Intel 和 Apple 芯片的 DMG，Android 提供调试 APK。自动更新还需两份 macOS `.app.tar.gz` 和一份 `latest.json`，五份签名均内嵌在清单中。
+3. 发布说明列出七个手动下载项。Windows x64 / ARM64 的安装程序和 Linux x64 AppImage 同时用于自动更新。Linux 另提供 DEB，macOS 分别提供 Intel 和 Apple 芯片的 DMG，Android 提供固定签名的正式 APK。自动更新还需两份 macOS `.app.tar.gz` 和一份 `latest.json`，五份签名均内嵌在清单中。
 4. 独立任务从已公开版本取得清单，按 SemVer 和源提交先后更新固定的 `desktop-updates` 预发布通道。旧版本清单使用的下载地址继续有效，失败后可重跑工作流修复通道。
 
 GitHub 首页 Latest 供用户下载，桌面客户端从固定通道读取签名清单。正式打包且携带该公钥的应用启用自动更新。Windows 安装程序、macOS 安装后的 `.app` 和 Linux AppImage 支持插件更新，DEB 用户可从发布页下载新版。
+
+Android 构建完成后，工作流使用仓库 Actions Secrets 中的固定密钥签名，对照 `apps/ai-ask-android/android/release-cert.sha256` 校验证书指纹，并检查正式应用标识、版本号及调试标志。每版递增 `aiAskVersionCode`。从 beta.14 调试版迁移时，先在旧版完成同步，再在正式版登录同一账号，确认便签已到达后再卸载旧版。
 
 用户允许自动更新时可后台检查及下载，安装仍需确认。安装前必须收到所有便签编辑器的保存回执，保存失败或取消时不退出。
 

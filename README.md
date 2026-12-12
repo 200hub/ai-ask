@@ -2,7 +2,7 @@
 
 AI Ask 是 Hai Framework `1.0.0-beta.42` fullstack 应用。桌面端使用 Tauri 2，支持模型平台、翻译、划词、Markdown 和 Todo 便签。Android 端使用 Capacitor，支持模型平台和两类便签。两个客户端共用 Supabase 账号、平台目录和同步数据。
 
-从 [GitHub Releases](https://github.com/200hub/ai-ask/releases) 下载与系统和芯片匹配的安装包。Windows 使用 `.exe`，macOS 使用 `.dmg`，Linux 可选 AppImage 或 Debian / Ubuntu 的 `.deb`，Android 提供独立应用标识的调试 APK。
+从 [GitHub Releases](https://github.com/200hub/ai-ask/releases/latest) 下载与系统和芯片匹配的安装包。Windows 使用 `.exe`，macOS 使用 `.dmg`，Linux 可选 AppImage 或 Debian / Ubuntu 的 `.deb`，Android 使用固定发布证书签名的 APK。
 
 ## 工程结构
 
@@ -53,7 +53,9 @@ adb shell am start -n com.hai.aiask.android.debug/com.hai.aiask.android.MainActi
 
 桌面和 Android 的发布构建从 `.env.prod` 读取同一个 Supabase 项目。Android 的「同步」页也可指定项目 URL 和 Publishable Key。调试包使用独立应用标识，正式分发使用发布签名和递增的 Android 版本号 `aiAskVersionCode`。
 
-GitHub Actions 的 Release 工作流从同一个提交构建桌面安装包和 Android 调试 APK。验收用 APK 为 `ai-ask-android-debug-<version>.apk`，可从工作流产物和对应的 GitHub Release 下载。
+GitHub Actions 从同一个提交构建桌面安装包和 Android 正式包 `ai-ask-android-<version>.apk`。从 beta.15 开始，正式包使用应用标识 `com.hai.aiask.android` 和固定签名，后续版本可直接覆盖升级。
+
+beta.14 调试版和正式版可同时安装，各自保留本机数据。要迁移便签，请保留旧版，在旧版登录并完成同步，然后在正式版登录同一账号，确认便签已经出现后再卸载旧版。
 
 连接本机 Hai 开发服务时，启动 `pnpm dev:serv`，执行 `adb reverse tcp:1422 tcp:1422`，在调试包中选择 Hai Serv 并填写 `http://127.0.0.1:1422/api/v1`。
 

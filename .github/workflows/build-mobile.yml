@@ -6,7 +6,7 @@ name: Build Mobile Platforms
 # Platform Requirements:
 #   Android:
 #     - Runs on Ubuntu runners
-#     - Uses Capacitor, Android SDK 36, Java 21, and debug signing
+#     - Uses Capacitor, Android SDK 36, Java 21, and the pinned release certificate
 #     - Outputs an installable APK for the resolved source version
 #
 #   iOS:
@@ -36,6 +36,12 @@ on:
         type: boolean
         default: false
     secrets:
+      AI_ASK_ANDROID_KEYSTORE_BASE64:
+        description: Base64 encoded Android release keystore
+        required: false
+      AI_ASK_ANDROID_KEYSTORE_PASSWORD:
+        description: Password for the Android release keystore and key
+        required: false
       IOS_CERTIFICATE_P12:
         description: Base64 encoded iOS certificate
         required: false
@@ -56,7 +62,7 @@ jobs:
   build-android:
     name: Build Android
     runs-on: ubuntu-latest
-    if: ${{ inputs.enable_android }}
+    if: ${{ inputs.enable_android && github.event_name != 'pull_request' }}
 
     steps:
       - name: Checkout repository
@@ -89,23 +95,45 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build and verify Android APK
-        id: apk
+      - name: Build unsigned Android release APK
         shell: bash
         run: |
           node .github/scripts/validate-version.js --source-only
-          pnpm build:android --debug --yes
+          pnpm --filter ai-ask-contract build
+          pnpm --filter ai-ask-android build
+          pnpm --filter ai-ask-android exec cap sync android
+          cd apps/ai-ask-android/android
+          node -e "if (require('./app/src/main/assets/capacitor.config.json').server?.url) throw new Error('Release APK requires bundled WebView assets')"
+          bash ./gradlew :app:assembleRelease --no-daemon
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+
+      - name: Sign and verify Android release APK
+        id: apk
+        shell: bash
+        env:
+          ANDROID_RELEASE_KEYSTORE: ${{ secrets.AI_ASK_ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_PASSWORD: ${{ secrets.AI_ASK_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
           version=$(node -p "require('./package.json').version")
-          apk=apps/ai-ask-android/android/app/build/outputs/apk/debug/app-debug.apk
+          android=apps/ai-ask-android/android
+          apk="$android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          artifact="$RUNNER_TEMP/ai-ask-android-$version.apk"
           tools="$ANDROID_HOME/build-tools/35.0.0"
-          "$tools/apksigner" verify "$apk"
-          package=$("$tools/aapt" dump badging "$apk" | sed -n '/^package: /p')
-          if [[ "$package" != "package: name='com.hai.aiask.android.debug' "* || "$package" != *" versionName='$version'"* ]]; then
-            echo '::error::The built APK package or version differs from the expected Android build.'
+          umask 077
+          keystore=$(mktemp "$RUNNER_TEMP/ai-ask-android.XXXXXX")
+          trap 'rm -f -- "$keystore"' EXIT
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE" | base64 --decode > "$keystore"
+          "$tools/apksigner" sign --ks "$keystore" --ks-key-alias ai-ask-android \
+            --ks-pass env:ANDROID_RELEASE_PASSWORD --key-pass env:ANDROID_RELEASE_PASSWORD \
+            --out "$artifact" "$apk"
+          cert=$("$tools/apksigner" verify --print-certs "$artifact" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          test "$cert" = "$(tr -d '[:space:]' < "$android/release-cert.sha256")"
+          code=$(sed -n 's/^aiAskVersionCode=//p' "$android/gradle.properties")
+          badging=$("$tools/aapt" dump badging "$artifact")
+          if [[ "$badging" != "package: name='com.hai.aiask.android' versionCode='$code' versionName='$version' "* || "$badging" == *"application-debuggable"* ]]; then
+            echo '::error::Expected the non-debuggable Android release application ID and workspace version.'
             exit 1
           fi
-          artifact="$RUNNER_TEMP/ai-ask-android-debug-$version.apk"
-          install -m 0644 "$apk" "$artifact"
           {
             echo "version=$version"
             echo "path=$artifact"
