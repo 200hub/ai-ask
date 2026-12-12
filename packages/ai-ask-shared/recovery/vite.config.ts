@@ -25,6 +25,7 @@ export default defineConfig(({ mode }) => {
     ],
     define: {
       'import.meta.env.PUBLIC_SUPABASE_URL': JSON.stringify(url.origin),
+      'import.meta.env.PUBLIC_SUPABASE_RECOVERY_EMAIL': JSON.stringify(env.data.PUBLIC_SUPABASE_RECOVERY_EMAIL ?? ''),
       'import.meta.env.PUBLIC_SUPABASE_KEY': JSON.stringify(key),
     },
     build: { outDir: '../dist/pages/reset-password', emptyOutDir: true },

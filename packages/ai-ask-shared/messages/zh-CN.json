@@ -1,5 +1,7 @@
 {
   "passwordRecovery": {
+    "contactAdmin": "忘记密码？请用注册邮箱联系管理员 {email} 申请重置。请勿发送密码或验证码。",
+    "expired": "重置链接已失效，请联系管理员获取新链接。",
     "title": "重置 AI Ask 密码",
     "email": "注册邮箱",
     "send": "发送重置邮件",

@@ -1,5 +1,7 @@
 {
   "passwordRecovery": {
+    "contactAdmin": "Forgot your password? Email the administrator at {email} from your registered address to request a reset. Never send passwords or verification codes.",
+    "expired": "This reset link is no longer valid. Contact the administrator for a new link.",
     "title": "Reset your AI Ask password",
     "email": "Registered email",
     "send": "Send reset email",

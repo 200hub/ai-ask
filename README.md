@@ -40,7 +40,7 @@ Windows 便签按显示器工作区和缩放恢复位置。显示器切换或远
 
 - 在「模型」中搜索并打开内置及自定义平台。平台在 Android 浏览器标签页中运行，登录与模型选择由各网站提供。管理平台支持启用、排序及增删自定义平台。
 - 在「便签」中离线创建、编辑和删除 Markdown 或 Todo 便签。Todo 支持一次粘贴多行任务，并识别 Markdown 清单的勾选状态和层级。点「保存」会连同输入框里尚未添加的任务一起写入本机。无标题的 Todo 在列表中显示第一项任务和完成进度。
-- 在「同步」中使用原有 Supabase 账号登录，也可以注册账号并按邮箱提示确认。登录会将本机未关联的便签归入当前账号。已登录时，应用在打开、恢复联网和编辑保存后尝试同步，也可点「立即同步」。登录凭据通过 Hai Capacitor 保存在 Android Keystore 支持的安全存储中。
+- 在「同步」中登录或注册 AI Ask 同步账号。官方服务注册后即可登录，无需验证邮箱。请填写本人可用的邮箱。登录会将本机未关联的便签归入当前账号。已登录时，应用在打开、恢复联网和编辑保存后尝试同步，也可点「立即同步」。登录凭据通过 Hai Capacitor 保存在 Android Keystore 支持的安全存储中。
 - 桌面和 Android 依据上次共同版本合并独立修改，例如一端改标题、另一端改正文，或两端分别勾选不同待办。如果两端改了同一处，原便签保留云端版本，本机版本会同步为「冲突副本」。删除遇到未同步编辑时保留已编辑的内容。旧客户端留下的待上传记录缺少共同版本时也会保留冲突副本。手机编辑器中的草稿还可点「另存为新便签」。
 - Supabase 在开启两张同步表的 Realtime publication 后按账号通知其他设备。恢复联网或回到前台会补拉。自建 Hai 服务及通知断线时每 5 秒检查一次，订阅确认后每分钟核对一次。Android 只在前台监听。自建 Hai 服务需先升级服务端，支持按已读取版本写入便签和平台配置。
 - 同一模型平台的启用状态、排序和预加载等设置分别合并。两端同时改动同一项时，保留云端已确认的值。离线设备不会重新创建已删除的自定义平台。旧客户端仍按原规则上传，建议所有设备一起升级。
@@ -94,13 +94,16 @@ pnpm dev:serv
 
 `PUBLIC_SUPABASE_URL` 和 `PUBLIC_SUPABASE_KEY` 是分发给客户端的公开参数。构建只接受 Supabase Publishable Key 或旧版 anon key。同步表拒绝匿名请求，经认证的会话只能读写自己的行。两端的登录凭据保存在操作系统安全存储。 [Supabase 密钥说明](https://supabase.com/docs/guides/getting-started/api-keys)
 
-Supabase Auth 生成一次性密码重置邮件。内置邮件服务仅向项目团队成员的邮箱投递，面向普通注册用户需在 Supabase 配置邮件服务。恢复模板保存在 [email.html](packages/ai-ask-shared/recovery/email.html)，对应 Authentication → Emails → Reset password。收件人打开链接，在项目的 GitHub Pages 设置新密码，再回到 AI Ask 登录。旧版桌面客户端也能使用此模板。自建 Hai 服务使用自己的 SMTP 和 `/reset-password` 页面。[Supabase 发信限制](https://supabase.com/docs/guides/auth/auth-smtp)
+**忘记密码**时，请从注册邮箱写信到 [i@sunisle.org](mailto:i@sunisle.org) 联系管理员。不要发送密码、验证码、便签内容或重置链接。收到管理员私下回复的一次性链接后，在 `200hub.github.io/ai-ask/reset-password/` 设置新密码，再回到 AI Ask 登录。
+
+官方 Supabase 项目在 Authentication → Sign In / Providers 中开启新用户注册和邮箱登录，关闭 Confirm email。管理员可按[账号找回指引](docs/account-recovery.md)处理重置请求。自建 Supabase 项目可继续使用[邮件模板](packages/ai-ask-shared/recovery/email.html)，需按自己的部署地址调整链接并[配置发信服务](https://supabase.com/docs/guides/auth/auth-smtp)。自建 Hai 服务使用自己的 SMTP 和 `/reset-password` 页面。
 
 ## 配置
 
 公共环境文件提交 Git，私密覆盖放 `.env.local` 或 `.env.<mode>.local`。Hai 的优先级为进程、模式私有、共享私有、模式公共、公共基础、YAML。文件 mode 使用 dev/test/prod，Core 环境值使用 development/test/production。
 
 - `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_KEY`：桌面和 Android 的生产同步项目公开配置。
+- `PUBLIC_SUPABASE_RECOVERY_EMAIL`：上述项目的公开管理员邮箱，供客户端和重置页显示。自建项目请改成自己的地址或留空以使用邮件自助重置。此项只影响界面，不修改 Supabase Auth 的发信权限。
 - `PUBLIC_API_BASE`：自建 Hai API 的公开地址。Android 也可通过 `public/runtime-config.js` 提供该默认地址。
 - `HAI_CORE_*`：应用显示名、版本、环境、语言和日志。
 - `HAI_DB_DATABASE`：SQLite 路径，相对于 `packages/ai-ask-serv`，默认 `./data/ai-ask.sqlite`。

@@ -1,10 +1,12 @@
 <script lang='ts'>
   import type { passwordRecovery } from '../messages/zh-CN.json'
   import type { readRecoveryLink } from './recovery'
+  import { recoveryContact } from '../src/supabase-config'
   import { createPasswordRecovery, requestRecoveryEmail } from './recovery'
 
   const { link, invalid, labels }: { link: ReturnType<typeof readRecoveryLink>, invalid: boolean, labels: typeof passwordRecovery } = $props()
   const changePassword = $derived(link && createPasswordRecovery(link))
+  const recoveryEmail = recoveryContact(import.meta.env.PUBLIC_SUPABASE_URL)
   let password = $state('')
   let confirmation = $state('')
   let busy = $state(false)
@@ -49,7 +51,10 @@
 </script>
 
 <h1>{labels.title}</h1>
-{#if !link || error === 'invalid'}
+{#if (!link || error === 'invalid') && recoveryEmail}
+  {#if invalid || error === 'invalid'}<p role='alert'>{labels.expired}</p>{/if}
+  <p>{labels.contactAdmin.replace('{email}', recoveryEmail)}</p>
+{:else if !link || error === 'invalid'}
   <form onsubmit={requestEmail}>
     {#if invalid || error === 'invalid'}<p role='alert'>{labels.invalid}</p>{/if}
     <label>{labels.email}<input type='email' bind:value={email} autocomplete='email' autocapitalize='none' required disabled={busy} /></label>

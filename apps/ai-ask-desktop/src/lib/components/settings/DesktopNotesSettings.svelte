@@ -11,6 +11,7 @@
   } from '$lib/utils/constants'
   import { logger } from '$lib/utils/logger'
   import { watchDesktopNotes } from '$lib/utils/storage'
+  import { recoveryContact } from 'ai-ask-shared/supabase-config'
   import { passwordResetErrorKey, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
   import { parseDesktopNoteTodos } from 'ai-ask-shared/todo'
   import { onMount } from 'svelte'
@@ -31,6 +32,7 @@
   // 发布版默认使用内置的 Supabase 项目，也支持自建 Hai 服务。
   const syncAvailable = $derived(isCloudSyncAvailable() && serverUrl.trim() === configStore.config.desktopNotesServerUrl)
   const usesSupabaseDefault = Boolean(HAI_SYNC.SUPABASE_URL)
+  const recoveryEmail = $derived(syncAvailable && recoveryContact(serverUrl.trim()))
 
   onMount(() => {
     void desktopNotesStore.refreshSession()
@@ -490,12 +492,15 @@
             <button class='btn-primary' type='submit' disabled={isBusy || !syncAvailable}>
               {authMode === 'signup' ? t('desktopNotes.auth.signUp') : t('desktopNotes.auth.signIn')}
             </button>
-            {#if authMode === 'signin'}
+            {#if authMode === 'signin' && !recoveryEmail}
               <button class='btn-secondary' type='button' onclick={handleResetPassword} disabled={isBusy || !syncAvailable}>
                 {t('desktopNotes.auth.forgotPassword')}
               </button>
             {/if}
           </div>
+          {#if authMode === 'signin' && recoveryEmail}
+            <div class='auth-status'>{i18n.format('passwordRecovery.contactAdmin', { email: recoveryEmail })}</div>
+          {/if}
         </form>
       {/if}
 
@@ -790,6 +795,7 @@
     }
 
     .auth-status {
+        user-select: text;
         font-size: 0.8125rem;
         color: var(--text-secondary);
         word-break: break-word;

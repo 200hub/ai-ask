@@ -1,6 +1,6 @@
 {
   "name": "ai-ask",
-  "version": "0.0.1-beta.16",
+  "version": "0.0.1-beta.17",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.18.0",

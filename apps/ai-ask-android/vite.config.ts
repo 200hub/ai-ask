@@ -5,7 +5,7 @@ import { isSupabasePublishableKey } from 'ai-ask-shared/supabase-config'
 import { defineConfig } from 'vitest/config'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const publicKeys = ['PUBLIC_API_BASE', 'PUBLIC_SUPABASE_URL', 'PUBLIC_SUPABASE_KEY']
+const publicKeys = ['PUBLIC_API_BASE', 'PUBLIC_SUPABASE_URL', 'PUBLIC_SUPABASE_KEY', 'PUBLIC_SUPABASE_RECOVERY_EMAIL']
 
 export default defineConfig(({ mode }) => {
   const loaded = core.config.loadEnvFiles({ mode, envDir: root })
