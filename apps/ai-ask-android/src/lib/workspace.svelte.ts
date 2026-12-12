@@ -9,6 +9,7 @@ import { watchSyncChanges } from 'ai-ask-shared/sync-watch'
 import { AppError, CloudService, errorText, getData, validateSettings } from './cloud'
 import { taskContent } from './home'
 import { accountKey, attachAccount, baseBeforeEdit, currentLibrary, emptyLibrary, mergeSyncedNotes, sameNoteDraft, saveConflictCopy, saveLocalNote, updateLibrary } from './library'
+import { NoteWidgets } from './native'
 import { readDevice, writeDevice } from './persistence'
 
 const runtime = (globalThis as typeof globalThis & { AI_ASK_CONFIG?: Record<string, string> }).AI_ASK_CONFIG
@@ -246,8 +247,15 @@ export class Workspace {
   }
 
   watchChanges() {
-    if (this.ready && this.account && this.cloud)
-      return watchSyncChanges(changed => this.scheduleSync(changed), this.cloud.watcher(this.syncSettings, this.account.userId))
+    if (!this.ready || !this.account || !this.cloud)
+      return
+    const wake = (tick: () => void) => {
+      const listener = NoteWidgets.addListener('syncTick', tick)
+      return () => {
+        void listener.then(handle => handle.remove())
+      }
+    }
+    return watchSyncChanges(changed => this.scheduleSync(changed), this.cloud.watcher(this.syncSettings, this.account.userId), capacitor.isNative() ? wake : undefined)
   }
 
   /** 同一时间仅运行一次云同步。失败保留脏记录，下次启动或联网时再次发送。 */

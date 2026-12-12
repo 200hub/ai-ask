@@ -9,6 +9,7 @@
     <string name="widget_blank">空白便签</string>
     <string name="widget_add">新增待办</string>
     <string name="widget_toggle">切换完成状态</string>
+    <string name="widget_sync">便签正在后台同步</string>
     <string name="widget_sort">排序方式</string>
     <string-array name="widget_sort_modes">
         <item>原顺序</item>

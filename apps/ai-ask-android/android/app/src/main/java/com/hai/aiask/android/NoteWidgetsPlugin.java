@@ -1,7 +1,12 @@
 package com.hai.aiask.android;
 
 import android.appwidget.AppWidgetManager;
+import android.Manifest;
 import android.content.Intent;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -19,6 +24,43 @@ public class NoteWidgetsPlugin extends Plugin {
             ((MainActivity) getActivity()).showOverlay(visible);
             call.resolve();
         });
+    }
+
+    @PluginMethod
+    public void background(PluginCall call) {
+        Context context = getContext();
+        Intent service = new Intent(context, WidgetSyncService.class);
+        if (!call.getBoolean("enabled", false)) {
+            WidgetSyncService.onTick = null;
+            WidgetSyncService.onTimeout = null;
+            context.stopService(service);
+            call.resolve();
+            return;
+        }
+        try {
+            WidgetSyncService.onTimeout = () -> notifyListeners("syncStopped", new JSObject());
+            WidgetSyncService.onTick = () -> {
+                if (!getActivity().hasWindowFocus()) notifyListeners("syncTick", new JSObject());
+            };
+            ContextCompat.startForegroundService(context, service);
+            if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                var prefs = context.getSharedPreferences("note-widgets", Context.MODE_PRIVATE);
+                if (!prefs.getBoolean("notificationAsked", false)) {
+                    prefs.edit().putBoolean("notificationAsked", true).apply();
+                    getActivity().runOnUiThread(() -> getActivity().requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 842));
+                }
+            }
+            call.resolve();
+        } catch (RuntimeException failure) {
+            call.reject("Cannot start widget sync service");
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        WidgetSyncService.onTick = null;
+        WidgetSyncService.onTimeout = null;
+        getContext().stopService(new Intent(getContext(), WidgetSyncService.class));
     }
 
     @PluginMethod

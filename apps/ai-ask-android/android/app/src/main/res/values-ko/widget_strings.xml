@@ -9,6 +9,7 @@
     <string name="widget_blank">빈 메모</string>
     <string name="widget_add">할 일 추가</string>
     <string name="widget_toggle">완료 상태 전환</string>
+    <string name="widget_sync">백그라운드에서 메모 동기화 중</string>
     <string name="widget_sort">정렬</string>
     <string-array name="widget_sort_modes">
         <item>기본 순서</item>

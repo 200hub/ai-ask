@@ -30,9 +30,11 @@
   let widgetError = $state(false)
   let foreground = $state(!document.hidden)
   let nativeActive = $state(true)
+  let background = $state(false)
   let taskRequest = $state.raw<WidgetTarget>()
   let taskSheet = $state<WidgetTask>()
-  const watchedScope = $derived(foreground && nativeActive && workspace.ready ? workspace.scope : null)
+  const accountScope = $derived(workspace.ready ? workspace.scope : null)
+  const watchedScope = $derived((foreground && nativeActive) || background ? accountScope : null)
   let models: ModelPlatforms | undefined = $state()
 
   async function initialize() {
@@ -96,8 +98,12 @@
       else
         taskRequest = target
     })
+    const stopped = NoteWidgets.addListener('syncStopped', () => {
+      background = false
+    })
     return () => {
       void handle.then(listener => listener.remove())
+      void stopped.then(listener => listener.remove())
     }
   })
 
@@ -109,6 +115,19 @@
   $effect(() => {
     if (capacitor.isNative())
       void NoteWidgets.overlay({ visible: Boolean(taskRequest) })
+  })
+
+  $effect(() => {
+    if (!workspace.ready || !capacitor.isNative())
+      return
+    const enabled = Boolean(accountScope)
+    if (enabled && !nativeActive)
+      return
+    void NoteWidgets.background({ enabled }).then(() => {
+      background = enabled
+    }, () => {
+      background = false
+    })
   })
 
   async function closeTask() {

@@ -9,6 +9,7 @@
     <string name="widget_blank">空のメモ</string>
     <string name="widget_add">タスクを追加</string>
     <string name="widget_toggle">完了状態を切り替え</string>
+    <string name="widget_sync">バックグラウンドでメモを同期中</string>
     <string name="widget_sort">並べ替え</string>
     <string-array name="widget_sort_modes">
         <item>元の順序</item>
