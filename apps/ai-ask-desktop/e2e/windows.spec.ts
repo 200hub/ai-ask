@@ -2195,6 +2195,55 @@ test('native Hai Markdown requires image opt-in and signed updates show an expli
   }
 })
 
+test('native update confirmation aligns the close button and actions and preserves the download on cancel', async () => {
+  const testInfo = test.info()
+  await seedConfig()
+  const app = await openApp(testInfo)
+  try {
+    const page = app.main
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openSettings(page)
+    await page.getByRole('navigation', { name: '设置' }).getByRole('button', { name: /关于/ }).press('Enter')
+    const status = page.locator('.settings-main').getByTestId('desktop-update-status')
+    await expect(status).toHaveAttribute('data-status', 'unavailable')
+    // 调试版关闭了更新源，只模拟下载就绪，不触发真实安装。
+    await page.evaluate(async (modulePath) => {
+      const { desktopUpdate } = await import(modulePath)
+      desktopUpdate.status = 'ready'
+    }, '/src/lib/utils/desktop-update.svelte.ts')
+    const trigger = status.getByRole('button', { name: '安装并重启' })
+    await trigger.click()
+    const dialog = page.getByRole('dialog', { name: '安装更新并重启' })
+    await expect(dialog).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    const [panel, title, close, message, cancel, confirm] = await Promise.all([
+      dialog,
+      dialog.getByRole('heading'),
+      dialog.getByRole('button').first(),
+      dialog.getByText('保存失败将取消安装。'),
+      dialog.getByRole('button', { name: '取消' }),
+      dialog.getByTestId('desktop-update-confirm'),
+    ].map(locator => locator.evaluate(el => el.getBoundingClientRect().toJSON())))
+    expect(close.left).toBeGreaterThan(title.right)
+    expect(Math.abs(close.y + close.height / 2 - title.y - title.height / 2)).toBeLessThan(2)
+    expect(message.top).toBeGreaterThan(title.bottom)
+    expect(cancel.top).toBeGreaterThan(message.bottom)
+    expect(cancel.right).toBeLessThan(confirm.left)
+    expect(Math.abs(cancel.top - confirm.top)).toBeLessThan(2)
+    expect(Math.abs(panel.right - confirm.right - (title.left - panel.left))).toBeLessThan(2)
+    await screenshot(page, testInfo, 'update-confirmation')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(trigger).toBeFocused()
+    await trigger.click()
+    await dialog.getByRole('button', { name: '取消' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(status).toHaveAttribute('data-status', 'ready')
+  }
+  finally {
+    await app.close()
+  }
+})
+
 test('native remote providers cannot access desktop IPC or load local URLs', async () => {
   const testInfo = test.info()
   await seedConfig()
