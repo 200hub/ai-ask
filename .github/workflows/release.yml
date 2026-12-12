@@ -92,8 +92,10 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: publish-release-${{ needs.prepare.outputs.tag }}
+      # 所有应用版本共用发布锁，迟到的旧版本不能覆盖首页 Latest。
+      group: publish-application-release
       cancel-in-progress: false
+      queue: max
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.prepare.outputs.tag }}
@@ -101,7 +103,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.prepare.outputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
@@ -109,87 +111,45 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Verify and merge signed updater feed
+      - name: Verify and stage public release assets
         shell: bash
         env:
           TAURI_UPDATE_PUBLIC_KEY: ${{ vars.TAURI_UPDATE_PUBLIC_KEY }}
           TAURI_UPDATE_FEED_URL: ${{ vars.TAURI_UPDATE_FEED_URL }}
         run: |
-          node .github/scripts/desktop-updates.mjs validate-config apps/ai-ask-desktop/src-tauri/tauri.conf.json "$TAURI_UPDATE_FEED_URL"
-          shopt -s nullglob
-          signed=(artifacts/updater-*-${TAG#v})
-          if [[ ${#signed[@]} != 5 ]]; then
-            echo '::error::Expected signed updater artifacts for all five desktop targets.'
-            exit 1
-          fi
-          node .github/scripts/desktop-updates.mjs merge "${TAG#v}" artifacts/latest.json "${signed[@]}"
-      - name: Check installers and publish
+          git show "$SOURCE_SHA:apps/ai-ask-desktop/src-tauri/tauri.conf.json" > "$RUNNER_TEMP/release-tauri.json"
+          node .github/scripts/desktop-updates.mjs validate-config "$RUNNER_TEMP/release-tauri.json" "$TAURI_UPDATE_FEED_URL"
+          node .github/scripts/desktop-updates.mjs stage-release artifacts release-assets "${TAG#v}" "$GITHUB_REPOSITORY" > release-downloads.md
+      - name: Publish application release
         shell: bash
         run: |
-          version=${TAG#v}
-          shopt -s nullglob globstar
-          assets=()
-
-          require_installer() {
-            local expected=$1
-            shift
-            if [[ "$#" != 1 || ! -s "$1" ]]; then
-              echo "::error::Expected one non-empty $expected installer."
-              exit 1
-            fi
-            assets+=("$1")
-          }
-
-          require_installer 'Windows x64 NSIS' "artifacts/windows-x64-$version"/**/*.exe
-          require_installer 'Windows ARM64 NSIS' "artifacts/windows-arm64-$version"/**/*.exe
-          require_installer 'Linux x64 DEB' "artifacts/linux-x64-$version"/**/*.deb
-          require_installer 'Linux x64 AppImage' "artifacts/linux-x64-$version"/**/*.AppImage
-          require_installer 'macOS Intel DMG' "artifacts/macos-intel-$version"/**/*.dmg
-          require_installer 'macOS Apple Silicon DMG' "artifacts/macos-arm64-$version"/**/*.dmg
-          require_installer 'Android debug APK' "artifacts/android-apk-$version/ai-ask-android-debug-$version.apk"
-
-          # 更新包与普通安装包分开下载和校验，避免复制的 exe 被算作第二个安装包。
-          if [[ -f artifacts/latest.json ]]; then
-            for directory in artifacts/updater-*-$version; do
-              for file in "$directory"/*; do
-                if [[ $(basename "$file") != latest.json ]]; then
-                  assets+=("$file")
-                fi
-              done
-            done
-          fi
-
-          releases=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")
-          state=$(jq -r --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] | first | if . == null then "missing" elif .draft then "draft" else "published" end' <<< "$releases")
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          state=$(jq -r --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] | first | if . == null then "missing" elif .draft then "draft" else "published" end' releases.json)
           if [[ "$state" == published ]]; then
             echo "$TAG already has a published Release."
             exit 0
           fi
 
           git fetch --tags origin
-          if ! git show-ref --verify --quiet "refs/tags/$TAG"; then
-            git tag "$TAG" "$SOURCE_SHA"
-            git push origin "refs/tags/$TAG"
-          fi
-          if [[ "$(git rev-parse "refs/tags/$TAG^{commit}")" != "$SOURCE_SHA" ]]; then
+          if git show-ref --verify --quiet "refs/tags/$TAG" && [[ "$(git rev-parse "refs/tags/$TAG^{commit}")" != "$SOURCE_SHA" ]]; then
             echo "::error::The existing tag $TAG does not point to the built commit $SOURCE_SHA."
             exit 1
           fi
 
           if [[ "$state" == missing ]]; then
-            flags=()
-            if [[ "${version%%+*}" == *-* ]]; then
-              flags+=(--prerelease)
-            fi
-            gh release create "$TAG" --verify-tag --draft --generate-notes --title "AI Ask $TAG" "${flags[@]}"
+            gh release create "$TAG" --target "$SOURCE_SHA" --draft --generate-notes --notes-file release-downloads.md --title "AI Ask $TAG"
           fi
-          gh release upload "$TAG" "${assets[@]}" --clobber
-          # 版本化文件全部上传后才上传清单，最后一次性公开 draft。
-          if [[ -f artifacts/latest.json ]]; then
-            gh release upload "$TAG" artifacts/latest.json --clobber
+          # 上传失败仍为草稿，同一标签可以重试。标签缺失时由 GitHub 依 SOURCE_SHA 创建。
+          gh release upload "$TAG" release-assets/* --clobber
+          latest=$(node .github/scripts/desktop-updates.mjs make-latest "${TAG#v}" releases.json)
+          gh release edit "$TAG" --target "$SOURCE_SHA" --draft=false --prerelease=false --latest="$latest"
+
+          gh release view "$TAG" --json isDraft,isPrerelease,url > published.json
+          jq -e '.isDraft == false and .isPrerelease == false' published.json > /dev/null
+          if [[ "$latest" == true ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
           fi
-          gh release edit "$TAG" --verify-tag --draft=false
-          gh release view "$TAG" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
+          jq -r .url published.json >> "$GITHUB_STEP_SUMMARY"
 
   update-channel:
     name: Advance Signed Desktop Update Channel
@@ -208,7 +168,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.prepare.outputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v6
@@ -221,7 +181,8 @@ jobs:
           TAURI_UPDATE_PUBLIC_KEY: ${{ vars.TAURI_UPDATE_PUBLIC_KEY }}
           TAURI_UPDATE_FEED_URL: ${{ vars.TAURI_UPDATE_FEED_URL }}
         run: |
-          node .github/scripts/desktop-updates.mjs validate-config apps/ai-ask-desktop/src-tauri/tauri.conf.json "$TAURI_UPDATE_FEED_URL"
+          git show "$SOURCE_SHA:apps/ai-ask-desktop/src-tauri/tauri.conf.json" > "$RUNNER_TEMP/release-tauri.json"
+          node .github/scripts/desktop-updates.mjs validate-config "$RUNNER_TEMP/release-tauri.json" "$TAURI_UPDATE_FEED_URL"
           expected_feed="https://github.com/$GITHUB_REPOSITORY/releases/download/desktop-updates/latest.json"
           if [[ "$TAURI_UPDATE_FEED_URL" != "$expected_feed" || -z "$TAURI_UPDATE_PUBLIC_KEY" ]]; then
             echo '::error::Configure the reviewed signing public key and fixed desktop-updates feed together.'

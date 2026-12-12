@@ -152,11 +152,11 @@ export function canInsertDesktopNoteSubtask(items: readonly DesktopNoteTodo[], p
   return Boolean(items[parentIndex]) && getDesktopNoteTodoDepth(items[parentIndex]) < DESKTOP_NOTE_TODO_MAX_DEPTH
 }
 
-export function insertDesktopNoteTodos(
-  items: DesktopNoteTodo[],
-  additions: readonly DesktopNoteTodo[],
+export function insertDesktopNoteTodos<T extends DesktopNoteTodo, U extends DesktopNoteTodo>(
+  items: T[],
+  additions: readonly U[],
   parentIndex?: number,
-): DesktopNoteTodo[] {
+): ((T | U) & DesktopNoteTodo)[] {
   if (!additions.length) {
     return items
   }

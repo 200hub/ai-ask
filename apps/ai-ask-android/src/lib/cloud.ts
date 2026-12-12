@@ -4,9 +4,10 @@ import type { Account, Library, SyncSettings } from './library'
 import { apiClient } from '@h-ai/api-client'
 import { capacitor } from '@h-ai/capacitor'
 import { core } from '@h-ai/core'
-import { NOTE_SYNC_LIMITS, noteRowSchema, PLATFORM_CONFIG_SYNC_BATCH_SIZE, syncContract } from 'ai-ask-contract'
+import { noteRowSchema, PLATFORM_CONFIG_SYNC_BATCH_SIZE, syncContract } from 'ai-ask-contract'
 import { i18n } from 'ai-ask-shared/i18n'
 import { logger } from 'ai-ask-shared/logger'
+import { pushNoteBatches } from 'ai-ask-shared/note-sync'
 import { isSupabasePublishableKey } from 'ai-ask-shared/supabase-config'
 import { SupabaseSync, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
 import { MOBILE } from './constants'
@@ -172,13 +173,10 @@ export class CloudService {
       throw new AppError('android.sync.sessionExpired')
     }
 
-    const pendingNotes = library.notes.filter(note => note.dirty)
-    let notes: SyncedNoteRow[] = pendingNotes.length ? [] : getData(await client.notes.list({}))
-    for (let offset = 0; offset < pendingNotes.length; offset += NOTE_SYNC_LIMITS.BATCH_SIZE) {
-      const batch = pendingNotes.slice(offset, offset + NOTE_SYNC_LIMITS.BATCH_SIZE)
-      const rows = batch.map(note => noteRowSchema.parse({ ...note, user_id: id }))
-      notes = getData(await client.notes.push({ notes: rows }))
-    }
+    const pendingNotes = library.notes.filter(note => note.dirty).map(note => noteRowSchema.parse({ ...note, user_id: id }))
+    const notes: SyncedNoteRow[] = pendingNotes.length
+      ? await pushNoteBatches(pendingNotes, id, async batch => getData(await client.notes.push({ notes: batch })))
+      : getData(await client.notes.list({}))
 
     const pendingPlatforms = library.platformConfig.rows.filter(row => row.dirty)
     let platforms: PlatformConfigRow[] = []

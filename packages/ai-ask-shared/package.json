@@ -1,13 +1,14 @@
 {
   "name": "ai-ask-shared",
   "type": "module",
-  "version": "0.0.1-beta.14",
+  "version": "0.0.1-beta.15",
   "private": true,
   "exports": {
     "./i18n": "./src/i18n.svelte.ts",
     "./logger": "./src/logger.ts",
     "./markdown": "./src/markdown.ts",
     "./messages/*": "./messages/*",
+    "./note-sync": "./src/note-sync.ts",
     "./platforms": "./src/platforms.ts",
     "./platform-config-sync": "./src/platform-config-sync.ts",
     "./supabase-config": "./src/supabase-config.ts",

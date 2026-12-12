@@ -1,5 +1,5 @@
 <script lang='ts'>
-  import type { DesktopNoteTodo, DesktopNoteTodoPreferences } from '$lib/utils/desktop-note-todo'
+  import type { DesktopNoteTodo, DesktopNoteTodoPreferences } from 'ai-ask-shared/todo'
   import { i18n } from '$lib/i18n'
   import { configStore } from '$lib/stores/config.svelte'
   import {
@@ -7,6 +7,7 @@
     DESKTOP_NOTE_TODO_PRIORITIES,
     DESKTOP_NOTE_TODO_SORT_MODES,
   } from '$lib/utils/constants'
+  import { CalendarDays, Check, Flag, GripVertical, ListPlus, X } from '@lucide/svelte'
   import {
     canInsertDesktopNoteSubtask,
     getDesktopNoteTodoParentIndex,
@@ -18,8 +19,7 @@
     parseDesktopNoteTodos,
     removeDesktopNoteTodo,
     serializeDesktopNoteTodos,
-  } from '$lib/utils/desktop-note-todo'
-  import { CalendarDays, Check, Flag, GripVertical, ListPlus, X } from '@lucide/svelte'
+  } from 'ai-ask-shared/todo'
   import { tick } from 'svelte'
 
   type Props = {
@@ -45,6 +45,7 @@
   let childDraft = $state('')
   let editing = $state(false)
   let addChildTo = $state<number | null>(null)
+  let childParent: DesktopNoteTodo | undefined
   let viewEditButton = $state<HTMLButtonElement>()
   let newItemInput = $state<HTMLTextAreaElement>()
   let childInput = $state<HTMLTextAreaElement>()
@@ -82,8 +83,6 @@
     flushDrafts()
     editing = false
     expanded = null
-    addChildTo = null
-    childDraft = ''
     endDrag()
   }
 
@@ -117,6 +116,7 @@
     }
     if (event.key === 'Escape' && parentIndex !== undefined) {
       addChildTo = null
+      childParent = undefined
       childDraft = ''
       listElement?.querySelector<HTMLButtonElement>(`[data-add-child="${parentIndex}"]`)?.focus()
       return
@@ -126,7 +126,7 @@
     }
     event.preventDefault()
     const additions = parseDesktopNoteTodoDraft(parentIndex === undefined ? draft : childDraft)
-    const nextItems = insertDesktopNoteTodos(items, additions, parentIndex)
+    const nextItems = insertDesktopNoteTodos(items, additions, parentIndex === undefined ? undefined : draftParentIndex())
     if (nextItems === items) {
       return
     }
@@ -139,13 +139,29 @@
     }
   }
 
+  function draftParentIndex() {
+    const parent = addChildTo ?? undefined
+    // 远端替换列表时行号可能移动。无法唯一识别父项时，保留草稿为顶层任务。
+    if (parent !== undefined && childParent && (items[parent]?.text !== childParent.text || items[parent]?.depth !== childParent.depth)) {
+      const matches = items.filter(item => item.text === childParent?.text && item.depth === childParent?.depth)
+      return matches.length === 1 ? matches[0].id : undefined
+    }
+    return parent
+  }
+
+  /** 结构变化前先收起子任务输入框。保留原行编号，让同次点击仍作用于原来的任务。 */
+  function takeChildDraft() {
+    const additions = parseDesktopNoteTodoDraft(childDraft).map((task, index) => ({ ...task, id: -index - 1 }))
+    const parent = draftParentIndex()
+    addChildTo = null
+    childParent = undefined
+    childDraft = ''
+    return insertDesktopNoteTodos(items, additions, parent)
+  }
+
   /** 结束编辑或关闭窗口时，将未按回车提交的草稿写入待办列表。 */
   export function flushDrafts() {
-    let nextItems: DesktopNoteTodo[] = items
-    if (addChildTo !== null && childDraft.trim()) {
-      nextItems = insertDesktopNoteTodos(nextItems, parseDesktopNoteTodoDraft(childDraft), addChildTo)
-      childDraft = ''
-    }
+    let nextItems: DesktopNoteTodo[] = takeChildDraft()
     if (draft.trim()) {
       nextItems = insertDesktopNoteTodos(nextItems, parseDesktopNoteTodoDraft(draft))
       draft = ''
@@ -156,16 +172,21 @@
 
   async function openChildInput(index: number) {
     const wasOpen = addChildTo === index
+    const next = takeChildDraft()
+    if (next !== items)
+      onChange(serializeDesktopNoteTodos(next))
     expanded = null
-    addChildTo = wasOpen ? null : index
-    childDraft = ''
     if (!wasOpen) {
+      addChildTo = next.findIndex(item => item.id === index)
+      childParent = next[addChildTo]
       await tick()
       childInput?.focus()
     }
   }
 
   function updateItem(index: number, updates: Partial<DesktopNoteTodo>) {
+    if (addChildTo === index)
+      childParent = { ...items[index], ...updates }
     onChange(serializeDesktopNoteTodos(items.map((item, position) =>
       position === index ? { ...item, ...updates } : item,
     )))
@@ -173,13 +194,15 @@
 
   function removeItem(index: number) {
     expanded = null
-    addChildTo = null
-    onChange(serializeDesktopNoteTodos(removeDesktopNoteTodo(items, index)))
+    const next = takeChildDraft()
+    onChange(serializeDesktopNoteTodos(removeDesktopNoteTodo(next, next.findIndex(item => item.id === index))))
   }
 
   function changePreferences(updates: Partial<DesktopNoteTodoPreferences>) {
     expanded = null
-    addChildTo = null
+    const next = takeChildDraft()
+    if (next !== items)
+      onChange(serializeDesktopNoteTodos(next))
     endDrag()
     onPreferencesChange?.({ ...preferences, ...updates })
   }
@@ -208,7 +231,7 @@
       dateInput?.showPicker()
     }
     catch {
-      // The focused date field remains usable when the system picker is unavailable.
+      // 系统选择器不可用时仍可直接编辑日期。
     }
   }
 
@@ -247,12 +270,11 @@
   }
 
   async function reorder(from: number, to: number, placement: Placement, restoreFocus = false) {
-    const reordered = moveDesktopNoteTodo(items, from, to, placement)
+    const reordered = moveDesktopNoteTodo(takeChildDraft(), from, to, placement)
     if (reordered === items) {
       return
     }
     expanded = null
-    addChildTo = null
     onChange(serializeDesktopNoteTodos(reordered))
     if (restoreFocus) {
       const index = reordered.findIndex(item => item.id === from)
@@ -607,7 +629,7 @@
   .todo-row {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.2rem;
   }
 
   .todo-items li + li {
@@ -680,10 +702,6 @@
 
   .filter-control input {
     margin: 0;
-  }
-
-  .todo-row {
-    gap: 0.2rem;
   }
 
   .todo-row input[type='checkbox'] {

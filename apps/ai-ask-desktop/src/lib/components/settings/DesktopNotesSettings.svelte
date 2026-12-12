@@ -9,9 +9,9 @@
     DESKTOP_NOTE_COLOR_PRESETS,
     HAI_SYNC,
   } from '$lib/utils/constants'
-  import { parseDesktopNoteTodos } from '$lib/utils/desktop-note-todo'
   import { logger } from '$lib/utils/logger'
   import { watchDesktopNotes } from '$lib/utils/storage'
+  import { parseDesktopNoteTodos } from 'ai-ask-shared/todo'
   import { onMount } from 'svelte'
 
   const t = i18n.t
@@ -27,7 +27,7 @@
   const session = $derived(desktopNotesStore.session)
   const lastSyncedAt = $derived(configStore.config.desktopNotesLastSyncedAt)
   // 发布版默认使用内置的 Supabase 项目，也支持自建 Hai 服务。
-  const syncAvailable = $derived(isCloudSyncAvailable())
+  const syncAvailable = $derived(isCloudSyncAvailable() && serverUrl.trim() === configStore.config.desktopNotesServerUrl)
   const usesSupabaseDefault = Boolean(HAI_SYNC.SUPABASE_URL)
 
   onMount(() => {
@@ -159,6 +159,7 @@
     }
     catch (error) {
       logger.error('Failed to delete desktop note', { noteId, error })
+      appState.setError(t('errors.saveFailed'))
     }
   }
 
@@ -190,6 +191,8 @@
   }
 
   async function handleAuth() {
+    if (!syncAvailable || isBusy)
+      return
     const email = authEmail.trim()
     const password = authPassword
 
@@ -198,7 +201,7 @@
       return
     }
 
-    if (password.length < HAI_SYNC.PASSWORD_MIN_LENGTH) {
+    if (authMode === 'signup' && password.length < HAI_SYNC.PASSWORD_MIN_LENGTH) {
       authStatus = i18n.format('desktopNotes.auth.passwordTooShort', {
         min: HAI_SYNC.PASSWORD_MIN_LENGTH,
       })
@@ -216,6 +219,7 @@
         }
         else {
           authStatus = t('desktopNotes.auth.confirmEmail')
+          authMode = 'signin'
         }
       }
       else {
@@ -223,8 +227,8 @@
         authStatus = i18n.format('desktopNotes.auth.signedInAs', { email: result.email ?? email })
       }
 
-      // 登录成功后清除表单
-      authEmail = ''
+      if (desktopNotesStore.session.authenticated)
+        authEmail = ''
       authPassword = ''
     }
     catch (error) {
@@ -274,8 +278,6 @@
   async function handleSyncNow() {
     isBusy = true
     try {
-      // 手动同步使用全量拉取，确保能获取到所有远端变更
-      // （增量拉取依赖 lastSyncedAt 过滤，可能遗漏直接在数据库修改的记录）
       const result = await desktopNotesStore.syncWithCloud()
       authStatus = i18n.format('desktopNotes.sync.successCount', {
         pushed: result.pushed,
@@ -344,7 +346,7 @@
                 {t(`desktopNotes.colors.${note.color}`)}
               </div>
               <div class='note-meta'>
-                <div class='note-title'>{preview ? preview.split('\n')[0].replace(/^#+\s*/, '').slice(0, 30) : t('desktopNotes.emptyContent')}</div>
+                <div class='note-title'>{note.title || preview.split('\n', 1)[0].replace(/^#+\s*/, '').slice(0, 30) || t('desktopNotes.emptyContent')}</div>
                 <div class='note-subtitle'>
                   {t(note.kind === 'todo' ? 'desktopNotes.todo.label' : 'desktopNotes.markdownLabel')} · {noteSizeLabel(note.bounds)}
                 </div>
@@ -412,7 +414,7 @@
             class='btn-secondary'
             type='button'
             onclick={handleSyncNow}
-            disabled={isBusy || !configStore.config.desktopNotesSyncEnabled}
+            disabled={isBusy || desktopNotesStore.syncing || !configStore.config.desktopNotesSyncEnabled}
           >
             {desktopNotesStore.syncing ? t('desktopNotes.sync.syncing') : t('desktopNotes.sync.now')}
           </button>
@@ -420,8 +422,14 @@
         {#if desktopNotesStore.platformSyncFailed}
           <div class='auth-status' role='status'>{t('desktopNotes.sync.platformSyncFailed')}</div>
         {/if}
+        {#if desktopNotesStore.syncError}
+          <div class='auth-status' role='alert'>{t('desktopNotes.sync.autoSyncError')}</div>
+        {/if}
       {:else}
-        <div class='auth-form'>
+        <form class='auth-form' onsubmit={(event) => {
+          event.preventDefault()
+          void handleAuth()
+        }}>
           {#if !syncAvailable}
             <div class='muted'>{t('desktopNotes.auth.serverRequired')}</div>
           {/if}
@@ -453,6 +461,7 @@
           <input
             class='auth-input'
             type='email'
+            autocomplete='username'
             placeholder={t('desktopNotes.auth.emailPlaceholder')}
             bind:value={authEmail}
             disabled={isBusy}
@@ -460,6 +469,7 @@
           <input
             class='auth-input'
             type='password'
+            autocomplete={authMode === 'signup' ? 'new-password' : 'current-password'}
             placeholder={t('desktopNotes.auth.passwordPlaceholder')}
             bind:value={authPassword}
             disabled={isBusy}
@@ -470,7 +480,7 @@
           {/if}
 
           <div class='actions-row'>
-            <button class='btn-primary' type='button' onclick={handleAuth} disabled={isBusy || !syncAvailable}>
+            <button class='btn-primary' type='submit' disabled={isBusy || !syncAvailable}>
               {authMode === 'signup' ? t('desktopNotes.auth.signUp') : t('desktopNotes.auth.signIn')}
             </button>
             {#if authMode === 'signin'}
@@ -479,7 +489,7 @@
               </button>
             {/if}
           </div>
-        </div>
+        </form>
       {/if}
 
       <div class='meta-grid'>

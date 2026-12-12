@@ -1,8 +1,8 @@
 <script lang='ts'>
   import type { Locale } from '$lib/i18n'
   import type { DesktopNoteBounds, DesktopNoteColor } from '$lib/types/desktop-note'
-  import type { DesktopNoteTodoPreferences } from '$lib/utils/desktop-note-todo'
   import type { UnlistenFn } from '@tauri-apps/api/event'
+  import type { DesktopNoteTodoPreferences } from 'ai-ask-shared/todo'
   import DesktopNoteTodoEditor from '$lib/components/DesktopNoteTodoEditor.svelte'
   import MarkdownContent from '$lib/components/MarkdownContent.svelte'
   import { DEFAULT_LOCALE, i18n } from '$lib/i18n'
@@ -42,7 +42,6 @@
 
   const currentNote = $derived(noteId ? desktopNotesStore.getNoteById(noteId) : null)
   const isTodo = $derived(currentNote?.kind === 'todo')
-  const syncStatus = $derived(desktopNotesStore.lastAutoSyncStatus)
 
   function applyTheme(theme: 'system' | 'light' | 'dark') {
     const dark = theme === 'dark'
@@ -357,15 +356,9 @@
       {/if}
     </div>
 
-    {#if syncStatus !== 'idle'}
-      <div class='sync-indicator' data-status={syncStatus}>
-        {#if syncStatus === 'syncing'}
-          {t('desktopNotes.sync.syncing')}
-        {:else if syncStatus === 'success'}
-          ✓ {t('desktopNotes.sync.autoSyncSuccess')}
-        {:else if syncStatus === 'error'}
-          ✗ {t('desktopNotes.sync.autoSyncError')}
-        {/if}
+    {#if currentNote.sync.ownerId && (currentNote.sync.dirty || currentNote.sync.lastSyncedAt !== null)}
+      <div class='sync-indicator' role='status' data-status={currentNote.sync.dirty ? 'pending' : 'success'}>
+        {t(currentNote.sync.dirty ? 'desktopNotes.sync.pending' : 'desktopNotes.sync.autoSyncSuccess')}
       </div>
     {/if}
   </div>
@@ -727,10 +720,6 @@
 
     .sync-indicator[data-status='success'] {
         color: var(--success-color);
-    }
-
-    .sync-indicator[data-status='error'] {
-        color: var(--error-color);
     }
 
     .empty-shell {

@@ -1,10 +1,10 @@
 import type { AIPlatform } from 'ai-ask-shared/platforms'
-import type { Account, DeviceLibrary, LocalNote, NoteDraft, SyncSettings } from './library'
+import type { DeviceLibrary, Library, LocalNote, NoteDraft, SyncSettings } from './library'
 import { capacitor } from '@h-ai/capacitor'
 import { platformConfigUrlSchema } from 'ai-ask-contract'
 import { mergePlatformConfigRows, recordPlatformConfigChanges } from 'ai-ask-shared/platform-config-sync'
 import { AppError, CloudService, errorText, getData, validateSettings } from './cloud'
-import { accountKey, attachAccount, currentLibrary, emptyLibrary, mergeSyncedNotes, saveLocalNote, updateLibrary } from './library'
+import { accountKey, attachAccount, currentLibrary, emptyLibrary, mergeSyncedNotes, sameNoteDraft, saveLocalNote, updateLibrary } from './library'
 import { readDevice, writeDevice } from './persistence'
 
 const runtime = (globalThis as typeof globalThis & { AI_ASK_CONFIG?: Record<string, string> }).AI_ASK_CONFIG
@@ -14,6 +14,13 @@ const defaultSettings: SyncSettings = supabaseUrl || !haiUrl
   ? { provider: 'supabase', server: supabaseUrl, publicKey: import.meta.env.PUBLIC_SUPABASE_KEY ?? '' }
   : { provider: 'hai', server: haiUrl, publicKey: '' }
 
+function currentEditorNote(library: Library, opened: LocalNote): LocalNote {
+  const note = library.notes.find(item => item.id === opened.id)
+  if (!note || note.deleted_at !== null || !sameNoteDraft(note, opened))
+    throw new AppError('android.notes.conflict')
+  return note
+}
+
 /** 保存与身份切换分别排队。同步合并在保存队列内重读最新本机版本。 */
 export class Workspace {
   private data = $state.raw<DeviceLibrary>({ ...defaultSettings, account: null, local: emptyLibrary, accounts: {} })
@@ -21,6 +28,7 @@ export class Workspace {
   private cloudOperations = Promise.resolve()
   private cloud?: CloudService
   private syncJob?: Promise<void>
+  private syncAfterWrite = false
 
   ready = $state(false)
   syncing = $state(false)
@@ -77,30 +85,27 @@ export class Workspace {
     await this.commit((device) => {
       this.verifyScope(device, scope)
       return updateLibrary(device, (library) => {
-        const existing = library.notes.find(note => note.id === original?.id)
-        if (original && (!existing || existing.deleted_at !== null || existing.updated_at !== original.updated_at))
-          throw new AppError('android.notes.conflict')
+        const existing = original && currentEditorNote(library, original)
         const note = saveLocalNote(draft, device.account?.userId ?? '', existing)
         return { ...library, notes: [note, ...library.notes.filter(item => item.id !== note.id)] }
       })
     })
-    this.scheduleSync()
+    this.scheduleSync(true)
   }
 
-  async deleteNote(id: string, scope: string | null): Promise<void> {
+  async deleteNote(original: LocalNote, scope: string | null): Promise<void> {
     await this.commit((device) => {
       this.verifyScope(device, scope)
-      return updateLibrary(device, library => ({
-        ...library,
-        notes: library.notes.map((note) => {
-          if (note.id !== id || note.deleted_at !== null)
-            return note
-          const timestamp = Math.max(Date.now(), note.updated_at + 1)
-          return { ...note, deleted_at: timestamp, updated_at: timestamp, dirty: true }
-        }),
-      }))
+      return updateLibrary(device, (library) => {
+        const existing = currentEditorNote(library, original)
+        const timestamp = Math.max(Date.now(), existing.updated_at + 1)
+        return {
+          ...library,
+          notes: library.notes.map(note => note === existing ? { ...note, deleted_at: timestamp, updated_at: timestamp, dirty: true } : note),
+        }
+      })
     })
-    this.scheduleSync()
+    this.scheduleSync(true)
   }
 
   async updatePlatforms(change: (platforms: AIPlatform[]) => AIPlatform[]): Promise<void> {
@@ -112,7 +117,7 @@ export class Workspace {
         platformConfig: recordPlatformConfigChanges(library.platformConfig, change(library.platformConfig.platforms), Date.now()),
       }))
     })
-    this.scheduleSync()
+    this.scheduleSync(true)
   }
 
   async addPlatform(name: string, url: string): Promise<void> {
@@ -169,9 +174,12 @@ export class Workspace {
     })
   }
 
-  scheduleSync() {
-    if (this.ready && this.account)
-      void this.sync()
+  scheduleSync(afterWrite = false) {
+    if (!this.ready || !this.account)
+      return
+    if (afterWrite && this.syncJob)
+      this.syncAfterWrite = true
+    void this.sync()
   }
 
   /** 同一时间仅运行一次云同步。失败保留脏记录，下次启动或联网时再次发送。 */
@@ -179,17 +187,19 @@ export class Workspace {
     if (this.syncJob)
       return this.syncJob
     this.syncJob = this.queueCloud(async (cloud) => {
-      const account: Account | null = this.data.account
+      this.syncAfterWrite = false
+      const account = this.data.account
       if (!account)
         return
       const scope = this.scope
+      const snapshot = this.library
       this.syncing = true
       try {
-        const result = await cloud.synchronize(this.syncSettings, account, this.library)
+        const result = await cloud.synchronize(this.syncSettings, account, snapshot)
         await this.commit((device) => {
           this.verifyScope(device, scope)
           return updateLibrary(device, library => ({
-            notes: mergeSyncedNotes(library.notes, result.notes, account.userId),
+            notes: mergeSyncedNotes(library.notes, result.notes, account.userId, snapshot.notes),
             platformConfig: result.platforms ? mergePlatformConfigRows(library.platformConfig, result.platforms) : library.platformConfig,
             syncedAt: Date.now(),
           }))
@@ -207,7 +217,11 @@ export class Workspace {
       finally {
         this.syncing = false
       }
-    }).finally(() => { this.syncJob = undefined })
+    }).finally(() => {
+      this.syncJob = undefined
+      if (this.syncAfterWrite && this.account)
+        return this.sync()
+    })
     return this.syncJob
   }
 }

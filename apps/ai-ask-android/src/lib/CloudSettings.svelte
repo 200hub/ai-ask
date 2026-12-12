@@ -4,6 +4,7 @@
   import type { Workspace } from './workspace.svelte'
   import { Cloud, CloudCheck, Globe2, LogOut, RefreshCw } from '@lucide/svelte'
   import { i18n, SUPPORTED_LOCALES } from 'ai-ask-shared/i18n'
+  import { SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
   import { untrack } from 'svelte'
   import { errorText } from './cloud'
   import { MOBILE } from './constants'
@@ -48,6 +49,23 @@
       publicKey = workspace.syncSettings.publicKey
       feedback = t('android.sync.serverSaved')
     })
+  }
+
+  async function authenticate() {
+    if (settingsChanged)
+      return
+    await run(async () => {
+      try {
+        await workspace.authenticate(email.trim(), password, register)
+      }
+      catch (cause) {
+        if (!register || !(cause instanceof SupabaseSyncError) || cause.code !== 'email_not_confirmed')
+          throw cause
+        register = false
+        feedback = t('android.sync.confirmEmail')
+      }
+      password = ''
+    }, 'android.sync.authFailed')
   }
 </script>
 
@@ -97,16 +115,13 @@
   {#if !workspace.account}
     <form class='card form' onsubmit={(event) => {
       event.preventDefault()
-      void run(async () => {
-        await workspace.authenticate(email.trim(), password, register)
-        password = ''
-      }, 'android.sync.authFailed')
+      void authenticate()
     }}>
       <h2 class='form-title'><Cloud size={20} />{t(authLabel)}</h2>
-      <p class='field-help'>{t('android.sync.localImport')}</p>
+      <p class='field-help'>{t(settingsChanged ? 'android.sync.saveBeforeLogin' : 'android.sync.localImport')}</p>
       <label>{t('android.sync.email')}<input type='email' required bind:value={email} autocomplete='username' autocapitalize='off' /></label>
       <label>{t('android.sync.password')}<input type='password' required bind:value={password} minlength={register ? MOBILE.passwordMin : undefined} maxlength={MOBILE.passwordMax} autocomplete={register ? 'new-password' : 'current-password'} /></label>
-      <button class='primary' disabled={busy || !workspace.server}>{t(authLabel)}</button>
+      <button class='primary' disabled={busy || !workspace.server || settingsChanged}>{t(authLabel)}</button>
       <button type='button' class='text-button' disabled={busy} onclick={() => {
         register = !register
         error = ''

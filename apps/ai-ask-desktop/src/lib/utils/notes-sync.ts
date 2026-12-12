@@ -1,7 +1,8 @@
 import type { DesktopNote, DesktopNoteRow, DesktopNotesSyncResult } from '$lib/types/desktop-note'
 import type { SyncedNoteRow } from 'ai-ask-contract'
+import { pushNoteBatches, verifyNoteOwners } from 'ai-ask-shared/note-sync'
 import { getCloudConnection } from './cloud-auth'
-import { DESKTOP_NOTES, HAI_SYNC } from './constants'
+import { HAI_SYNC } from './constants'
 import { createDefaultDesktopNoteBounds } from './desktop-note-bounds'
 
 /** 内容与可见状态参与跨设备同步，窗口位置只在本机保存。 */
@@ -24,13 +25,14 @@ function rowToNote(row: DesktopNoteRow, existingLocal?: DesktopNote): DesktopNot
   // 从 bounds JSONB 中提取 visible 状态（跨设备同步用）
   const remoteVisible = typeof rawBounds.visible === 'boolean' ? rawBounds.visible : undefined
   const bounds = existingLocal?.bounds ?? createDefaultDesktopNoteBounds()
+  const kind = rawBounds.kind ?? existingLocal?.kind
 
   return {
     id: row.id,
     title: row.title,
     content: row.content,
-    ...((rawBounds.kind ?? existingLocal?.kind) === 'todo' ? { kind: 'todo' } : {}),
-    color: row.color as DesktopNote['color'],
+    ...(kind ? { kind } : {}),
+    color: row.color,
     // 远端有明确 visible 状态时使用远端值；否则保留本地状态或默认 true（新便签可见）
     visible: remoteVisible !== undefined ? remoteVisible : (existingLocal?.visible ?? true),
     bounds,
@@ -48,6 +50,7 @@ function rowToNote(row: DesktopNoteRow, existingLocal?: DesktopNote): DesktopNot
 export function mergeRemoteIntoLocal(
   localNotes: DesktopNote[],
   remoteRows: DesktopNoteRow[],
+  afterPush = false,
 ): DesktopNote[] {
   const localMap = new Map(localNotes.map(note => [note.id, note]))
   for (const row of remoteRows) {
@@ -58,25 +61,11 @@ export function mergeRemoteIntoLocal(
     else if (local.deletedAt !== null && row.deleted_at === null) {
       continue
     }
-    else if (row.updated_at > local.updatedAt) {
+    else if (row.updated_at > local.updatedAt || (afterPush && local.sync.dirty)) {
       localMap.set(row.id, rowToNote(row, local))
     }
   }
   return Array.from(localMap.values())
-}
-
-async function pushNotes(notes: DesktopNote[], connected: Awaited<ReturnType<typeof getCloudConnection>>) {
-  const dirty = notes.filter(note => note.sync.dirty)
-  let rows: DesktopNoteRow[] = []
-  for (let offset = 0; offset < dirty.length; offset += DESKTOP_NOTES.MAX_NOTES_PER_SYNC) {
-    const result = await connected.client.notes.push({
-      notes: dirty.slice(offset, offset + DESKTOP_NOTES.MAX_NOTES_PER_SYNC).map(note => noteToRow(note, connected.userId)),
-    })
-    if (!result.success)
-      throw new Error(result.error.message)
-    rows = result.data
-  }
-  return { pushed: dirty.length, rows }
 }
 
 export async function performFullSync(
@@ -89,21 +78,19 @@ export async function performFullSync(
   const pulled = await connected.client.notes.list({})
   if (!pulled.success)
     throw new Error(pulled.error.message)
+  verifyNoteOwners(pulled.data, expectedUserId)
   const merged = mergeRemoteIntoLocal(localNotes, pulled.data)
-  const pushed = await pushNotes(merged, connected)
-  const syncedAt = Date.now()
-  const clean = merged.map(note => note.sync.dirty
-    ? { ...note, sync: { ...note.sync, dirty: false, lastSyncedAt: syncedAt } }
-    : note)
-  // 服务端按版本条件写入并返回最终数据，首次拉取后的并发修改或删除仍可能胜出。
-  const notes = new Map(clean.map(note => [note.id, note]))
-  for (const row of pushed.rows) {
-    const local = notes.get(row.id)
-    if (local && local.deletedAt !== null && row.deleted_at === null)
-      continue
-    notes.set(row.id, rowToNote(row, local))
+  const dirty = merged.filter(note => note.sync.dirty).map(note => noteToRow(note, expectedUserId))
+  const confirmed = await pushNoteBatches(dirty, expectedUserId, async (batch) => {
+    const result = await connected.client.notes.push({ notes: batch })
+    if (!result.success)
+      throw new Error(result.error.message)
+    return result.data
+  })
+  return {
+    notes: confirmed.length ? mergeRemoteIntoLocal(merged, confirmed, true) : merged,
+    result: { pushed: dirty.length, pulled: pulled.data.length, syncedAt: Date.now() },
   }
-  return { notes: Array.from(notes.values()), result: { pushed: pushed.pushed, pulled: pulled.data.length, syncedAt } }
 }
 
 /** 定时、网络恢复和窗口聚焦共用同一同步入口。 */

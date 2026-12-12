@@ -1,5 +1,6 @@
-import type { DesktopNoteTodo } from '$lib/utils/desktop-note-todo'
+import type { DesktopNoteTodo } from 'ai-ask-shared/todo'
 import { DESKTOP_NOTE_TODO_MAX_DEPTH } from '$lib/utils/constants'
+import { renderMarkdown } from '$lib/utils/markdown'
 import {
   canInsertDesktopNoteSubtask,
   getDesktopNoteTodoParentIndex,
@@ -13,8 +14,7 @@ import {
   removeDesktopNoteTodo,
   serializeDesktopNoteTodos,
   stripDesktopNoteTodoMetadata,
-} from '$lib/utils/desktop-note-todo'
-import { renderMarkdown } from '$lib/utils/markdown'
+} from 'ai-ask-shared/todo'
 import { describe, expect, it } from 'vitest'
 
 describe('desktop note to-do content', () => {

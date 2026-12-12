@@ -35,11 +35,27 @@ function checkError(error: { code?: string, name?: string } | null): void {
   }
 }
 
-function requireData<T>(result: { data: T | null, error: { code?: string } | null }): T {
-  checkError(result.error)
-  if (result.data === null)
-    throw new SupabaseSyncError('invalid_response')
-  return result.data
+/** 服务端可以截短客户端请求的页。按当前游标之后的总数判断结束，取不到计数时读到空页为止。 */
+async function readPages<T extends { id: string }>(page: (after?: string) => PromiseLike<{
+  data: T[] | null
+  count: number | null
+  error: { code?: string } | null
+}>): Promise<T[]> {
+  const rows: T[] = []
+  let after: string | undefined
+  for (;;) {
+    const { data, count, error } = await page(after)
+    checkError(error)
+    if (!data)
+      throw new SupabaseSyncError('invalid_response')
+    rows.push(...data)
+    if (!data.length || (count !== null && data.length >= count))
+      return rows
+    const last = data.at(-1)!.id
+    if (last === after)
+      throw new SupabaseSyncError('invalid_response')
+    after = last
+  }
 }
 
 function responseFailure(error: unknown) {
@@ -169,18 +185,11 @@ export class SupabaseSync {
 
   /** 读取现有 desktop_notes 记录，包括已删除标记。旧记录的窗口位置由共享 Schema 丢弃。 */
   private async listNotes(userId: string): Promise<SyncedNoteRow[]> {
-    const notes: SyncedNoteRow[] = []
-    let after: string | undefined
-    for (;;) {
-      let query = this.client.from('desktop_notes').select('*').eq('user_id', userId).order('id').limit(READ_PAGE_SIZE)
-      if (after !== undefined)
-        query = query.gt('id', after)
-      const rows = requireData(await query)
-      notes.push(...rows.map(row => noteRowSchema.parse({ ...row, bounds: row.bounds ?? {} })))
-      if (rows.length < READ_PAGE_SIZE)
-        return notes
-      after = rows.at(-1)!.id
-    }
+    const rows = await readPages<StoredNote>((after) => {
+      const query = this.client.from('desktop_notes').select('*', { count: 'exact' }).eq('user_id', userId).order('id').limit(READ_PAGE_SIZE)
+      return after === undefined ? query : query.gt('id', after)
+    })
+    return rows.map(row => noteRowSchema.parse({ ...row, bounds: row.bounds ?? {} }))
   }
 
   private async syncPlatforms(userId: string, changes: readonly PlatformConfigRow[]): Promise<PlatformConfigRow[]> {
@@ -188,18 +197,11 @@ export class SupabaseSync {
       const rows = changes.map(({ id, settings, updatedAt }) => ({ user_id: userId, id, updated_at: updatedAt, settings }))
       checkError((await this.client.from('ai_ask_platform_configs').upsert(rows, { onConflict: 'user_id,id' })).error)
     }
-    const platforms: PlatformConfigRow[] = []
-    let after: string | undefined
-    for (;;) {
-      let query = this.client.from('ai_ask_platform_configs').select('*').eq('user_id', userId).order('id').limit(READ_PAGE_SIZE)
-      if (after !== undefined)
-        query = query.gt('id', after)
-      const rows = requireData(await query)
-      platforms.push(...rows.map(({ id, updated_at: updatedAt, settings }) => platformConfigRowSchema.parse({ id, updatedAt, settings })))
-      if (rows.length < READ_PAGE_SIZE)
-        return platforms
-      after = rows.at(-1)!.id
-    }
+    const rows = await readPages<StoredPlatform>((after) => {
+      const query = this.client.from('ai_ask_platform_configs').select('*', { count: 'exact' }).eq('user_id', userId).order('id').limit(READ_PAGE_SIZE)
+      return after === undefined ? query : query.gt('id', after)
+    })
+    return rows.map(({ id, updated_at: updatedAt, settings }) => platformConfigRowSchema.parse({ id, updatedAt, settings }))
   }
 
   /** 绑定已验证账号，覆写客户端传入 owner，沿用应用已有的 HaiResult 同步边界。 */

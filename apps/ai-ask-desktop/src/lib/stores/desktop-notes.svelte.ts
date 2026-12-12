@@ -45,14 +45,10 @@ import { core } from '@h-ai/core'
 import { invoke } from '@tauri-apps/api/core'
 import { SvelteMap } from 'svelte/reactivity'
 
-function generateNoteId(): string {
-  return core.id.uuid()
-}
-
 function createEmptyNote(index: number, kind: DesktopNoteKind): DesktopNote {
   const now = Date.now()
   return {
-    id: generateNoteId(),
+    id: core.id.uuid(),
     title: '',
     content: '',
     ...(kind === 'todo' ? { kind } : {}),
@@ -70,16 +66,6 @@ function createEmptyNote(index: number, kind: DesktopNoteKind): DesktopNote {
 }
 
 /**
- * 判断 bounds 是否有效（非零面积、有限值）。
- *
- * 用于 openNoteWindow 打开前校验持久化 bounds，
- * 避免兼容区数据/竞态派生的零矩形导致便签被打开为不可见。
- */
-function isValidBounds(bounds: DesktopNoteBounds | null | undefined): bounds is DesktopNoteBounds {
-  return isDesktopNoteBoundsUsable(bounds)
-}
-
-/**
  * 获取指定便签打开时应该使用的有效 bounds（逻辑像素）。
  *
  * 优先级：
@@ -89,10 +75,10 @@ function isValidBounds(bounds: DesktopNoteBounds | null | undefined): bounds is 
  */
 async function resolveOpenBounds(noteId: string, inMemory: DesktopNoteBounds): Promise<DesktopNoteBounds> {
   const saved = await loadNoteBounds(noteId)
-  if (isValidBounds(saved)) {
+  if (isDesktopNoteBoundsUsable(saved)) {
     return saved
   }
-  if (isValidBounds(inMemory)) {
+  if (isDesktopNoteBoundsUsable(inMemory)) {
     return inMemory
   }
   logger.warn('No valid bounds found for note, falling back to default', { noteId })
@@ -109,8 +95,6 @@ class DesktopNotesStore {
   authError = $state<string | null>(null)
   syncError = $state<string | null>(null)
   platformSyncFailed = $state(false)
-  /** 最近一次自动同步的结果状态，用于便签底部提示 */
-  lastAutoSyncStatus = $state<'idle' | 'syncing' | 'success' | 'error'>('idle')
 
   private saveTimer: ReturnType<typeof setTimeout> | null = null
   private autoSyncTimer: ReturnType<typeof setTimeout> | null = null
@@ -401,7 +385,7 @@ class DesktopNotesStore {
     if (!note) {
       return
     }
-    const fallbackBounds = isValidBounds(note.bounds) ? note.bounds : createDefaultDesktopNoteBounds()
+    const fallbackBounds = isDesktopNoteBoundsUsable(note.bounds) ? note.bounds : createDefaultDesktopNoteBounds()
     if (!isDesktopNotePositionSane(bounds.x, bounds.y, bounds.monitor)) {
       logger.warn('Rejecting sticky note bounds update with absurd coordinates', { noteId, attemptedBounds: bounds, fallbackBounds })
       return
@@ -717,9 +701,6 @@ class DesktopNotesStore {
         throw new Error('Cloud synchronization is disabled')
       const ownerId = this.getSyncOwnerId()
       this.startChanges()
-      // 同步前先刷新持久化，确保本地最新修改已写入
-      await this.flushPersist()
-      // 重新从存储读取最新数据，避免使用本窗口的过期内存快照
       // 联网前持久化便签归属，确保同步失败或退出后也不会把 A 的便签发送给 B。
       await this.claimUnownedNotes(ownerId)
       const snapshot = (await getDesktopNotes()).filter(note => note.sync.ownerId === ownerId)
@@ -737,7 +718,9 @@ class DesktopNotesStore {
       if (this.getSyncOwnerId() !== ownerId) {
         throw new Error('Cloud session changed during synchronization')
       }
-      await this.applySyncedNotes(snapshot, notes.map(note => ({ ...note, sync: { ...note.sync, ownerId } })))
+      await this.applySyncedNotes(snapshot, notes.map(note => note.sync.ownerId === ownerId
+        ? note
+        : { ...note, sync: { ...note.sync, ownerId } }))
 
       if (this.platformStore && this.canSync() && this.getSyncOwnerId() === ownerId) {
         try {
@@ -794,7 +777,12 @@ class DesktopNotesStore {
     const active = (async () => {
       while (this.autoSyncRequested && this.canSync()) {
         this.autoSyncRequested = false
-        await this.performAutoSyncAttempt()
+        try {
+          await this.syncWithCloud()
+        }
+        catch (error) {
+          logger.warn('Auto-sync failed', error)
+        }
       }
     })()
     this.autoSyncActive = active
@@ -803,31 +791,6 @@ class DesktopNotesStore {
         this.autoSyncActive = null
     })
     return active
-  }
-
-  private async performAutoSyncAttempt() {
-    this.lastAutoSyncStatus = 'syncing'
-
-    try {
-      await this.syncWithCloud()
-      this.lastAutoSyncStatus = 'success'
-      // 3 秒后清除成功提示
-      setTimeout(() => {
-        if (this.lastAutoSyncStatus === 'success') {
-          this.lastAutoSyncStatus = 'idle'
-        }
-      }, DESKTOP_NOTES.SYNC_SUCCESS_STATUS_MS)
-    }
-    catch (error) {
-      logger.warn('Auto-sync failed', error)
-      this.lastAutoSyncStatus = 'error'
-      // 5 秒后清除错误提示
-      setTimeout(() => {
-        if (this.lastAutoSyncStatus === 'error') {
-          this.lastAutoSyncStatus = 'idle'
-        }
-      }, DESKTOP_NOTES.SYNC_ERROR_STATUS_MS)
-    }
   }
 
   // ==================== 云端变更 ====================

@@ -1,6 +1,6 @@
 # 桌面签名自动更新
 
-2026-11-22 已配置产品签名身份及 GitHub Actions 配置，应用版本升级为 `0.0.1-beta.13`。本次未推送代码或创建正式发布；固定通道的首份清单会在首个五平台签名发布成功后生成。
+桌面端从 `0.0.1-beta.13` 开始使用产品签名密钥和固定更新通道。安装包及各版本说明见 [GitHub Releases](https://github.com/200hub/ai-ask/releases)。
 
 ## 产品配置
 
@@ -15,12 +15,12 @@
 
 ## 发布与更新顺序
 
-1. 将已验证的发布提交合并到 `main`，或推送匹配源码版本的 `v0.0.1-beta.13` 标签；现有 Release workflow 会构建五个平台。
-2. 普通安装包与签名更新副本分别上传。五平台签名、文件、版本全部通过校验后才公开版本 release。
-3. 独立 channel job 从已公开版本取得清单，串行晋升固定 `desktop-updates` 预发布通道。版本资产保留在原 `v版本号` release，不改写旧版本标签。
-4. channel 晋升检查 SemVer、源提交和已有公开版本，旧构建迟到或重跑不能将通道退回旧版。失败后可重跑发布工作流修复通道。
+1. 将新版本提交合并到 `main`，或推送与源码版本匹配的 `v版本号` 标签。Release 工作流按该提交构建五个桌面目标和 Android。
+2. 工作流校验五份桌面签名，把安装包和清单上传到草稿，成功后公开为普通 GitHub Release。后续 beta 也遵循此规则。发布任务串行比较 SemVer，最新应用版本显示 Latest，补发旧版本不会取代它。已有标签缺少 Release 时会补建，已公开版本可以重复运行通道检查。
+3. 发布说明列出七个手动下载项。Windows x64 / ARM64 的安装程序和 Linux x64 AppImage 同时用于自动更新。Linux 另提供 DEB，macOS 分别提供 Intel 和 Apple 芯片的 DMG，Android 提供调试 APK。自动更新还需两份 macOS `.app.tar.gz` 和一份 `latest.json`，五份签名均内嵌在清单中。
+4. 独立任务从已公开版本取得清单，按 SemVer 和源提交先后更新固定的 `desktop-updates` 预发布通道。旧版本清单使用的下载地址继续有效，失败后可重跑工作流修复通道。
 
-GitHub 的 `releases/latest` 不包含所有 beta，因此产品使用独立通道。只有正式打包且携带该公钥的应用启用自动更新；开发和 debug 构建禁用更新网络。Windows NSIS/MSI、macOS 安装后的 `.app`、Linux AppImage 支持插件更新；DEB 使用发布页下载。
+GitHub 首页 Latest 供用户下载，桌面客户端从固定通道读取签名清单。正式打包且携带该公钥的应用启用自动更新。Windows 安装程序、macOS 安装后的 `.app` 和 Linux AppImage 支持插件更新，DEB 用户可从发布页下载新版。
 
 用户允许自动更新时可后台检查及下载，安装仍需确认。安装前必须收到所有便签编辑器的保存回执，保存失败或取消时不退出。
 

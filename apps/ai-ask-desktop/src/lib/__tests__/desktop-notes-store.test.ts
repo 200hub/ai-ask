@@ -556,6 +556,15 @@ describe('desktopNotesStore', () => {
       expect(desktopNotesStore.syncing).toBe(false)
     })
 
+    it('does not rewrite clean notes during an unchanged cloud poll', async () => {
+      const original = createTestNote({ sync: { ownerId: 'https://sync.test#user-a', dirty: false, lastSyncedAt: 1000 } })
+      useStoredNotes([original])
+      desktopNotesStore.session = { authenticated: true, userId: 'user-a', email: null }
+      mockPerformFullSync.mockImplementation(async (notes: DesktopNote[]) => ({ notes, result: { pushed: 0, pulled: 1, syncedAt: 2000 } }))
+      await desktopNotesStore.syncWithCloud()
+      expect(mockSaveDesktopNotePatches).not.toHaveBeenCalled()
+    })
+
     it('should apply an older remote deletion without reviving a newer local active note', async () => {
       const original = createTestNote({ id: 'deleted-remote', updatedAt: 9000 })
       const stored = useStoredNotes([original])
@@ -647,10 +656,11 @@ describe('desktopNotesStore', () => {
 
       await desktopNotesStore.setSyncEnabled(true)
       await vi.advanceTimersByTimeAsync(DESKTOP_NOTES.SYNC_DEBOUNCE_MS)
-      expect(desktopNotesStore.lastAutoSyncStatus).toBe('error')
+      expect(desktopNotesStore.syncError).toBe('Server temporarily unavailable')
       expect(mockStopChanges).not.toHaveBeenCalled()
       mockSubscribeToChanges.mock.calls[0][0]()
-      await vi.waitFor(() => expect(desktopNotesStore.lastAutoSyncStatus).toBe('success'))
+      await vi.waitFor(() => expect(mockSetDesktopNotesLastSyncedAt).toHaveBeenCalledWith(1000))
+      expect(desktopNotesStore.syncError).toBeNull()
 
       expect(mockPerformFullSync).toHaveBeenCalledTimes(2)
     })

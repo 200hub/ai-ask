@@ -800,6 +800,12 @@ test('native immediate exit saves both editors, drafts, visibility and last geom
   const todoPosition = { x: 590, y: 240 }
   let lateEditorError: string | null = null
   try {
+    const markdown = await findWindow(app.context, markdownLabel)
+    const todo = await findWindow(app.context, todoLabel)
+    const scale = await invoke<number>(markdown, 'plugin:window|scale_factor', { label: markdownLabel })
+    const physicalSize = { width: Math.round(size.width * scale), height: Math.round(size.height * scale) }
+    await expect(markdown.locator('.note-shell')).toBeVisible()
+    await expect(todo.locator('.todo-editor')).toBeVisible()
     await app.main.exposeFunction('recordEditorOpenError', (error: string) => {
       lateEditorError = error
     })
@@ -811,9 +817,14 @@ test('native immediate exit saves both editors, drafts, visibility and last geom
         }
         recordEditorOpenError: (error: string) => Promise<void>
       }
+      let listenerReadyAt: number | undefined
       for (const [id, callback] of target.__TAURI_INTERNALS__.callbacks) {
         target.__TAURI_INTERNALS__.callbacks.set(id, async (value) => {
           if ((value as { event?: string } | null)?.event === 'app-before-exit') {
+            // 模拟原生窗口已创建，而首次保存通知发出时页面监听尚未就绪。
+            listenerReadyAt ??= performance.now() + 200
+            if (performance.now() < listenerReadyAt)
+              return
             const error = await target.__TAURI_INTERNALS__.invoke('ensure_desktop_note_window', {
               payload: { noteId: 'late-editor-during-exit', bounds: { x: 120, y: 120, width: 320, height: 280 }, activate: false },
             }).then(() => 'Unexpectedly opened a late editor', error => String(error))
@@ -823,12 +834,6 @@ test('native immediate exit saves both editors, drafts, visibility and last geom
         })
       }
     })
-    const markdown = await findWindow(app.context, markdownLabel)
-    const todo = await findWindow(app.context, todoLabel)
-    const scale = await invoke<number>(markdown, 'plugin:window|scale_factor', { label: markdownLabel })
-    const physicalSize = { width: Math.round(size.width * scale), height: Math.round(size.height * scale) }
-    await expect(markdown.locator('.note-shell')).toBeVisible()
-    await expect(todo.locator('.todo-editor')).toBeVisible()
     await todo.locator('.view-edit-shortcut').press('F2')
     await markdown.locator('.note-preview').dispatchEvent('dblclick')
 
@@ -1509,6 +1514,31 @@ test('native Todo saves root and child drafts when the pointer leaves the note',
       const config = JSON.parse(await readFile(resolve(dataDirectory!, 'config.json'), 'utf8'))
       return config.desktop_notes.find((note: { id: string }) => note.id === 'exit-todo').content
     }).toBe('- [ ] 已编辑任务\n  - [ ] 待保存的子任务\n- [ ] 待保存的新任务')
+  }
+  finally {
+    await app.close()
+  }
+})
+
+test('native Todo keeps each child draft with its parent when switching rows or filters', async () => {
+  await seedExitNotes()
+  const app = await openApp(test.info())
+  try {
+    const todo = await findWindow(app.context, 'desktop-note-exit-todo')
+    await todo.locator('.view-edit-shortcut').press('F2')
+    const rootInput = todo.getByRole('textbox', { name: '新待办事项，每行一条，回车添加' })
+    await rootInput.fill('第二个父任务')
+    await rootInput.press('Enter')
+    const parents = todo.locator('li[data-task-depth="0"]')
+    const childInput = todo.getByRole('textbox', { name: '新子任务，每行一条，回车添加' })
+    await parents.first().getByRole('button', { name: '添加子任务' }).press('Enter')
+    await childInput.fill('第一个子任务')
+    await parents.nth(1).getByRole('button', { name: '添加子任务' }).press('Enter')
+    await childInput.fill('第二个子任务')
+    await todo.getByRole('checkbox', { name: '隐藏已完成' }).press('Space')
+    await todo.getByRole('button', { name: '完成编辑' }).press('Enter')
+    await expect(todo.locator('li[data-task-depth="1"] .todo-text')).toHaveText(['第一个子任务', '第二个子任务'])
+    await expect(todo.locator('li[data-task-depth="0"]').nth(1).locator('+ li .todo-text')).toHaveText('第二个子任务')
   }
   finally {
     await app.close()

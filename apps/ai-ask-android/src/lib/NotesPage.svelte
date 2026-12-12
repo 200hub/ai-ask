@@ -20,7 +20,9 @@
     editing = true
   }
 
-  function close() {
+  function close(saved = false) {
+    if (saved && draft && filter !== 'all' && filter !== draft.kind)
+      filter = draft.kind
     draft = undefined
     editing = false
   }
@@ -60,7 +62,7 @@
         <button type='button' class='note-card' data-color={note.color} onclick={() => edit(kind, note)}>
           <span class='note-mark'>{#if kind === 'todo'}<ListChecks size={20} />{:else}<FileText size={20} />{/if}</span>
           <span class='note-summary'>
-            <strong>{note.title || t('android.notes.untitled')}</strong>
+            <strong>{note.title || tasks[0]?.text || t('android.notes.untitled')}</strong>
             <small>{kind === 'todo' ? i18n.format('android.notes.progress', { done: tasks.filter(item => item.completed).length, total: tasks.length }) : note.content.trim() || t('android.notes.emptyContent')}</small>
           </span>
           <small class='note-date'>{date(note.updated_at)}</small>

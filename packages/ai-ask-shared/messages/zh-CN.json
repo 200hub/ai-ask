@@ -172,6 +172,7 @@
       "lastSyncedAt": "最近同步时间",
       "never": "从未同步",
       "successCount": "同步完成：推送 {pushed} 条，拉取 {pulled} 条",
+      "pending": "本机修改待同步",
       "autoSyncSuccess": "已同步",
       "autoSyncError": "同步失败"
     }
@@ -608,7 +609,8 @@
       "confirmDelete": "删除这张便签？",
       "confirmDiscard": "放弃未保存的修改？",
       "contentTooLong": "内容超过便签容量。请缩短后保存。",
-      "conflict": "便签已在其他设备修改。请保留草稿，重新打开便签后合并。",
+      "conflict": "这张便签已在其他设备更改或删除。可以将当前内容另存为新便签。",
+      "saveCopy": "另存为新便签",
       "task": "任务名称",
       "addTask": "添加任务",
       "addSubtask": "添加子任务",
@@ -631,6 +633,7 @@
       "slate": "石板灰"
     },
     "sync": {
+      "saveBeforeLogin": "请先保存上方的同步服务设置，再登录或注册。",
       "connected": "账号已登录",
       "pending": "{count} 项待同步",
       "last": "上次同步 {time}",

@@ -80,7 +80,7 @@ export const BUILT_IN_TRANSLATION_PLATFORMS: TranslationPlatform[] = [
  */
 export const APP_INFO = {
   name: 'AI Ask',
-  version: '0.0.1-beta.14',
+  version: '0.0.1-beta.15',
   description: '一个简洁高效的AI问答助手',
   author: 'AI Ask Team',
   repository: 'https://github.com/200hub/ai-ask',
@@ -228,11 +228,8 @@ export const DESKTOP_NOTES = {
   WINDOW_ROUTE: '/sticky-note',
   SAVE_DEBOUNCE_MS: 250,
   SYNC_DEBOUNCE_MS: 800,
-  SYNC_SUCCESS_STATUS_MS: 3000,
-  SYNC_ERROR_STATUS_MS: 5000,
   GEOMETRY_DEBOUNCE_MS: 250,
   GEOMETRY_CAPTURE_EVENT: 'desktop-note:capture-geometry',
-  MAX_NOTES_PER_SYNC: 100,
 } as const
 
 /** Hai Markdown 私密预览标记，用于显示按次加载外部图片的操作。 */

@@ -89,6 +89,16 @@ function filename(target, version) {
   return `ai-ask-updater-${platform}-${arch}-${version}${extension}`
 }
 
+// Windows 和 AppImage 的安装文件本身即可更新。macOS 更新器需要打包后的 .app。
+function publicFilename(target, version) {
+  const [platform, arch] = TARGETS[target]
+  if (platform === 'windows')
+    return `AI.Ask_${version}_${arch}-setup.exe`
+  if (platform === 'linux')
+    return `AI.Ask_${version}_amd64.AppImage`
+  return filename(target, version)
+}
+
 export async function configure(file, endpoint, key) {
   const hasEndpoint = Boolean(endpoint?.trim())
   const hasKey = Boolean(key?.trim())
@@ -201,11 +211,11 @@ export async function sign({ platform, arch, version, bundleDirectory, outputDir
   await writeFile(join(output, 'latest.json'), `${JSON.stringify({ version, platforms: { [target]: { signature, url: new URL(encodeURIComponent(assetName), base).href } } }, null, 2)}\n`)
 }
 
-export async function merge(directories, version, output, key = process.env.TAURI_UPDATE_PUBLIC_KEY) {
+export async function merge(directories, version, output, key = process.env.TAURI_UPDATE_PUBLIC_KEY, repository) {
   releaseVersion(version)
   const configuredKey = publicKey(key)
   const platforms = {}
-  const names = new Set()
+  const bundles = []
   for (const directory of directories) {
     const manifest = JSON.parse(await readFile(join(directory, 'latest.json'), 'utf8'))
     if (manifest.version !== version || !manifest.platforms || Object.keys(manifest.platforms).length !== 1)
@@ -215,20 +225,58 @@ export async function merge(directories, version, output, key = process.env.TAUR
         throw new Error('Unknown or duplicate signed updater target')
       const url = secureUrl(artifact.url)
       const assetName = decodeURIComponent(basename(url.pathname))
-      if (assetName !== filename(target, version) || names.has(assetName))
+      if (assetName !== filename(target, version) || (repository && !isVersionAsset(url.href, repository, version, assetName)))
         throw new Error('Conflicting or unexpected updater artifact names')
       const file = join(directory, assetName)
       if ((await readFile(`${file}.sig`, 'utf8')).trim() !== artifact.signature)
         throw new Error('The updater manifest and detached signature do not match')
       await verifyArtifact(file, artifact.signature, configuredKey, version)
-      names.add(assetName)
-      platforms[target] = { signature: artifact.signature, url: url.href }
+      const name = publicFilename(target, version)
+      bundles.push({ file, name })
+      platforms[target] = { signature: artifact.signature, url: new URL(encodeURIComponent(name), url).href }
     }
   }
   if (Object.keys(platforms).length !== Object.keys(TARGETS).length)
     throw new Error('All five signed updater targets are required before publishing a feed')
   await mkdir(dirname(output), { recursive: true })
+  for (const { file, name } of bundles)
+    await copyFile(file, join(dirname(output), name))
   await writeFile(output, `${JSON.stringify({ version, platforms }, null, 2)}\n`)
+}
+
+/** 从签名通过的同一份文件组装公开附件。下载表和实际上传文件使用相同文件名。 */
+export async function stageRelease(root, output, version, repository, key = process.env.TAURI_UPDATE_PUBLIC_KEY) {
+  releaseVersion(version)
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repository))
+    throw new Error('Invalid release repository')
+  await mkdir(output, { recursive: true })
+  if ((await readdir(output)).length)
+    throw new Error('The release staging directory must be empty')
+  const directories = ['windows-x64', 'windows-arm64', 'linux-x64', 'macos-intel', 'macos-arm64'].map(name => join(root, `${name}-${version}`))
+  await merge(directories, version, join(output, 'latest.json'), key, repository)
+
+  const installers = [
+    ['Windows · Intel / AMD 64 位', publicFilename('windows-x86_64', version)],
+    ['Windows · ARM64', publicFilename('windows-aarch64', version)],
+    ['macOS · Apple 芯片', `AI.Ask_${version}_aarch64.dmg`, 'macos-arm64', '.dmg'],
+    ['macOS · Intel', `AI.Ask_${version}_x64.dmg`, 'macos-intel', '.dmg'],
+    ['Linux · x64 便携版', publicFilename('linux-x86_64', version)],
+    ['Debian / Ubuntu · x64', `AI.Ask_${version}_amd64.deb`, 'linux-x64', '.deb'],
+    ['Android · 调试版', `ai-ask-android-debug-${version}.apk`, 'android-apk', '.apk'],
+  ]
+  const notes = ['## 下载安装', '', '| 系统 | 安装包 |', '| --- | --- |']
+  for (const [label, name, source, suffix] of installers) {
+    if (source) {
+      const folder = join(root, `${source}-${version}`)
+      const matches = (await readdir(folder, { withFileTypes: true })).filter(entry => entry.isFile() && entry.name.endsWith(suffix))
+      if (matches.length !== 1 || !(await lstat(join(folder, matches[0].name))).size || (source === 'android-apk' && matches[0].name !== name))
+        throw new Error(`Expected one non-empty ${source} installer for ${version}`)
+      await copyFile(join(folder, matches[0].name), join(output, name))
+    }
+    const url = `https://github.com/${repository}/releases/download/v${encodeURIComponent(version)}/${encodeURIComponent(name)}`
+    notes.push(`| ${label} | [${name}](${url}) |`)
+  }
+  return `${notes.join('\n')}\n`
 }
 
 function isVersionAsset(url, repository, version, assetName) {
@@ -237,18 +285,23 @@ function isVersionAsset(url, repository, version, assetName) {
     && decodeURIComponent(parsed.pathname) === `/${repository}/releases/download/v${version}/${assetName}`
 }
 
-function completeRelease(release, repository, version) {
+function completeRelease(release, repository, version, manifest) {
   if (release?.draft !== false || release.tag_name !== `v${version}` || !Array.isArray(release.assets))
     return false
-  const names = Object.keys(TARGETS).flatMap(target => [filename(target, version), `${filename(target, version)}.sig`])
-  names.push('latest.json')
-  return names.every((name) => {
+  const uploaded = (name) => {
     const matches = release.assets.filter(asset => asset.name === name)
     if (matches.length !== 1)
       return false
     const asset = matches[0]
     return asset.state === 'uploaded' && Number.isSafeInteger(asset.size) && asset.size > 0
       && isVersionAsset(asset.browser_download_url, repository, version, name)
+  }
+  if (!uploaded('latest.json'))
+    return false
+  return Object.keys(TARGETS).every((target) => {
+    if (manifest)
+      return uploaded(decodeURIComponent(basename(new URL(manifest.platforms[target].url).pathname)))
+    return uploaded(publicFilename(target, version)) || uploaded(filename(target, version))
   })
 }
 
@@ -258,10 +311,32 @@ function validateChannelManifest(manifest, repository, configuredKey) {
     throw new Error('The channel feed must contain all five updater targets')
   for (const target of Object.keys(TARGETS)) {
     const artifact = manifest.platforms[target]
-    if (!artifact || !isVersionAsset(artifact.url, repository, manifest.version, filename(target, manifest.version)))
+    // 已发布的清单仍可能引用早期单独命名的 Windows/Linux 更新包。
+    const names = [publicFilename(target, manifest.version), filename(target, manifest.version)]
+    if (!artifact || !names.some(name => isVersionAsset(artifact.url, repository, manifest.version, name)))
       throw new Error('Channel assets must refer to the matching immutable application release')
     verifySignedVersion(artifact.signature, configuredKey, manifest.version)
   }
+}
+
+function publishedAppVersion(release) {
+  if (release.draft !== false || !release.tag_name?.startsWith('v'))
+    return null
+  try {
+    return releaseVersion(release.tag_name.slice(1))
+  }
+  catch {
+    return null
+  }
+}
+
+/** 发布锁内按应用版本判断 Latest。补发旧标签或构建元数据不同的同版时不覆盖新版。 */
+export function shouldMakeLatest(version, releases) {
+  releaseVersion(version)
+  return !releases.some((release) => {
+    const other = publishedAppVersion(release)
+    return other && other !== version && compareVersions(other, version) >= 0
+  })
 }
 
 function tagCommit(gitDirectory, version) {
@@ -282,7 +357,7 @@ export function planChannelUpdate({ candidate, current, releases, repository, so
   if (tagCommit(gitDirectory, candidate.version) !== sourceSha)
     throw new Error('The application version tag does not match the built source SHA')
   const published = releases.find(release => release.tag_name === `v${candidate.version}`)
-  if (!completeRelease(published, repository, candidate.version))
+  if (!completeRelease(published, repository, candidate.version, candidate))
     throw new Error('The application release and all signed assets must be public before updating the channel')
   if (current) {
     validateChannelManifest(current, repository, configuredKey)
@@ -298,16 +373,8 @@ export function planChannelUpdate({ candidate, current, releases, repository, so
   }
   // 清单上传失败可能暂时没有 current；公开的完整新版本仍可阻止迟到旧 CI 回填旧版本。
   for (const release of releases) {
-    if (typeof release.tag_name !== 'string' || !release.tag_name.startsWith('v'))
-      continue
-    const version = release.tag_name.slice(1)
-    try {
-      releaseVersion(version)
-    }
-    catch {
-      continue
-    }
-    if (compareVersions(version, candidate.version) > 0 && completeRelease(release, repository, version))
+    const version = publishedAppVersion(release)
+    if (version && compareVersions(version, candidate.version) > 0 && completeRelease(release, repository, version))
       return { promote: false, reason: 'A newer complete application release is already public' }
   }
   return { promote: true, reason: 'The newest complete signed release can advance the desktop channel' }
@@ -327,8 +394,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   else if (command === 'sign') {
     await sign({ platform: args[0], arch: args[1], version: args[2], bundleDirectory: args[3], outputDirectory: args[4], assetBaseUrl: args[5], key: process.env.TAURI_UPDATE_PUBLIC_KEY })
   }
-  else if (command === 'merge') {
-    await merge(args.slice(2), args[0], args[1])
+  else if (command === 'stage-release') {
+    process.stdout.write(await stageRelease(args[0], args[1], args[2], args[3]))
+  }
+  else if (command === 'make-latest') {
+    const releases = JSON.parse(await readFile(args[1], 'utf8')).flat()
+    process.stdout.write(String(shouldMakeLatest(args[0], releases)))
   }
   else if (command === 'channel-plan') {
     const [candidate, current, releases] = await Promise.all(args.slice(0, 3).map(file => file === '-' ? null : readFile(file, 'utf8').then(JSON.parse)))
@@ -339,6 +410,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     await validateReleaseConfiguration(args[0], args[1], process.env.TAURI_UPDATE_PUBLIC_KEY)
   }
   else {
-    throw new Error('Expected configure, sign, merge, channel-plan or validate-config')
+    throw new Error('Expected configure, sign, stage-release, make-latest, channel-plan or validate-config')
   }
 }

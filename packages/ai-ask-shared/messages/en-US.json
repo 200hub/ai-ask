@@ -172,6 +172,7 @@
       "lastSyncedAt": "Last synced",
       "never": "Never synced",
       "successCount": "Sync complete: {pushed} pushed, {pulled} pulled",
+      "pending": "Local changes pending sync",
       "autoSyncSuccess": "Synced",
       "autoSyncError": "Sync failed"
     }
@@ -608,7 +609,8 @@
       "confirmDelete": "Delete this note?",
       "confirmDiscard": "Discard unsaved changes?",
       "contentTooLong": "This note is too long. Shorten it and save again.",
-      "conflict": "This note changed on another device. Keep your draft and reopen the note to merge it.",
+      "conflict": "This note was changed or deleted on another device. You can save your draft as a new note.",
+      "saveCopy": "Save as a new note",
       "task": "Task name",
       "addTask": "Add task",
       "addSubtask": "Add subtask",
@@ -631,6 +633,7 @@
       "slate": "Slate"
     },
     "sync": {
+      "saveBeforeLogin": "Save the sync settings above before signing in or registering.",
       "connected": "Signed in",
       "pending": "{count} pending",
       "last": "Last synced {time}",

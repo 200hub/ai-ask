@@ -158,6 +158,7 @@
       "lastSyncedAt": "最終同期",
       "never": "未同期",
       "successCount": "同期完了: {pushed} 件送信、{pulled} 件受信",
+      "pending": "変更は同期待ちです",
       "autoSyncSuccess": "同期済み",
       "autoSyncError": "同期失敗"
     }
@@ -608,7 +609,8 @@
       "confirmDelete": "このメモを削除しますか？",
       "confirmDiscard": "未保存の変更を破棄しますか？",
       "contentTooLong": "メモが長すぎます。短くして保存してください。",
-      "conflict": "別の端末でメモが更新されました。下書きを控えてから開き直し、内容をまとめてください。",
+      "conflict": "別の端末でこのメモが変更または削除されました。編集中の内容を新しいメモとして保存できます。",
+      "saveCopy": "新しいメモとして保存",
       "task": "タスク名",
       "addTask": "タスクを追加",
       "addSubtask": "サブタスクを追加",
@@ -631,6 +633,7 @@
       "slate": "スレート"
     },
     "sync": {
+      "saveBeforeLogin": "ログインまたは登録の前に、上の同期設定を保存してください。",
       "connected": "ログイン済み",
       "pending": "{count} 件の同期待ち",
       "last": "最終同期 {time}",

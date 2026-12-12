@@ -214,14 +214,17 @@ h2 { font-size: 17px; line-height: 1.35; }
 .markdown-preview a { color: var(--accent); }
 
 .task { margin-inline-start: calc(var(--task-depth) * 10px); }
-.task-line { display: flex; align-items: center; gap: 7px; border-bottom: 1px solid var(--line); }
+.task-line { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.form .task-check { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
 .task-title { display: grid; flex: 1; padding: 8px 0; min-width: 0; min-height: 43px; border: 0; background: none; text-align: left; align-content: center; gap: 3px; color: var(--ink); overflow-wrap: anywhere; }
 .task-title.done span { text-decoration: line-through; color: var(--muted); }
 .task-title small, .field-help, .last-synced { color: var(--muted); font-size: 13px; line-height: 1.4; }
 .task-details { display: grid; gap: 9px; padding: 10px; margin: 5px 0 8px; background: var(--surface-soft); border-radius: 12px; }
 .task-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 8px; }
 .row-actions { display: flex; justify-content: space-between; gap: 6px; }
-.add-task { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.add-task { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.note-form { min-inline-size: 0; margin-inline: 0; }
+.note-actions { position: sticky; bottom: 0; padding-block: 5px; background: var(--page); }
 .save-note { min-height: 48px; }
 
 .notice, .empty-state { padding: 13px; border-radius: 12px; color: var(--muted); background: var(--surface-soft); font-size: 14px; line-height: 1.45; grid-column: 1 / -1; }

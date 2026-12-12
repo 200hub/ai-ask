@@ -16,6 +16,7 @@ use tokio::sync::Notify;
 const BEFORE_EXIT_EVENT: &str = "app-before-exit";
 const EXIT_FAILED_EVENT: &str = "app-exit-failed";
 const EXIT_FLUSH_TIMEOUT: Duration = Duration::from_secs(10);
+const EXIT_FLUSH_RETRY: Duration = Duration::from_millis(500);
 const MAIN_WINDOW_LABEL: &str = "main";
 const NOTE_WINDOW_PREFIX: &str = "desktop-note-";
 
@@ -178,26 +179,32 @@ pub async fn prepare_exit(app: &AppHandle) -> Result<ExitPermit, String> {
         .lock()
         .map_err(|_| "Exit coordination state unavailable".to_string())? = Some(PendingFlush {
         request_id,
-        windows: windows.clone(),
+        windows,
         error: None,
     });
     drop(editor_creation);
 
-    for label in windows {
-        app.emit_to(&label, BEFORE_EXIT_EVENT, ExitFlushRequest { request_id })
-            .map_err(|error| format!("Failed to request local save from {label}: {error}"))?;
-    }
-
-    wait_for_flush(&state, EXIT_FLUSH_TIMEOUT).await?;
+    wait_for_flush(&state, EXIT_FLUSH_TIMEOUT, |label, request_id| {
+        app.emit_to(label, BEFORE_EXIT_EVENT, ExitFlushRequest { request_id })
+            .map_err(|error| format!("Failed to request local save from {label}: {error}"))
+    })
+    .await?;
     log::info!("All editor windows saved local changes before exit");
     Ok(permit)
 }
 
-async fn wait_for_flush(state: &ExitCoordinator, timeout: Duration) -> Result<(), String> {
+async fn wait_for_flush(
+    state: &ExitCoordinator,
+    timeout: Duration,
+    send: impl Fn(&str, u64) -> Result<(), String>,
+) -> Result<(), String> {
     let result = tokio::time::timeout(timeout, async {
+        // 首次立即通知，随后仅向尚未回执的窗口重发同一请求，以覆盖页面监听尚未就绪的情况。
+        let mut retry = tokio::time::interval(EXIT_FLUSH_RETRY);
+        retry.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             let changed = state.changed.notified();
-            {
+            let (request_id, windows) = {
                 let pending = state
                     .pending
                     .lock()
@@ -211,8 +218,16 @@ async fn wait_for_flush(state: &ExitCoordinator, timeout: Duration) -> Result<()
                 if pending.windows.is_empty() {
                     return Ok(());
                 }
+                (pending.request_id, pending.windows.clone())
+            };
+            tokio::select! {
+                _ = changed => {}
+                _ = retry.tick() => {
+                    for label in &windows {
+                        send(label, request_id)?;
+                    }
+                }
             }
-            changed.await;
         }
     })
     .await;
@@ -302,7 +317,7 @@ mod tests {
         let mut pending = request();
         pending.acknowledge(2, "main", None);
         *state.pending.lock().unwrap() = Some(pending);
-        let error = wait_for_flush(&state, Duration::from_millis(1))
+        let error = wait_for_flush(&state, Duration::from_millis(1), |_, _| Ok(()))
             .await
             .unwrap_err();
         assert!(error.contains("cancelled"));
@@ -323,7 +338,7 @@ mod tests {
         let mut pending = request();
         pending.acknowledge(2, "desktop-note-a", Some("disk full".into()));
         *state.pending.lock().unwrap() = Some(pending);
-        let error = wait_for_flush(&state, EXIT_FLUSH_TIMEOUT)
+        let error = wait_for_flush(&state, EXIT_FLUSH_TIMEOUT, |_, _| Ok(()))
             .await
             .unwrap_err();
         assert!(error.contains("disk full"));

@@ -1,5 +1,6 @@
 import type { SyncedNoteRow } from 'ai-ask-contract'
 import type { DeviceLibrary, LocalNote } from '../src/lib/library'
+import { mergePlatformConfigRows, recordPlatformConfigChanges } from 'ai-ask-shared/platform-config-sync'
 import { describe, expect, it } from 'vitest'
 import { accountKey, attachAccount, currentLibrary, emptyLibrary, mergeSyncedNotes, saveLocalNote } from '../src/lib/library'
 
@@ -39,5 +40,21 @@ describe('android note sync', () => {
 
   it('rejects a response belonging to a different account', () => {
     expect(() => mergeSyncedNotes([], [saveLocalNote(draft, 'b')], 'a')).toThrow('Sync response owner mismatch')
+  })
+
+  it.each([null, 500])('preserves both sides of an in-flight edit when the remote version changed or was deleted (%s)', (deletedAt) => {
+    const before = saveLocalNote(draft, 'a')
+    const edited = { ...before, content: '- [ ] 手机草稿', updated_at: before.updated_at + 1 }
+    const remote = { ...before, content: '- [ ] 桌面版本', deleted_at: deletedAt }
+    const merged = mergeSyncedNotes([edited], [remote], 'a', [before])
+    expect(merged.find(note => note.id === before.id)).toMatchObject({ content: remote.content, deleted_at: deletedAt, dirty: false })
+    expect(merged.find(note => note.id !== before.id)).toMatchObject({ content: edited.content, deleted_at: null, dirty: true, user_id: 'a' })
+  })
+
+  it('keeps a pending platform deletion when an older request returns an active row from a faster clock', () => {
+    const platform = { id: 'custom-test', name: 'Test', url: 'https://example.test', icon: '', sortOrder: 1, enabled: true, isCustom: true }
+    const added = recordPlatformConfigChanges({ platforms: [], rows: [] }, [platform], 10)
+    const removed = recordPlatformConfigChanges(added, [], 20)
+    expect(mergePlatformConfigRows(removed, [{ ...added.rows[0], updatedAt: 100 }])).toEqual(removed)
   })
 })

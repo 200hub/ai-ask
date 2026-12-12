@@ -5,10 +5,10 @@
   import { ArrowLeft, Check, Plus, Trash2 } from '@lucide/svelte'
   import { NOTE_SYNC_LIMITS } from 'ai-ask-contract'
   import { i18n } from 'ai-ask-shared/i18n'
-  import { canInsertDesktopNoteSubtask, getDesktopNoteTodoDepth, insertDesktopNoteTodos, parseDesktopNoteTodos, removeDesktopNoteTodo, serializeDesktopNoteTodos } from 'ai-ask-shared/todo'
+  import { canInsertDesktopNoteSubtask, getDesktopNoteTodoDepth, insertDesktopNoteTodos, parseDesktopNoteTodoDraft, parseDesktopNoteTodos, removeDesktopNoteTodo, serializeDesktopNoteTodos } from 'ai-ask-shared/todo'
   import { DESKTOP_NOTE_TODO_PRIORITIES } from 'ai-ask-shared/todo-constants'
   import { tick, untrack } from 'svelte'
-  import { errorText } from './cloud'
+  import { AppError, errorText } from './cloud'
   import { MOBILE } from './constants'
 
   interface Task extends DesktopNoteTodo { id: string }
@@ -17,7 +17,7 @@
     kind: NoteKind
     note?: LocalNote
     scope: string | null
-    onclose: () => void
+    onclose: (saved?: boolean) => void
   }
   const { workspace, kind, note, scope, onclose }: Props = $props()
   const original = untrack(() => note)
@@ -29,20 +29,27 @@
   let tasks = $state<Task[]>(initialTasks.map(task => ({ ...task, id: crypto.randomUUID() })))
   let preview = $state(false)
   let taskText = $state('')
-  let taskInput = $state<HTMLInputElement>()
+  let taskInput = $state<HTMLTextAreaElement>()
   let parentId = $state<string>()
   let activeTask = $state<string>()
+  let previousTaskName = ''
   let error = $state('')
+  let conflict = $state(false)
   let saving = $state(false)
   let dialog = $state<HTMLDialogElement>()
   let dialogMode = $state<'delete' | 'discard'>('discard')
 
-  const content = $derived(kind === 'todo' ? serializeDesktopNoteTodos(tasks) : markdown)
-  const initialContent = untrack(() => kind === 'todo' ? serializeDesktopNoteTodos(initialTasks) : (original?.content ?? ''))
-  const changed = $derived(title !== (original?.title ?? '') || color !== (original?.color ?? 'sunny') || content !== initialContent || taskText.trim() !== '')
+  const initialTasksText = serializeDesktopNoteTodos(initialTasks)
+  const tasksText = $derived(serializeDesktopNoteTodos(tasks))
+  const content = $derived(kind === 'todo' && tasksText !== initialTasksText ? tasksText : markdown)
+  const changed = $derived(title !== (original?.title ?? '') || color !== (original?.color ?? 'sunny') || content !== (original?.content ?? '') || taskText.trim() !== '')
 
   export function back() {
-    if (saving || dialog?.open)
+    if (dialog?.open) {
+      dialog.close()
+      return
+    }
+    if (saving)
       return
     if (!changed) {
       onclose()
@@ -57,13 +64,16 @@
     if (!text)
       return
     const parent = parentId ? tasks.findIndex(task => task.id === parentId) : undefined
-    const newTask = { id: crypto.randomUUID(), text, completed: false }
-    tasks = insertDesktopNoteTodos(tasks, [newTask], parent === -1 ? undefined : parent) as Task[]
+    const entries = parseDesktopNoteTodoDraft(text)
+    const additions = (entries.length ? entries : [{ text, completed: false }]).map(task => ({ ...task, id: crypto.randomUUID() }))
+    tasks = insertDesktopNoteTodos(tasks, additions, parent === -1 ? undefined : parent)
     taskText = ''
     parentId = undefined
   }
 
   async function addSubtask(task: Task) {
+    if (parentId !== task.id)
+      addTask()
     parentId = task.id
     activeTask = undefined
     await tick()
@@ -71,9 +81,18 @@
     taskInput?.scrollIntoView({ block: 'center' })
   }
 
-  async function save() {
+  function showFailure(cause: unknown) {
+    conflict = cause instanceof AppError && cause.key === 'android.notes.conflict'
+    error = errorText(cause, 'android.saveFailed')
+  }
+
+  async function save(asCopy = false) {
     if (saving)
       return
+    if (original && !changed && !asCopy) {
+      onclose()
+      return
+    }
     addTask()
     if (content.length > NOTE_SYNC_LIMITS.MAX_CONTENT_LENGTH) {
       error = t('android.notes.contentTooLong')
@@ -82,11 +101,11 @@
     saving = true
     error = ''
     try {
-      await workspace.saveNote({ kind, title, color, content }, scope, original)
-      onclose()
+      await workspace.saveNote({ kind, title, color, content }, scope, asCopy ? undefined : original)
+      onclose(true)
     }
     catch (cause) {
-      error = errorText(cause, 'android.saveFailed')
+      showFailure(cause)
     }
     finally { saving = false }
   }
@@ -102,11 +121,11 @@
     saving = true
     error = ''
     try {
-      await workspace.deleteNote(original.id, scope)
+      await workspace.deleteNote(original, scope)
       onclose()
     }
     catch (cause) {
-      error = errorText(cause, 'android.saveFailed')
+      showFailure(cause)
     }
     finally { saving = false }
   }
@@ -123,9 +142,7 @@
       }}><Trash2 size={19} /></button>
     {/if}
   </div>
-  {#if error}<p class='notice error' role='alert'>{error}</p>{/if}
-
-  <div class='card form note-form'>
+  <fieldset class='card form note-form' disabled={saving}>
     <label>{t('android.notes.title')}<input bind:value={title} maxlength={NOTE_SYNC_LIMITS.MAX_TITLE_LENGTH} placeholder={t('android.notes.untitled')} /></label>
     <fieldset class='note-colors'>
       <legend>{t('android.notes.color')}</legend>
@@ -160,7 +177,7 @@
         {#each tasks as task, index (task.id)}
           <div class='task' style:--task-depth={Math.min(getDesktopNoteTodoDepth(task), 5)}>
             <div class='task-line'>
-              <input type='checkbox' aria-label={task.text} bind:checked={task.completed} />
+              <label class='task-check'><input type='checkbox' aria-label={task.text} bind:checked={task.completed} /></label>
               <button type='button' class='task-title' class:done={task.completed} aria-expanded={activeTask === task.id} onclick={() => { activeTask = activeTask === task.id ? undefined : task.id }}>
                 <span>{task.text}</span>
                 {#if task.priority || task.deadline}<small>{[task.priority && t(`android.notes.priority.${task.priority}`), task.deadline].filter(Boolean).join(' · ')}</small>{/if}
@@ -168,7 +185,9 @@
             </div>
             {#if activeTask === task.id}
               <div class='task-details'>
-                <label>{t('android.notes.task')}<input value={task.text} onchange={(event) => { task.text = event.currentTarget.value.trim() || task.text }} /></label>
+                <label>{t('android.notes.task')}<input bind:value={task.text}
+                  onfocus={() => { previousTaskName = task.text }}
+                  onblur={() => { task.text = task.text.trim() || previousTaskName }} /></label>
                 <div class='task-fields'>
                   <label>{t('android.notes.priority.label')}
                     <select value={task.priority ?? ''} onchange={(event) => { task.priority = (event.currentTarget.value || undefined) as DesktopNoteTodoPriority | undefined }}>
@@ -196,13 +215,26 @@
         event.preventDefault()
         addTask()
       }}>
-        <input bind:this={taskInput} bind:value={taskText} aria-label={t(parentId ? 'android.notes.addSubtask' : 'android.notes.addTask')} placeholder={t(parentId ? 'android.notes.addSubtask' : 'android.notes.addTask')} enterkeyhint='done' />
+        <textarea bind:this={taskInput} bind:value={taskText} rows={Math.min(4, taskText.split('\n').length)}
+          aria-label={t(parentId ? 'android.notes.addSubtask' : 'android.notes.addTask')}
+          placeholder={t(parentId ? 'android.notes.addSubtask' : 'android.notes.addTask')} enterkeyhint='done'
+          onkeydown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+              event.preventDefault()
+              addTask()
+            }
+          }}></textarea>
         <button class='icon-button' aria-label={t('android.notes.addTask')} disabled={!taskText.trim()}><Plus size={21} /></button>
       </form>
     {/if}
-  </div>
+  </fieldset>
 
-  <button type='button' class='primary full-width save-note' disabled={saving} onclick={save}><Check size={18} />{t(saving ? 'android.saving' : 'android.save')}</button>
+  <div class='note-actions'>
+    {#if error}<p class='notice error' role='alert'>{error}</p>{/if}
+    <button type='button' class='primary full-width save-note' disabled={saving} onclick={() => save(conflict)}>
+      <Check size={18} />{t(saving ? 'android.saving' : conflict ? 'android.notes.saveCopy' : 'android.save')}
+    </button>
+  </div>
 
   <dialog bind:this={dialog} aria-labelledby='note-dialog-title'>
     <h2 id='note-dialog-title'>{t(dialogMode === 'delete' ? 'android.notes.confirmDelete' : 'android.notes.confirmDiscard')}</h2>

@@ -29,10 +29,13 @@ describe('exit persistence handshake', () => {
     const setExiting = vi.fn()
     await registerExitFlush({ flush, setExiting, onFailure: vi.fn() })
     const pending = callbacks.get('app-before-exit')!({ payload: { requestId: 3 } })
+    await callbacks.get('app-before-exit')!({ payload: { requestId: 3 } })
+    expect(flush).toHaveBeenCalledOnce()
     expect(setExiting).toHaveBeenCalledWith(true)
     expect(invoke).not.toHaveBeenCalled()
     saved()
     await pending
+    expect(invoke).toHaveBeenCalledOnce()
     expect(invoke).toHaveBeenCalledWith('complete_exit_flush', { requestId: 3, error: null })
   })
 

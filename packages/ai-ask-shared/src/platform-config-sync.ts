@@ -68,7 +68,7 @@ export function mergePlatformConfigRows(profile: PlatformConfigProfile, incoming
   let changed = false
   for (const row of incoming) {
     const current = rows.get(row.id)
-    if (current && row.settings !== null && current.updatedAt > row.updatedAt)
+    if (current && row.settings !== null && (current.settings === null || current.updatedAt > row.updatedAt))
       continue
     if (current && !current.dirty && current.updatedAt === row.updatedAt && samePlatformFields(current.settings, row.settings))
       continue

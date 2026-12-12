@@ -16,7 +16,12 @@ beforeEach(() => {
   vi.clearAllMocks()
   getCurrentUser.mockResolvedValue({ id: 'user-1' })
   list.mockResolvedValue({ success: true, data: [] })
-  push.mockResolvedValue({ success: true, data: [] })
+  const saved = new Map<string, DesktopNoteRow>()
+  push.mockImplementation(async ({ notes }: { notes: DesktopNoteRow[] }) => {
+    for (const note of notes)
+      saved.set(note.id, note)
+    return { success: true, data: [...saved.values()] }
+  })
 })
 afterEach(() => vi.useRealTimers())
 
@@ -259,6 +264,16 @@ describe('hai notes transport', () => {
     expect(push).not.toHaveBeenCalled()
   })
 
+  it.each(['pull', 'push'])('rejects rows belonging to another account during %s', async (phase) => {
+    const wrongOwner = createRemoteRow({ user_id: 'another-user' })
+    const response = phase === 'pull' ? list : push
+    response.mockResolvedValue({ success: true, data: [wrongOwner] })
+    const local = createLocalNote({ sync: { dirty: true, lastSyncedAt: null } })
+    await expect(syncModule.performFullSync([local], 'user-1')).rejects.toThrow(/owner/i)
+    if (phase === 'pull')
+      expect(push).not.toHaveBeenCalled()
+  })
+
   it('propagates pull failure and never pushes a stale local version', async () => {
     list.mockResolvedValue({ success: false, error: { message: 'Offline' } })
     await expect(syncModule.performFullSync([createLocalNote()], 'user-1')).rejects.toThrow('Offline')
@@ -269,6 +284,13 @@ describe('hai notes transport', () => {
     push.mockResolvedValue({ success: false, error: { message: 'Timeout' } })
     const local = createLocalNote({ sync: { dirty: true, lastSyncedAt: null } })
     await expect(syncModule.performFullSync([local], 'user-1')).rejects.toThrow('Timeout')
+    expect(local.sync.dirty).toBe(true)
+  })
+
+  it('keeps an unacknowledged note dirty when a successful reply omits it', async () => {
+    push.mockResolvedValue({ success: true, data: [] })
+    const local = createLocalNote({ sync: { dirty: true, lastSyncedAt: null } })
+    await expect(syncModule.performFullSync([local], 'user-1')).rejects.toThrow('acknowledge')
     expect(local.sync.dirty).toBe(true)
   })
 

@@ -1,6 +1,6 @@
 name: Build Desktop Platforms
 
-# PR 构建普通安装包；发布时按公开配置可选生成五平台签名更新包。
+# PR 构建普通安装包，发布时每个桌面目标同时准备签名更新。
 permissions:
   contents: read
 
@@ -162,27 +162,28 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           ASSET_BASE_URL: https://github.com/${{ github.repository }}/releases/download/v${{ env.SEMVER }}/
-        run: node .github/scripts/desktop-updates.mjs sign "${{ matrix.platform }}" "${{ matrix.updater_arch || matrix.arch }}" "$SEMVER" "apps/ai-ask-desktop/src-tauri/target/${{ matrix.target }}/release/bundle" "updater-${{ matrix.platform }}-${{ matrix.arch }}" "$ASSET_BASE_URL"
+        run: node .github/scripts/desktop-updates.mjs sign "${{ matrix.platform }}" "${{ matrix.updater_arch || matrix.arch }}" "$SEMVER" "apps/ai-ask-desktop/src-tauri/target/${{ matrix.target }}/release/bundle" desktop-artifacts "$ASSET_BASE_URL"
 
-      - name: Upload signed updater artifacts
-        if: ${{ steps.updater.outputs.enabled == 'true' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: updater-${{ matrix.platform }}-${{ matrix.arch }}-${{ env.SEMVER }}
-          path: updater-${{ matrix.platform }}-${{ matrix.arch }}/*
-          if-no-files-found: error
-          retention-days: 5
+      - name: Collect desktop installers
+        shell: bash
+        env:
+          BUNDLE_DIR: apps/ai-ask-desktop/src-tauri/target/${{ matrix.target }}/release/bundle
+          SIGNED: ${{ steps.updater.outputs.enabled }}
+        run: |
+          shopt -s nullglob
+          mkdir -p desktop-artifacts
+          installers=("$BUNDLE_DIR"/deb/*.deb "$BUNDLE_DIR"/dmg/*.dmg)
+          if [[ "$SIGNED" != true ]]; then
+            installers+=("$BUNDLE_DIR"/nsis/*.exe "$BUNDLE_DIR"/appimage/*.AppImage)
+          fi
+          if (( ${#installers[@]} )); then
+            cp -- "${installers[@]}" desktop-artifacts/
+          fi
 
-      # Upload artifacts
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          # Keep artifact name showing original SemVer across all platforms
           name: ${{ matrix.platform }}-${{ matrix.arch }}-${{ env.SEMVER }}
-          path: |
-            apps/ai-ask-desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
-            apps/ai-ask-desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
-            apps/ai-ask-desktop/src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
-            apps/ai-ask-desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          path: desktop-artifacts/
           if-no-files-found: error
           retention-days: 5

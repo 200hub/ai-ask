@@ -1,6 +1,7 @@
 import type { SyncedNoteRow } from 'ai-ask-contract'
 import type { PlatformConfigProfile } from 'ai-ask-shared/platform-config-sync'
 import { noteRowSchema } from 'ai-ask-contract'
+import { verifyNoteOwners } from 'ai-ask-shared/note-sync'
 import { seedPlatformConfigProfile } from 'ai-ask-shared/platform-config-sync'
 import { BUILT_IN_AI_PLATFORMS } from 'ai-ask-shared/platforms'
 
@@ -98,15 +99,36 @@ export function saveLocalNote(draft: NoteDraft, userId: string, existing?: Local
   }
 }
 
+/** 手机编辑器只修改这些字段；桌面的窗口显隐可以和手机编辑同时生效。 */
+export function sameNoteDraft(left: SyncedNoteRow, right: SyncedNoteRow): boolean {
+  return left.title === right.title && left.content === right.content && left.color === right.color
+    && (left.bounds.kind ?? 'markdown') === (right.bounds.kind ?? 'markdown')
+}
+
 /** 更新同步期间仍可编辑。较新的本地写入继续待同步，墓碑禁止旧设备复活记录。 */
-export function mergeSyncedNotes(local: readonly LocalNote[], remote: readonly SyncedNoteRow[], userId: string): LocalNote[] {
+export function mergeSyncedNotes(local: readonly LocalNote[], remote: readonly SyncedNoteRow[], userId: string, sent: readonly LocalNote[] = local): LocalNote[] {
+  verifyNoteOwners(remote, userId)
   const notes = new Map(local.map(note => [note.id, note]))
+  const snapshot = sent === local ? notes : new Map(sent.map(note => [note.id, note]))
   for (const row of remote) {
-    if (row.user_id !== userId)
-      throw new Error('Sync response owner mismatch')
     const existing = notes.get(row.id)
-    if (existing && row.deleted_at === null && (existing.deleted_at !== null || existing.updated_at > row.updated_at))
+    const before = snapshot.get(row.id)
+    if (existing?.dirty && existing.deleted_at === null && before && existing !== before && (row.deleted_at !== null || !sameNoteDraft(existing, row))) {
+      // 原版本获确认后再补传新编辑。两端都改过正文或远端已删除时，独立保留本机草稿。
+      if (row.deleted_at === null && sameNoteDraft(before, row) && row.updated_at < Number.MAX_SAFE_INTEGER) {
+        notes.set(row.id, {
+          ...existing,
+          bounds: { ...existing.bounds, visible: row.bounds.visible ?? existing.bounds.visible },
+          updated_at: Math.max(existing.updated_at, row.updated_at + 1),
+        })
+        continue
+      }
+      const copy = saveLocalNote({ ...existing, kind: existing.bounds.kind ?? 'markdown' }, userId)
+      notes.set(copy.id, copy)
+    }
+    else if (existing && row.deleted_at === null && (existing.deleted_at !== null || existing.updated_at > row.updated_at)) {
       continue
+    }
     notes.set(row.id, { ...row, dirty: false })
   }
   return [...notes.values()]

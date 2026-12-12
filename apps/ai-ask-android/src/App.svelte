@@ -46,6 +46,11 @@
   }
 
   function goBack() {
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')
+    if (dialog) {
+      dialog.close()
+      return
+    }
     if ((tab === 'notes' && notes?.back()) || (tab === 'models' && models?.back()))
       return
     if (tab !== 'models') {

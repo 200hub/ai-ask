@@ -44,3 +44,11 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+// Hai 按本次生成的 APK 归档；同一份源码连续构建时只需重新执行最后的打包任务。
+def haiBuildId = providers.environmentVariable('HAI_BUILD_ID')
+if (haiBuildId.isPresent()) {
+    tasks.matching { it.name in ['packageDebug', 'packageRelease'] }.configureEach {
+        inputs.property('haiBuildId', haiBuildId)
+    }
+}

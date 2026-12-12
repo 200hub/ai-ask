@@ -9,7 +9,7 @@ import process from 'node:process'
 import test, { after, before } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { parseDocument } from 'yaml'
-import { compareVersions, configure, merge, planChannelUpdate, sign, validateReleaseConfiguration } from './desktop-updates.mjs'
+import { compareVersions, configure, merge, planChannelUpdate, shouldMakeLatest, sign, stageRelease, validateReleaseConfiguration } from './desktop-updates.mjs'
 
 const version = '2.4.0-beta.3+build.7'
 const assetBaseUrl = `https://github.com/example/ai-ask/releases/download/v${version}/`
@@ -86,8 +86,15 @@ async function channelScenario() {
     const feedFile = join(directory, `channel-${selectedVersion}.json`)
     await merge(directories, selectedVersion, feedFile, key)
     const feed = JSON.parse(await readFile(feedFile, 'utf8'))
+    if (index === 0) {
+      // 已安装的旧版本使用原始更新包名和单独的签名附件。
+      for (const folder of directories) {
+        const fragment = JSON.parse(await readFile(join(folder, 'latest.json'), 'utf8'))
+        Object.assign(feed.platforms, fragment.platforms)
+      }
+    }
     feeds.push(feed)
-    const assets = Object.values(feed.platforms).flatMap(artifact => [artifact.url, `${artifact.url}.sig`])
+    const assets = Object.values(feed.platforms).flatMap(artifact => index === 0 ? [artifact.url, `${artifact.url}.sig`] : [artifact.url])
     assets.push(`https://github.com/example/ai-ask/releases/download/v${selectedVersion}/latest.json`)
     releases.push({ tag_name: `v${selectedVersion}`, draft: false, assets: assets.map(url => ({ name: decodeURIComponent(basename(new URL(url).pathname)), size: 1, state: 'uploaded', browser_download_url: url })) })
   }
@@ -157,6 +164,20 @@ test('orders prerelease versions by SemVer rather than lexical text or build met
   assert.throws(() => compareVersions('1.0.0-beta.01', '1.0.0'), /SemVer/)
 })
 
+test('marks a new beta as Latest without allowing backfills or equal-precedence versions to replace it', () => {
+  const releases = [
+    { tag_name: 'v1.0.0-beta.9', draft: false, prerelease: true },
+    { tag_name: 'v1.0.0-beta.11', draft: true },
+    { tag_name: 'desktop-updates', draft: false },
+    { tag_name: 'varchive', draft: false },
+  ]
+  assert.equal(shouldMakeLatest('1.0.0-beta.10', releases), true)
+  releases.push({ tag_name: 'v1.0.0-beta.10', draft: false, prerelease: false })
+  assert.equal(shouldMakeLatest('1.0.0-beta.2', releases), false)
+  assert.equal(shouldMakeLatest('1.0.0-beta.10+another', releases), false)
+  assert.equal(shouldMakeLatest('1.0.0', releases), true)
+})
+
 test('advances a complete signed prerelease, skips late and repeated builds, and never changes application tags', async () => {
   const scenario = await channelScenario()
   const options = { candidate: scenario.feeds[1], current: scenario.feeds[0], releases: scenario.releases.slice(0, 2), sourceSha: scenario.sources[1], repository: 'example/ai-ask', key, gitDirectory: scenario.gitDirectory }
@@ -179,15 +200,21 @@ test('rejects a wrong source SHA, divergent newer source, or incomplete public a
   const incomplete = structuredClone(options.releases)
   incomplete[1].assets.pop()
   assert.throws(() => planChannelUpdate({ ...options, releases: incomplete }), /must be public/)
+  const missingBinary = structuredClone(options.releases)
+  missingBinary[1].assets = missingBinary[1].assets.filter(asset => !asset.name.endsWith('x64-setup.exe'))
+  assert.throws(() => planChannelUpdate({ ...options, releases: missingBinary }), /must be public/)
   const draft = structuredClone(options.releases)
   draft[1].draft = true
   assert.throws(() => planChannelUpdate({ ...options, releases: draft }), /must be public/)
 })
 
-test('signs fixture bytes with the official CLI, packs each Mac app, and merges five unique versioned assets', async () => {
+test('publishes seven installers, two Mac update archives and one signed feed from five desktop builds', async () => {
   signedDirectories = []
+  const root = join(directory, 'workflow-artifacts')
   for (const [platform, arch] of targets) {
     const options = await fixture(platform, arch)
+    const matrixArch = platform === 'macos' && arch === 'x64' ? 'intel' : arch
+    options.outputDirectory = join(root, `${platform}-${matrixArch}-${version}`)
     await sign(options)
     signedDirectories.push(options.outputDirectory)
     const manifest = JSON.parse(await readFile(join(options.outputDirectory, 'latest.json'), 'utf8'))
@@ -198,15 +225,34 @@ test('signs fixture bytes with the official CLI, packs each Mac app, and merges 
     if (platform === 'macos') {
       const listing = execFileSync('tar', ['-tzf', join(options.outputDirectory, name)], { encoding: 'utf8', windowsHide: true })
       assert.match(listing, /AIAsk\.app\/Contents\/MacOS\/AIAsk/)
+      await writeFile(join(options.outputDirectory, 'AI Ask.dmg'), 'Mac installer')
     }
+    if (platform === 'linux')
+      await writeFile(join(options.outputDirectory, 'AI Ask.deb'), 'Debian installer')
   }
-  const output = join(directory, 'latest.json')
-  await merge(signedDirectories, version, output, key)
-  const manifest = JSON.parse(await readFile(output, 'utf8'))
+  const apkFolder = join(root, `android-apk-${version}`)
+  const apk = `ai-ask-android-debug-${version}.apk`
+  await mkdir(apkFolder)
+  await writeFile(join(apkFolder, apk), 'Android debug installer')
+  const output = join(directory, 'public-assets')
+  const notes = await stageRelease(root, output, version, 'example/ai-ask', key)
+  const manifest = JSON.parse(await readFile(join(output, 'latest.json'), 'utf8'))
   assert.equal(manifest.version, version)
   assert.deepEqual(Object.keys(manifest.platforms).sort(), ['darwin-aarch64', 'darwin-x86_64', 'linux-x86_64', 'windows-aarch64', 'windows-x86_64'])
   assert.equal(new Set(Object.values(manifest.platforms).map(artifact => artifact.url)).size, 5)
-  assert.equal((await readdir(directory)).some(name => name.endsWith('.sig')), false)
+  const installers = [apk, ...['x64-setup.exe', 'arm64-setup.exe', 'amd64.AppImage', 'amd64.deb', 'x64.dmg', 'aarch64.dmg'].map(suffix => `AI.Ask_${version}_${suffix}`)]
+  const archives = ['x64', 'arm64'].map(arch => `ai-ask-updater-macos-${arch}-${version}.app.tar.gz`)
+  assert.deepEqual((await readdir(output)).sort(), [...installers, ...archives, 'latest.json'].sort())
+  assert.deepEqual([...notes.matchAll(/\]\((https:\/\/[^)]+)\)/g)].map(match => decodeURIComponent(basename(new URL(match[1]).pathname))).sort(), installers.sort())
+  for (const folder of signedDirectories) {
+    const signed = JSON.parse(await readFile(join(folder, 'latest.json'), 'utf8'))
+    const [[target, before]] = Object.entries(signed.platforms)
+    const after = manifest.platforms[target]
+    assert.equal(after.signature, before.signature)
+    assert.deepEqual(await readFile(join(output, decodeURIComponent(basename(new URL(after.url).pathname)))), await readFile(join(folder, decodeURIComponent(basename(new URL(before.url).pathname)))))
+  }
+  await rm(join(apkFolder, apk))
+  await assert.rejects(stageRelease(root, join(directory, 'missing-apk'), version, 'example/ai-ask', key), /android-apk/)
 })
 
 test('fails without signing credentials, on an unsupported target, or with a mismatched key without emitting a feed', async () => {
@@ -263,7 +309,7 @@ test('rejects artifact and trusted-comment tampering, and refuses asset path tra
   }
 })
 
-test('keeps PR builds secret-free, signs only release steps, and uploads installer and updater artifacts separately', async () => {
+test('keeps PR builds secret-free, uploads one artifact per target and publishes a regular GitHub Release', async () => {
   const load = async (name) => {
     const document = parseDocument(await readFile(fileURLToPath(new URL(`../workflows/${name}.yml`, import.meta.url)), 'utf8'))
     assert.deepEqual(document.errors, [])
@@ -287,9 +333,9 @@ test('keeps PR builds secret-free, signs only release steps, and uploads install
   const configured = steps.find(step => step.id === 'updater')
   assert.match(configured.if, /signed_updates.*pull_request/)
   const normal = steps.find(step => step.name === 'Upload build artifacts')
-  const signed = steps.find(step => step.name === 'Upload signed updater artifacts')
-  assert.equal(normal.with.path.includes('updater-'), false)
-  assert.ok(signed.with.name.startsWith('updater-'))
+  assert.equal(normal.with.path, 'desktop-artifacts/')
+  assert.equal(steps.filter(step => step.uses?.startsWith('actions/upload-artifact@')).length, 1)
+  assert.match(steps.find(step => step.name === 'Collect desktop installers').run, /if \[\[ "\$SIGNED" != true \]\]/)
   assert.equal(release.jobs.desktop.with.signed_updates, true)
   assert.equal(Object.keys(release.jobs.desktop.secrets).length, 2)
   assert.equal(mobile.permissions.contents, 'read')
@@ -306,11 +352,19 @@ test('keeps PR builds secret-free, signs only release steps, and uploads install
   assert.deepEqual(release.jobs.android.with, { source_sha: release.jobs.desktop.with.source_sha, enable_android: true })
   assert.equal(release.jobs.android.secrets, undefined)
   assert.deepEqual(release.jobs.publish.needs, ['prepare', 'desktop', 'android'])
-  const publish = release.jobs.publish.steps.find(step => step.name === 'Check installers and publish').run
-  assert.ok(publish.indexOf('gh release upload "$TAG"') < publish.indexOf('gh release upload "$TAG" artifacts/latest.json'))
-  assert.match(publish, /artifacts\/windows-x64-\$version/)
-  assert.match(publish, /artifacts\/macos-intel-\$version/)
-  assert.match(publish, /require_installer 'Android debug APK' "artifacts\/android-apk-\$version\/ai-ask-android-debug-\$version\.apk"/)
+  assert.deepEqual(release.on.push.tags, ['v*.*.*'])
+  assert.equal(release.jobs.publish.concurrency.group, 'publish-application-release')
+  assert.equal(release.jobs.publish.concurrency.queue, 'max')
+  const stage = release.jobs.publish.steps.find(step => step.name === 'Verify and stage public release assets').run
+  assert.match(stage, /stage-release artifacts release-assets/)
+  const publish = release.jobs.publish.steps.find(step => step.name === 'Publish application release').run
+  assert.match(publish, /gh release create "\$TAG" --target "\$SOURCE_SHA" --draft/)
+  assert.match(publish, /--notes-file release-downloads.md/)
+  assert.match(publish, /--draft=false --prerelease=false --latest="\$latest"/)
+  assert.match(publish, /desktop-updates\.mjs make-latest/)
+  assert.match(publish, /releases\/latest/)
+  assert.ok(publish.indexOf('gh release upload "$TAG" release-assets/*') < publish.indexOf('--draft=false'))
+  assert.equal(publish.includes('git push'), false)
   const channel = release.jobs['update-channel']
   assert.deepEqual(channel.needs, ['prepare', 'publish'])
   assert.equal(channel.concurrency.group, 'desktop-updates-channel')

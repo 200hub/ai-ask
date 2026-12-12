@@ -7,8 +7,10 @@
  * - `bounds` 仅在设备本地保存
  * - 使用 Hai Framework IAM 与同步服务进行云端同步
  */
-export type DesktopNoteColor = 'sunny' | 'mint' | 'sky' | 'lavender' | 'rose' | 'slate'
-export type DesktopNoteKind = 'markdown' | 'todo'
+import type { SyncedNoteRow } from 'ai-ask-contract'
+
+export type DesktopNoteColor = SyncedNoteRow['color']
+export type DesktopNoteKind = NonNullable<SyncedNoteRow['bounds']['kind']>
 
 /**
  * 逻辑像素位置和大小。带 monitor 时，位置相对于该显示器的工作区。
@@ -66,17 +68,7 @@ export interface DesktopNotePatch {
 /**
  * Hai 同步服务便签行结构
  */
-export interface DesktopNoteRow {
-  id: string
-  user_id: string
-  title: string
-  content: string
-  color: string
-  bounds: Partial<DesktopNoteBounds> & { visible?: boolean, kind?: DesktopNoteKind }
-  created_at: number
-  updated_at: number
-  deleted_at: number | null
-}
+export type DesktopNoteRow = SyncedNoteRow & { bounds: Partial<DesktopNoteBounds> }
 
 /**
  * 同步结果

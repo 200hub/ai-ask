@@ -1,15 +1,17 @@
 import type { PlatformConfigRow } from 'ai-ask-contract'
+import type { PlatformConfigProfile } from 'ai-ask-shared/platform-config-sync'
+import type { DesktopNoteTodoPreferences } from 'ai-ask-shared/todo'
 import type { AppConfig, ProxyConfig } from '../types/config'
 import type { DesktopNote, DesktopNoteBounds, DesktopNoteColor, DesktopNotePatch, DesktopNoteSyncState } from '../types/desktop-note'
 import type { AIPlatform, TranslationPlatform } from '../types/platform'
-import type { DesktopNoteTodoPreferences } from './desktop-note-todo'
-import type { PlatformConfigProfile } from './platform-config-sync'
 /**
  * 存储工具类 - 用于配置的持久化
  */
 import { core } from '@h-ai/core'
 import { invoke } from '@tauri-apps/api/core'
 import { Store } from '@tauri-apps/plugin-store'
+import { mergePlatformConfigRows, recordPlatformConfigChanges, samePlatformFields, seedPlatformConfigProfile } from 'ai-ask-shared/platform-config-sync'
+import { normalizeDesktopNoteTodoPreferences } from 'ai-ask-shared/todo'
 import { DEFAULT_CONFIG } from '../types/config'
 import {
   BUILT_IN_AI_PLATFORMS,
@@ -21,9 +23,7 @@ import {
   HAI_SYNC,
 } from './constants'
 import { normalizeDesktopNoteBounds, normalizeStoredDesktopNoteBounds } from './desktop-note-bounds'
-import { normalizeDesktopNoteTodoPreferences } from './desktop-note-todo'
 import { logger } from './logger'
-import { mergePlatformConfigRows, recordPlatformConfigChanges, samePlatformFields, seedPlatformConfigProfile } from './platform-config-sync'
 
 /**
  * 配置存储键
@@ -33,7 +33,6 @@ const STORAGE_KEYS = {
   AI_PLATFORMS: 'ai_platforms',
   PLATFORM_CONFIG_SYNC: 'ai_platform_sync',
   TRANSLATION_PLATFORMS: 'translation_platforms',
-  CUSTOM_PLATFORMS: 'custom_platforms',
   DESKTOP_NOTES: 'desktop_notes',
 }
 const NOTE_BOUNDS_PREFIX = 'note_bounds_'
@@ -48,10 +47,6 @@ function normalizeDesktopNoteColor(value: unknown): DesktopNoteColor {
   }
 
   return DESKTOP_NOTES.DEFAULT_COLOR as DesktopNoteColor
-}
-
-function normalizeNoteBounds(value: unknown): DesktopNoteBounds {
-  return normalizeDesktopNoteBounds(value)
 }
 
 function normalizeDesktopNoteSync(value: unknown): DesktopNoteSyncState {
@@ -91,7 +86,7 @@ function createDefaultDesktopNote(partial?: Partial<DesktopNote>): DesktopNote {
     ...(partial?.kind === 'todo' ? { kind: 'todo' } : {}),
     color: normalizeDesktopNoteColor(partial?.color),
     visible: partial?.visible ?? true,
-    bounds: normalizeNoteBounds(partial?.bounds),
+    bounds: normalizeDesktopNoteBounds(partial?.bounds),
     createdAt: partial?.createdAt ?? now,
     updatedAt: partial?.updatedAt ?? now,
     deletedAt,
