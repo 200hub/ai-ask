@@ -1,4 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/app_mark"
-    android:inset="22dp" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- 复用桌面 AI Ask 的问号和底座轮廓，外框由启动器裁切。 -->
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.88" android:scaleY="0.88">
+        <path android:pathData="M36,45 C36,33 44,26 55,26 C67,26 75,33 75,43 C75,50 71,54 64,57 C57,60 54,62 54,65"
+            android:strokeWidth="7.5" android:strokeLineCap="round">
+            <aapt:attr name="android:strokeColor">
+                <gradient android:startX="37" android:startY="29" android:endX="70" android:endY="59"
+                    android:startColor="#38D4FF" android:endColor="#9670FF" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M49.8,74 A4.2,4.2 0,1 1,58.2 74 A4.2,4.2 0,1 1,49.8 74"
+            android:fillColor="#45CDFC" />
+        <path android:pathData="M32,59 Q28,65 28,70 Q28,74 32,74 L42,74 M76,59 Q80,65 80,70 Q80,74 76,74 L66,74"
+            android:strokeWidth="4.8" android:strokeLineCap="round" android:strokeColor="#319CFF" />
+    </group>
+</vector>
