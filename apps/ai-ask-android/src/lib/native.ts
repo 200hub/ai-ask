@@ -1,5 +1,27 @@
 import type { PluginListenerHandle } from '@capacitor/core'
+import type { notePreviews } from './home'
 import { registerPlugin } from '@capacitor/core'
+
+/** 仅当前工作区可响应的组件点击。 @example { owner: '', id: 'example' } */
+export interface WidgetTarget {
+  /** 本地库为空串，已登录时为包含服务端的账号归属。 */
+  owner: string
+  /** 绑定的便签编号，失效时为空。 */
+  id: string
+  /** 组件中实际展示的版本。 */
+  version: number
+  /** 显示详情或操作单个任务。 */
+  action: 'open' | 'edit' | 'add' | 'toggle'
+  /** 未排序的任务位置。 */
+  index: number
+}
+
+/** 原生组件只接收摘要，点击事件不携带正文。 @example NoteWidgets.publish({ owner: '', notes: [] }) */
+export const NoteWidgets = registerPlugin<{
+  publish: (snapshot: { owner: string, locale: string, notes: ReturnType<typeof notePreviews> }) => Promise<void>
+  addListener: (event: 'openNote', handle: (target: WidgetTarget) => void) => Promise<PluginListenerHandle>
+  overlay: (options: { visible: boolean }) => Promise<void>
+}>('NoteWidgets')
 
 /** 独立网页视图的位置按宿主可视宽度换算。 @example ModelPage.hide() */
 export const ModelPage = registerPlugin<{

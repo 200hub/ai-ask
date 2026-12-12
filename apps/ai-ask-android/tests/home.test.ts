@@ -1,6 +1,6 @@
 import { BUILT_IN_AI_PLATFORMS } from 'ai-ask-shared/platforms'
 import { expect, it } from 'vitest'
-import { modelOrder, recentModels, toggleContent } from '../src/lib/home'
+import { modelOrder, notePreviews, recentModels, taskContent, toggleContent } from '../src/lib/home'
 import { saveLocalNote } from '../src/lib/library'
 
 const todo = saveLocalNote({
@@ -28,4 +28,35 @@ it('changes just the chosen checkbox, preserving desktop formatting, metadata an
   expect(toggleContent(todo, 0)).toBe(todo.content.replace('[x]', '[ ]'))
   expect(() => toggleContent(todo, 2)).toThrow()
   expect(() => toggleContent(ordinary, 0)).toThrow()
+})
+
+it('keeps a child attached to its parent under both sort modes and uses original indexes for edits', () => {
+  const clean = { ...todo, content: todo.content.split('\r\n备注')[0] }
+  const content = taskContent(clean, { action: 'add', text: '先办', priority: 'high', deadline: '2026-12-22' })
+  const preview = notePreviews([{ ...todo, content }])[0]
+  expect(preview.priority).toEqual([2, 0, 1])
+  expect(preview.deadline).toEqual([2, 0, 1])
+  const edited = taskContent({ ...todo, content }, { action: 'edit', index: 2, text: '先确认', priority: 'low', deadline: '2026-12-31' })
+  expect(edited).toContain('- [ ] 先确认\n  <!-- ai-ask:todo {"priority":"low","deadline":"2026-12-31"} -->')
+  expect(taskContent({ ...todo, content: edited }, { action: 'delete', index: 0 })).toBe('- [ ] 先确认\n<!-- ai-ask:todo {"priority":"low","deadline":"2026-12-31"} -->')
+  expect(() => taskContent(clean, { action: 'add', text: '  ' })).toThrow()
+  expect(() => taskContent(todo, { action: 'delete', index: 0 })).toThrow()
+})
+
+it('only sends live, bounded note previews to the launcher without any sync fields', () => {
+  const previews = notePreviews([todo, ordinary, { ...todo, id: 'gone', deleted_at: 1 }])
+  expect(previews).toHaveLength(2)
+  expect(previews.find(row => row.id === todo.id)).toMatchObject({
+    id: todo.id,
+    version: todo.updated_at,
+    title: '出发',
+    kind: 'todo',
+    color: 'mint',
+    text: '☑ 打包\n  ☐ 雨伞',
+    progress: '1/2',
+    tasks: [{ text: '打包', completed: true }, { text: '雨伞', depth: 1, completed: false }],
+  })
+  expect(previews.find(row => row.id === ordinary.id)?.text).toBe('北京站\n上午')
+  expect(JSON.stringify(previews)).not.toContain('private-id')
+  expect(notePreviews([{ ...ordinary, content: '字'.repeat(10000) }])[0].text.length).toBeLessThan(1000)
 })

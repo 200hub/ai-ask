@@ -25,6 +25,27 @@
 
         </activity>
 
+        <activity android:name=".WidgetSortActivity" android:exported="false"
+            android:taskAffinity="" android:excludeFromRecents="true"
+            android:theme="@style/Theme.AppCompat.DayNight.Dialog.Alert" />
+        <service android:name=".WidgetTasksService"
+            android:permission="android.permission.BIND_REMOTEVIEWS"
+            android:exported="false" />
+        <receiver android:name=".NoteWidgetProvider"
+            android:label="@string/widget_name"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/note_widget_info" />
+        </receiver>
+        <activity android:name=".NoteWidgetConfigureActivity"
+            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
     </application>
 
     <uses-permission android:name="android.permission.INTERNET" />

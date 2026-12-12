@@ -1,11 +1,15 @@
 <script lang='ts'>
+  import type { WidgetTarget } from '$lib/native'
   import type { PluginListenerHandle } from '@capacitor/core'
   import type { Locale } from 'ai-ask-shared/i18n'
   import { errorText, getData } from '$lib/cloud'
   import CloudSettings from '$lib/CloudSettings.svelte'
   import { MOBILE } from '$lib/constants'
+  import { notePreviews } from '$lib/home'
   import ModelPlatforms from '$lib/ModelPlatforms.svelte'
+  import { NoteWidgets } from '$lib/native'
   import NotesPage from '$lib/NotesPage.svelte'
+  import WidgetTask from '$lib/WidgetTask.svelte'
   import { Workspace } from '$lib/workspace.svelte'
   import { App as NativeApp } from '@capacitor/app'
   import { capacitor } from '@h-ai/capacitor'
@@ -23,8 +27,11 @@
   let tab = $state<(typeof tabs)[number]['id']>('notes')
   let loadError = $state('')
   let noteId = $state('')
+  let widgetError = $state(false)
   let foreground = $state(!document.hidden)
   let nativeActive = $state(true)
+  let taskRequest = $state.raw<WidgetTarget>()
+  let taskSheet = $state<WidgetTask>()
   const watchedScope = $derived(foreground && nativeActive && workspace.ready ? workspace.scope : null)
   let models: ModelPlatforms | undefined = $state()
 
@@ -53,6 +60,10 @@
   }
 
   async function goBack() {
+    if (taskRequest) {
+      taskSheet?.back()
+      return
+    }
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')
     if (dialog) {
       dialog.close()
@@ -69,6 +80,58 @@
 
   $effect(() => {
     document.documentElement.lang = i18n.locale.get()
+  })
+
+  $effect(() => {
+    if (!workspace.ready || !capacitor.isNative())
+      return
+    // 单任务 Activity 冷启动时，原生侧会保留事件，直到工作区归属确认。
+    const handle = NoteWidgets.addListener('openNote', (target) => {
+      navigate('notes')
+      taskRequest = undefined
+      if (target.owner !== (workspace.scope ?? ''))
+        return
+      if (target.action === 'open')
+        noteId = target.id
+      else
+        taskRequest = target
+    })
+    return () => {
+      void handle.then(listener => listener.remove())
+    }
+  })
+
+  $effect(() => {
+    if (taskRequest && taskRequest.owner !== (workspace.scope ?? ''))
+      taskRequest = undefined
+  })
+
+  $effect(() => {
+    if (capacitor.isNative())
+      void NoteWidgets.overlay({ visible: Boolean(taskRequest) })
+  })
+
+  async function closeTask() {
+    const closing = taskRequest
+    try {
+      await NativeApp.minimizeApp()
+    }
+    finally {
+      if (closing === taskRequest)
+        taskRequest = undefined
+    }
+  }
+
+  $effect(() => {
+    if (!workspace.ready || !capacitor.isNative())
+      return
+    const owner = workspace.scope ?? ''
+    const notes = notePreviews(workspace.library.notes)
+    void NoteWidgets.publish({ owner, notes, locale: i18n.locale.get() }).then(() => {
+      widgetError = false
+    }, () => {
+      widgetError = true
+    })
   })
 
   $effect(() => {
@@ -100,41 +163,48 @@
   })
 </script>
 
-<div class='app-shell'>
-  {#if tab !== 'models'}
-    <header class='brand-bar'>
-      <img src='./favicon.png' alt='' width='30' height='30' />
-      <span>{MOBILE.title}</span>
-      {#if workspace.account}
-        <div class='brand-status' aria-label={t(workspace.syncError ? 'android.sync.syncFailed' : 'android.sync.connected')}>
-          <Cloud size={18} />
-          <span class:warn={workspace.syncError}> </span>
-        </div>
-      {/if}
-    </header>
-  {/if}
-
-  <main class='page' class:models-page={tab === 'models'}>
-    {#if loadError}
-      <p class='notice error' role='alert'>{loadError}</p>
-      <button class='secondary' onclick={initialize}>{t('android.retry')}</button>
-    {:else if !workspace.ready}
-      <p class='notice' role='status'>{t('android.loading')}</p>
-    {:else if tab === 'models'}
-      <ModelPlatforms {workspace} bind:this={models} />
-    {:else if tab === 'notes'}
-      <NotesPage {workspace} bind:noteId onsync={() => navigate('sync')} />
-    {:else}
-      <CloudSettings {workspace} {setLocale} />
+{#if taskRequest}
+  {#key taskRequest}
+    <WidgetTask bind:this={taskSheet} request={taskRequest} {workspace} close={closeTask} />
+  {/key}
+{:else}
+  <div class='app-shell'>
+    {#if tab !== 'models'}
+      <header class='brand-bar'>
+        <img src='./favicon.png' alt='' width='30' height='30' />
+        <span>{MOBILE.title}</span>
+        {#if workspace.account}
+          <div class='brand-status' aria-label={t(workspace.syncError ? 'android.sync.syncFailed' : 'android.sync.connected')}>
+            <Cloud size={18} />
+            <span class:warn={workspace.syncError}> </span>
+          </div>
+        {/if}
+      </header>
     {/if}
-  </main>
 
-  <nav class='bottom-nav' aria-label={t('android.navigation')}>
-    {#each tabs as item (item.id)}
-      <button type='button' class:active={tab === item.id} aria-current={tab === item.id ? 'page' : undefined} onclick={() => navigate(item.id)}>
-        <span><item.icon size={22} strokeWidth={1.9} /></span>
-        {t(item.label)}
-      </button>
-    {/each}
-  </nav>
-</div>
+    <main class='page' class:models-page={tab === 'models'}>
+      {#if loadError}
+        <p class='notice error' role='alert'>{loadError}</p>
+        <button class='secondary' onclick={initialize}>{t('android.retry')}</button>
+      {:else if !workspace.ready}
+        <p class='notice' role='status'>{t('android.loading')}</p>
+      {:else if tab === 'models'}
+        <ModelPlatforms {workspace} bind:this={models} />
+      {:else if tab === 'notes'}
+        {#if widgetError}<p class='notice error' role='alert'>{t('android.notes.widgetError')}</p>{/if}
+        <NotesPage {workspace} bind:noteId onsync={() => navigate('sync')} />
+      {:else}
+        <CloudSettings {workspace} {setLocale} />
+      {/if}
+    </main>
+
+    <nav class='bottom-nav' aria-label={t('android.navigation')}>
+      {#each tabs as item (item.id)}
+        <button type='button' class:active={tab === item.id} aria-current={tab === item.id ? 'page' : undefined} onclick={() => navigate(item.id)}>
+          <span><item.icon size={22} strokeWidth={1.9} /></span>
+          {t(item.label)}
+        </button>
+      {/each}
+    </nav>
+  </div>
+{/if}

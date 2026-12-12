@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">便签</string>
+    <string name="widget_choose">选择一张便签</string>
+    <string name="widget_empty">先打开 AI Ask，同步电脑端的便签。</string>
+    <string name="widget_missing">打开 AI Ask 同步，或重新选择便签。</string>
+    <string name="widget_todo">待办</string>
+    <string name="widget_note">便签</string>
+    <string name="widget_blank">空白便签</string>
+    <string name="widget_add">新增待办</string>
+    <string name="widget_toggle">切换完成状态</string>
+    <string name="widget_sort">排序方式</string>
+    <string-array name="widget_sort_modes">
+        <item>原顺序</item>
+        <item>优先级</item>
+        <item>截止日期</item>
+    </string-array>
+</resources>

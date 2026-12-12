@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Notes</string>
+    <string name="widget_choose">Choose a note</string>
+    <string name="widget_empty">Open AI Ask and sync your desktop notes first.</string>
+    <string name="widget_missing">Open AI Ask to sync or choose another note.</string>
+    <string name="widget_todo">To-do</string>
+    <string name="widget_note">Note</string>
+    <string name="widget_blank">Empty note</string>
+    <string name="widget_add">Add task</string>
+    <string name="widget_toggle">Toggle completion</string>
+    <string name="widget_sort">Sort tasks</string>
+    <string-array name="widget_sort_modes">
+        <item>Original order</item>
+        <item>Priority</item>
+        <item>Due date</item>
+    </string-array>
+</resources>

@@ -631,7 +631,16 @@
       "desktopHint": "Notes you create on your computer will appear here.",
       "loginHint": "Sign in with your desktop account to read notes and check off tasks.",
       "connect": "Sign in to sync",
-      "changed": "This list changed. Check it and try again."
+      "changed": "This list changed. Check it and try again.",
+      "widgetError": "Could not refresh home widgets. Reopen the app to retry.",
+      "addTask": "Add task",
+      "task": "Task name",
+      "confirmTask": "Delete this task?",
+      "chooseDate": "Choose date",
+      "deleteChildren": "Its subtasks will also be deleted.",
+      "required": "Enter a task name.",
+      "contentTooLong": "Shorten the note before saving.",
+      "legacy": "This list has additional content. Edit it on your computer first."
     },
     "colors": {
       "sunny": "Sunny",

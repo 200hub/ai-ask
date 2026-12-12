@@ -2,7 +2,8 @@ import type { AIPlatform } from 'ai-ask-shared/platforms'
 import type { DesktopNoteTodo } from 'ai-ask-shared/todo'
 import type { LocalNote } from './library'
 import { NOTE_SYNC_LIMITS } from 'ai-ask-contract'
-import { parseDesktopNoteTodos, removeDesktopNoteTodo, serializeDesktopNoteTodos } from 'ai-ask-shared/todo'
+import { i18n } from 'ai-ask-shared/i18n'
+import { getDesktopNoteTodoDepth, getVisibleDesktopNoteTodos, parseDesktopNoteTodos, removeDesktopNoteTodo, serializeDesktopNoteTodos } from 'ai-ask-shared/todo'
 import { AppError } from './cloud'
 
 /**
@@ -107,4 +108,36 @@ export function plainPreview(content: string): string {
     .replace(/\*\*|__|~~|\x60/g, '')
     .trim()
     .slice(0, 640)
+}
+
+/**
+ * 只给启动器当前可见的摘要，排除墓碑、归属、共同版本与同步字段。
+ * @param notes - 当前工作区便签
+ * @returns 桌面组件选择器和预览共用的数据
+ * @example notePreviews(workspace.library.notes)
+ */
+export function notePreviews(notes: LocalNote[]) {
+  return notes.filter(note => note.deleted_at === null).sort((a, b) => b.updated_at - a.updated_at).map((note) => {
+    const kind = note.bounds.kind ?? 'markdown'
+    const tasks = kind === 'todo' ? parseDesktopNoteTodos(note.content) : null
+    const text = tasks
+      ? tasks.slice(0, 20).map(item => '  '.repeat(getDesktopNoteTodoDepth(item)) + (item.completed ? '☑ ' : '☐ ') + item.text.slice(0, 160)).join('\n').slice(0, 640)
+      : plainPreview(note.content)
+    return {
+      id: note.id,
+      version: note.updated_at,
+      kind,
+      title: note.title.slice(0, 120),
+      color: note.color,
+      text,
+      progress: tasks ? [tasks.filter(item => item.completed).length, tasks.length].join('/') : '',
+      tasks: tasks?.map(task => ({
+        ...task,
+        text: task.text.slice(0, 160),
+        marker: task.priority && i18n.t(`desktopNotes.todo.priorities.${task.priority}`),
+      })),
+      priority: tasks && getVisibleDesktopNoteTodos(tasks, { sort: 'priority', hideCompleted: false }).map(row => row.index),
+      deadline: tasks && getVisibleDesktopNoteTodos(tasks, { sort: 'deadline', hideCompleted: false }).map(row => row.index),
+    }
+  })
 }

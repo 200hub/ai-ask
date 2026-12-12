@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">メモ</string>
+    <string name="widget_choose">メモを選択</string>
+    <string name="widget_empty">AI Ask を開き、パソコンのメモを同期してください。</string>
+    <string name="widget_missing">AI Ask で同期するか、別のメモを選択してください。</string>
+    <string name="widget_todo">タスク</string>
+    <string name="widget_note">メモ</string>
+    <string name="widget_blank">空のメモ</string>
+    <string name="widget_add">タスクを追加</string>
+    <string name="widget_toggle">完了状態を切り替え</string>
+    <string name="widget_sort">並べ替え</string>
+    <string-array name="widget_sort_modes">
+        <item>元の順序</item>
+        <item>優先度</item>
+        <item>期限</item>
+    </string-array>
+</resources>

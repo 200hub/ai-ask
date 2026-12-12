@@ -631,7 +631,16 @@
       "desktopHint": "在电脑端创建便签后，这里会自动同步。",
       "loginHint": "用电脑端的同一账号登录，即可查看便签、勾选待办。",
       "connect": "登录同步",
-      "changed": "待办已更新，请核对后重试。"
+      "changed": "待办已更新，请核对后重试。",
+      "widgetError": "桌面小组件更新失败，请重新打开应用。",
+      "addTask": "新增待办",
+      "task": "任务名称",
+      "confirmTask": "删除这条待办？",
+      "chooseDate": "选择日期",
+      "deleteChildren": "下级任务也会一起删除。",
+      "required": "请输入任务名称。",
+      "contentTooLong": "内容过长，请缩短后保存。",
+      "legacy": "此清单含有其他内容，请先在电脑端整理后再修改。"
     },
     "colors": {
       "sunny": "太阳黄",
