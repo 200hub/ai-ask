@@ -44,6 +44,8 @@
   let draft = $state('')
   let childDraft = $state('')
   let editing = $state(false)
+  let quick = $state<{ index: number, original: DesktopNoteTodo, text: string }>()
+  let quickInput = $state<HTMLInputElement>()
   let addChildTo = $state<number | null>(null)
   let childParent: DesktopNoteTodo | undefined
   let viewEditButton = $state<HTMLButtonElement>()
@@ -69,15 +71,49 @@
     timeZone: 'UTC',
   }))
 
-  async function startEditing() {
+  async function startEditing(index?: number) {
+    commitQuickEdit()
     editing = true
     await tick()
-    newItemInput?.focus()
+    const task = index === undefined ? newItemInput : listElement?.querySelector<HTMLInputElement>(`input[data-task-index="${index}"]`)
+    task?.focus()
+  }
+
+  async function editRow(index: number) {
+    const original = items[index]
+    quick = { index, original, text: original.text }
+    await tick()
+    quickInput?.focus()
+  }
+
+  function commitQuickEdit() {
+    const change = quick
+    quick = undefined
+    if (!change || change.text === change.original.text)
+      return
+    const { index, original, text } = change
+    const current = items[index]
+    if (current?.text === original.text && current.depth === original.depth) {
+      updateItem(index, { text })
+      return
+    }
+    // 远端已改写或移动原行时保留草稿，不能覆盖现在位于这个位置的任务。
+    onChange(serializeDesktopNoteTodos([...items, { ...original, text, depth: 0 }]))
+  }
+
+  function handleQuickKey(event: KeyboardEvent) {
+    if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape'))
+      return
+    event.preventDefault()
+    if (event.key === 'Escape')
+      quick = undefined
+    else
+      commitQuickEdit()
   }
 
   export function finishEditing() {
     // 原生拖拽期间也可能收到鼠标离开事件，需要先完成放置。
-    if (!editing || dragged) {
+    if ((!editing && !quick) || dragged) {
       return
     }
     flushDrafts()
@@ -93,14 +129,16 @@
   }
 
   function enterEditOnDoubleClick(event: MouseEvent) {
-    if (!editing && event.target instanceof Element
-      && !event.target.closest('input, label, button, a, select, textarea, [contenteditable]')) {
+    if (editing || !(event.target instanceof Element))
+      return
+    if (event.target.closest('.todo-text'))
+      void startEditing(quick?.index)
+    else if (!event.target.closest('input, label, button, a, select, textarea'))
       void startEditing()
-    }
   }
 
   function handleViewShortcut(event: KeyboardEvent) {
-    if (event.key === 'F2') {
+    if (!editing && !event.isComposing && event.key === 'F2' && !document.querySelector('dialog[open]')) {
       event.preventDefault()
       void startEditing()
     }
@@ -161,6 +199,7 @@
 
   /** 结束编辑或关闭窗口时，将未按回车提交的草稿写入待办列表。 */
   export function flushDrafts() {
+    commitQuickEdit()
     let nextItems: DesktopNoteTodo[] = takeChildDraft()
     if (draft.trim()) {
       nextItems = insertDesktopNoteTodos(nextItems, parseDesktopNoteTodoDraft(draft))
@@ -338,6 +377,8 @@
   }
 </script>
 
+<svelte:window onkeydown={handleViewShortcut} />
+
 <div class='todo-editor' role='group' aria-label={t('desktopNotes.todo.label')} data-editing={editing} ondblclick={enterEditOnDoubleClick}>
   {#if editing}
     <div class='todo-controls'>
@@ -380,8 +421,7 @@
       type='button'
       aria-keyshortcuts='Enter F2'
       bind:this={viewEditButton}
-      onclick={startEditing}
-      onkeydown={handleViewShortcut}
+      onclick={() => startEditing()}
     >{t('desktopNotes.todo.editList')}</button>
   {/if}
 
@@ -427,6 +467,7 @@
                 class='todo-text'
                 aria-label={t('desktopNotes.todo.edit')}
                 title={item.text}
+                data-task-index={index}
                 value={item.text}
                 oninput={event => updateItem(index, { text: event.currentTarget.value })}
               />
@@ -448,8 +489,29 @@
                 title={t('desktopNotes.todo.remove')}
                 onclick={() => removeItem(index)}
               ><X aria-hidden='true' /></button>
+            {:else if quick?.index === index}
+              <input
+                class='todo-text quick-edit'
+                aria-label={t('desktopNotes.todo.edit')}
+                bind:this={quickInput}
+                bind:value={quick.text}
+                onblur={commitQuickEdit}
+                onkeydown={handleQuickKey}
+              />
             {:else}
-              <span class='todo-text' title={item.text}>{item.text}</span>
+              <span
+                class='todo-text'
+                role='button'
+                tabindex='0'
+                title={item.text}
+                onclick={() => editRow(index)}
+                onkeydown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    void editRow(index)
+                  }
+                }}
+              >{item.text}</span>
             {/if}
           </div>
           {#if editing || item.priority || item.deadline}
