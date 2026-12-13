@@ -113,6 +113,8 @@ class DesktopNotesStore {
   private readRequested = false
   private editRevision = 0
   private noteEditRevisions = new Map<string, number>()
+  private localGeneration = 0
+  private platformGeneration = 0
   private unsubscribeLocal: (() => void) | null = null
   private platformStore?: typeof platformsStore
   private unsubscribePlatformChanges?: () => void
@@ -138,6 +140,14 @@ class DesktopNotesStore {
   /** 活跃（未软删除）便签 */
   get activeNotes(): DesktopNote[] {
     return this.notes.filter(note => note.deletedAt === null)
+  }
+
+  /** 当前服务和账号尚未确认的便签，含删除标记。 @example desktopNotesStore.hasPendingNotes */
+  get hasPendingNotes(): boolean {
+    if (!this.session.authenticated || !this.session.userId)
+      return false
+    const ownerId = this.getSyncOwnerId()
+    return this.notes.some(note => note.sync.dirty && (!note.sync.ownerId || note.sync.ownerId === ownerId))
   }
 
   /** 可见便签 */
@@ -169,27 +179,51 @@ class DesktopNotesStore {
 
   /** 主窗口汇总所有便签窗口的本地提交，统一执行云同步。 */
   async startLocalChangeListener() {
+    this.cloudSuspended = false
+    const generation = ++this.localGeneration
     this.unsubscribeLocal?.()
-    this.unsubscribeLocal = await watchDesktopNotes(() => {
+    this.unsubscribeLocal = null
+    const stop = await watchDesktopNotes(() => {
       this.localRefreshQueue = this.localRefreshQueue.then(async () => {
+        if (generation !== this.localGeneration)
+          return
         await this.init(true)
-        if (!this.cloudSuspended && configStore.config.desktopNotesSyncEnabled && this.session.authenticated) {
-          const ownerId = this.getSyncOwnerId()
-          if (this.notes.some(note => note.sync.dirty && (!note.sync.ownerId || note.sync.ownerId === ownerId))) {
-            this.queueAutoSync()
-          }
-        }
+        if (this.canSync() && this.hasPendingNotes)
+          this.queueAutoSync()
       }).catch(error => logger.warn('Failed to refresh locally changed desktop notes', error))
     }, { includeBounds: false })
+    if (generation === this.localGeneration)
+      this.unsubscribeLocal = stop
+    else
+      stop()
   }
 
   async startPlatformSync(store: typeof platformsStore) {
     this.platformStore = store
+    const generation = ++this.platformGeneration
     this.unsubscribePlatformChanges?.()
-    this.unsubscribePlatformChanges = await watchPendingPlatformConfigs(() => {
+    this.unsubscribePlatformChanges = undefined
+    const stop = await watchPendingPlatformConfigs(() => {
       if (this.canSync())
         this.queueAutoSync()
     })
+    if (generation === this.platformGeneration)
+      this.unsubscribePlatformChanges = stop
+    else
+      stop()
+  }
+
+  /** 主窗口卸载时释放订阅，晚到的注册结果也必须立即退订。 @example desktopNotesStore.stopListeners() */
+  stopListeners() {
+    this.suspendCloudActivity()
+    this.localGeneration++
+    this.platformGeneration++
+    this.unsubscribeLocal?.()
+    this.unsubscribeLocal = null
+    this.unsubscribePlatformChanges?.()
+    this.unsubscribePlatformChanges = undefined
+    this.unsubscribeAuth?.()
+    this.unsubscribeAuth = null
   }
 
   init(force = false): Promise<void> {
@@ -253,6 +287,7 @@ class DesktopNotesStore {
     const refreshing = this.syncQueue.then(async () => {
       if (!isCloudSyncAvailable()) {
         this.session = { authenticated: false, email: null, userId: null }
+        this.stopChanges()
         await this.platformStore?.releaseSyncProfile()
         return
       }
@@ -784,7 +819,7 @@ class DesktopNotesStore {
    * 合并短时间内的保存，连续输入也不会一直推迟已落盘的上传。
    */
   queueAutoSync() {
-    if (!this.canSync() || this.autoSyncTimer)
+    if (!this.canSync() || this.autoSyncTimer || navigator.onLine === false)
       return
     this.autoSyncTimer = setTimeout(() => {
       this.autoSyncTimer = null
@@ -794,13 +829,14 @@ class DesktopNotesStore {
   }
 
   private performAutoSync(): Promise<void> {
-    if (!this.canSync())
+    if (!this.canSync() || navigator.onLine === false)
       return Promise.resolve()
+    this.clearAutoSyncTimer()
     this.autoSyncRequested = true
     if (this.autoSyncActive)
       return this.autoSyncActive
     const active = (async () => {
-      while (this.autoSyncRequested && this.canSync()) {
+      while (this.autoSyncRequested && this.canSync() && navigator.onLine) {
         this.autoSyncRequested = false
         try {
           await this.syncWithCloud()

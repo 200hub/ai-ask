@@ -15,6 +15,15 @@ beforeEach(async () => {
   configStore.config = { ...DEFAULT_CONFIG }
 })
 
+it('shares configuration initialization between the updater and main view and retries a failed load', async () => {
+  const storage = await import('$lib/utils/storage')
+  const read = vi.spyOn(storage, 'getConfig').mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue({ ...DEFAULT_CONFIG, desktopNotesEnabled: true })
+  await expect(configStore.init()).rejects.toThrow('unavailable')
+  await Promise.all([configStore.init(), configStore.init()])
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(configStore.config.desktopNotesEnabled).toBe(true)
+})
+
 describe('global shortcut settings', () => {
   it('reports conflicts detected during startup', async () => {
     const conflict = {

@@ -137,6 +137,25 @@ afterEach(() => {
 })
 
 describe('desktopNotesStore', () => {
+  it('releases a local listener that finishes registering after the main view closed', async () => {
+    const stop = vi.fn()
+    mockWatchDesktopNotes.mockResolvedValueOnce(stop)
+    const pending = desktopNotesStore.startLocalChangeListener()
+    desktopNotesStore.stopListeners()
+    await pending
+    expect(stop).toHaveBeenCalledOnce()
+    desktopNotesStore.stopListeners()
+    expect(stop).toHaveBeenCalledOnce()
+  })
+
+  it('only counts pending edits for this server and user, including deletions', () => {
+    desktopNotesStore.session = { authenticated: true, userId: 'a', email: 'a@example.test' }
+    desktopNotesStore.notes = [createTestNote({ sync: { ownerId: 'https://other.test#a', dirty: true, lastSyncedAt: null } })]
+    expect(desktopNotesStore.hasPendingNotes).toBe(false)
+    desktopNotesStore.notes.push(createTestNote({ deletedAt: 123, sync: { ownerId: 'https://sync.test#a', dirty: true, lastSyncedAt: null } }))
+    expect(desktopNotesStore.hasPendingNotes).toBe(true)
+  })
+
   describe('updateNoteBounds', () => {
     it('should propagate geometry save failure and allow the same bounds to be retried', async () => {
       const note = createTestNote({ id: 'retry-bounds' })

@@ -74,6 +74,7 @@
 
   onDestroy(() => {
     disposed = true
+    desktopNotesStore.stopListeners()
     openSettingsUnlisten?.()
     openSettingsUnlisten = null
 
@@ -254,14 +255,20 @@
   async function initializeDesktopNotes() {
     try {
       await desktopNotesStore.init()
+      if (disposed)
+        return
       await desktopNotesStore.startLocalChangeListener()
+      if (disposed)
+        return
       void desktopNotesStore.startPlatformSync(platformsStore).catch(error => logger.warn('Failed to watch platform configuration changes', error))
       if (configStore.config.desktopNotesEnabled) {
         await desktopNotesStore.restoreVisibleWindows()
       }
 
+      if (disposed)
+        return
       await desktopNotesStore.refreshSession()
-      if (configStore.config.desktopNotesSyncEnabled && desktopNotesStore.session.authenticated) {
+      if (!disposed && navigator.onLine && configStore.config.desktopNotesSyncEnabled && desktopNotesStore.session.authenticated) {
         await desktopNotesStore.syncWithCloud()
         if (configStore.config.desktopNotesEnabled) {
           await desktopNotesStore.restoreVisibleWindows()
@@ -272,7 +279,8 @@
       logger.warn('Desktop notes initialization failed', error)
     }
     finally {
-      desktopNotesStore.startAuthListener()
+      if (!disposed)
+        desktopNotesStore.startAuthListener()
     }
   }
 

@@ -26,13 +26,19 @@ class ConfigStore {
   accessibilityPermissionGranted = $state<boolean>(true)
   shortcutStatuses = $state<Partial<Record<ShortcutKind, ShortcutStatus>>>({})
 
-  /**
-   * 初始化配置
-   */
-  async init() {
+  private initializing?: Promise<void>
+
+  // 主视图和更新器同时启动时共享一次读取，失败后允许重试。
+  init(): Promise<void> {
+    this.initializing ??= this.loadConfig().finally(() => {
+      this.initializing = undefined
+    })
+    return this.initializing
+  }
+
+  private async loadConfig() {
     try {
       this.config = await getConfig()
-      this.initialized = true
 
       // 应用主题
       this.applyTheme()
@@ -45,8 +51,9 @@ class ConfigStore {
 
       // 检查辅助功能权限
       await this.checkAccessibilityPermission()
+      this.initialized = true
     }
- catch (error) {
+    catch (error) {
       logger.error('Failed to initialize config', error)
       throw error
     }
