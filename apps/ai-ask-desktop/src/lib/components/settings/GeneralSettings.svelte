@@ -14,7 +14,7 @@
   /**
    * 通用设置标签页
    */
-  import { onDestroy, onMount } from 'svelte'
+  import { onMount } from 'svelte'
 
   const t = i18n.t
 
@@ -28,9 +28,6 @@
 
   // 临时禁用倒计时显示文本（格式：剩余 X 分 Y 秒）
   let disableCountdown = $state('')
-
-  // 倒计时定时器句柄，用于每秒更新剩余时间
-  let countdownTimer: number | null = null
 
   // 临时禁用功能的恢复时间戳（Unix 毫秒）
   const temporaryDisableUntil = $derived(configStore.config.selectionToolbarTemporaryDisabledUntil)
@@ -130,28 +127,20 @@
 
   onMount(() => {
     void configStore.refreshShortcuts()
-    // 启动倒计时定时器，每秒更新一次剩余时间显示
-    updateDisableCountdown()
-    countdownTimer = window.setInterval(updateDisableCountdown, 1000)
   })
 
-  onDestroy(() => {
-    // 清理倒计时定时器，避免内存泄漏
-    if (countdownTimer !== null) {
-      window.clearInterval(countdownTimer)
-    }
-  })
-
-  // 监听临时禁用配置变化，实时更新倒计时显示
-  $effect(() => {
-    void configStore.config.selectionToolbarTemporaryDisabledUntil
-    updateDisableCountdown()
-  })
-
-  // 监听语言切换，重新格式化倒计时文本
+  // 仅在临时禁用期间计时，提前恢复或离开页面时由 effect 清理。
   $effect(() => {
     void currentLocale
     updateDisableCountdown()
+    if (!temporaryDisableUntil || temporaryDisableUntil <= Date.now())
+      return
+    const timer = window.setInterval(() => {
+      updateDisableCountdown()
+      if (!temporaryDisableUntil || temporaryDisableUntil <= Date.now())
+        window.clearInterval(timer)
+    }, 1000)
+    return () => window.clearInterval(timer)
   })
 
   /**
@@ -478,7 +467,7 @@
   }
 </script>
 
-<div class='settings-section'>
+<div class='settings-section standard-settings'>
   <!-- 语言设置 -->
   <div class='setting-group'>
     <h3 class='group-title'>{t('general.languageTitle')}</h3>
@@ -492,6 +481,7 @@
       </div>
       <select
         class='setting-select'
+        aria-label={t('general.interfaceLanguage')}
         value={currentLocale}
         onchange={handleLocaleChange}
       >
@@ -514,7 +504,7 @@
       <label class='toggle-switch'>
         <input
           type='checkbox'
-          checked={configStore.config.selectionToolbarEnabled}
+          aria-label={t('general.selectionToolbarEnabled')} checked={configStore.config.selectionToolbarEnabled}
           onchange={handleSelectionToolbarChange}
         />
         <span class='toggle-slider'></span>
@@ -565,7 +555,7 @@
         <label class='toggle-switch'>
           <input
             type='checkbox'
-            checked={configStore.config.selectionToolbarUseFloatingWindow}
+            aria-label={t('general.selectionToolbarUseFloatingWindow')} checked={configStore.config.selectionToolbarUseFloatingWindow}
             onchange={handleSelectionToolbarUseFloatingWindowChange}
           />
           <span class='toggle-slider'></span>
@@ -654,7 +644,7 @@
         <span class='label-description'>{t('general.autoStartDescription')}</span>
       </div>
       <label class='toggle-switch'>
-        <input type='checkbox' checked={configStore.config.autoStart} onchange={handleAutoStartChange} />
+        <input type='checkbox' aria-label={t('general.autoStart')} checked={configStore.config.autoStart} onchange={handleAutoStartChange} />
         <span class='toggle-slider'></span>
       </label>
     </div>
@@ -665,7 +655,7 @@
         <span class='label-description'>{t('general.autoUpdateDescription')}</span>
       </div>
       <label class='toggle-switch'>
-        <input type='checkbox' checked={configStore.config.autoUpdateEnabled} onchange={handleAutoUpdateChange} />
+        <input type='checkbox' aria-label={t('general.autoUpdate')} checked={configStore.config.autoUpdateEnabled} onchange={handleAutoUpdateChange} />
         <span class='toggle-slider'></span>
       </label>
     </div>
@@ -867,58 +857,6 @@
 </div>
 
 <style>
-    .settings-section {
-        width: 100%;
-        max-width: none;
-    }
-
-    .setting-group {
-        margin-bottom: 1.25rem;
-    }
-
-    .group-title {
-        font-size: 1.125rem;
-        font-weight: 600;
-        color: var(--text-primary);
-        margin: 0 0 0.75rem 0;
-        padding-bottom: 0.375rem;
-        border-bottom: 1px solid var(--border-color);
-    }
-
-    .setting-item {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 0.75rem;
-        background-color: var(--bg-secondary);
-        border-radius: 0.375rem;
-        margin-bottom: 0.625rem;
-        gap: 1rem;
-    }
-
-    .setting-item.stacked {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .setting-label {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 0.25rem;
-    }
-
-    .label-text {
-        font-size: 0.9375rem;
-        font-weight: 500;
-        color: var(--text-primary);
-    }
-
-    .label-description {
-        font-size: 0.8125rem;
-        color: var(--text-secondary);
-    }
-
     .theme-options {
         display: flex;
         gap: 0.5rem;
@@ -1014,51 +952,6 @@
         box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
     }
 
-    .toggle-switch {
-        position: relative;
-        display: inline-block;
-        width: 48px;
-        height: 24px;
-        cursor: pointer;
-    }
-
-    .toggle-switch input {
-        opacity: 0;
-        width: 0;
-        height: 0;
-    }
-
-    .toggle-slider {
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background-color: var(--border-color);
-        border-radius: 24px;
-        transition: all 0.3s ease;
-    }
-
-    .toggle-slider::before {
-        content: "";
-        position: absolute;
-        height: 18px;
-        width: 18px;
-        left: 3px;
-        bottom: 3px;
-        background-color: white;
-        border-radius: 50%;
-        transition: all 0.3s ease;
-    }
-
-    .toggle-switch input:checked + .toggle-slider {
-        background-color: var(--accent-color);
-    }
-
-    .toggle-switch input:checked + .toggle-slider::before {
-        transform: translateX(24px);
-    }
-
     .info-box {
         display: flex;
         gap: 0.75rem;
@@ -1092,12 +985,7 @@
     }
 
     /* 响应式设计 */
-    @media (max-width: 768px) {
-        .setting-item {
-            flex-direction: column;
-            align-items: flex-start;
-        }
-
+    @container (max-width: 520px) {
         .theme-options {
             width: 100%;
             justify-content: space-between;

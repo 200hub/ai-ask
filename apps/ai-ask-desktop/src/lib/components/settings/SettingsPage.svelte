@@ -1,267 +1,98 @@
 <script lang='ts'>
   import type { SettingsTab } from '$lib/types/config'
   import { i18n } from '$lib/i18n'
+  import { Globe, Info, Languages, Layers3, NotebookPen, SlidersHorizontal } from '@lucide/svelte'
   import AboutSettings from './AboutSettings.svelte'
   import DesktopNotesSettings from './DesktopNotesSettings.svelte'
   import GeneralSettings from './GeneralSettings.svelte'
   import PlatformSettings from './PlatformSettings.svelte'
   import ProxySettings from './ProxySettings.svelte'
   import TranslationSettings from './TranslationSettings.svelte'
+  import './settings.css'
 
   const t = i18n.t
+  const tabs = [
+    { id: 'general', label: 'settings.general', icon: SlidersHorizontal, page: GeneralSettings },
+    { id: 'platforms', label: 'settings.platforms', icon: Layers3, page: PlatformSettings },
+    { id: 'proxy', label: 'settings.proxy', icon: Globe, page: ProxySettings },
+    { id: 'translation', label: 'settings.translation', icon: Languages, page: TranslationSettings },
+    { id: 'desktop-notes', label: 'settings.desktopNotes', icon: NotebookPen, page: DesktopNotesSettings },
+    { id: 'about', label: 'settings.about', icon: Info, page: AboutSettings },
+  ] as const
 
   let currentTab = $state<SettingsTab>('general')
-
-  const tabs: Array<{
-    id: SettingsTab
-    labelKey: string
-    descriptionKey: string
-    icon: string
-  }> = [
-    { id: 'general', labelKey: 'settings.general', descriptionKey: 'general.title', icon: '⚙️' },
-    { id: 'platforms', labelKey: 'settings.platforms', descriptionKey: 'platforms.title', icon: '🤖' },
-    { id: 'proxy', labelKey: 'settings.proxy', descriptionKey: 'proxy.title', icon: '🌐' },
-    { id: 'translation', labelKey: 'settings.translation', descriptionKey: 'translationSettings.title', icon: '🌍' },
-    { id: 'desktop-notes', labelKey: 'settings.desktopNotes', descriptionKey: 'desktopNotes.title', icon: '🗒️' },
-    { id: 'about', labelKey: 'settings.about', descriptionKey: 'about.title', icon: 'ℹ️' },
-  ]
-
-  function switchTab(tabId: SettingsTab) {
-    currentTab = tabId
-  }
+  const active = $derived(tabs.find(tab => tab.id === currentTab) ?? tabs[0])
 </script>
 
 <div class='settings-page'>
-  <div class='settings-layout'>
-    <aside class='settings-sidebar'>
-      <div class='sidebar-header'>
-        <p class='sidebar-eyebrow'>{t('app.name')}</p>
-        <h2 class='sidebar-title'>{t('settings.title')}</h2>
-        <p class='sidebar-description'>{t('app.description')}</p>
-      </div>
-
-      <nav class='sidebar-nav' aria-label={t('settings.title')}>
-        {#each tabs as tab (tab.id)}
-          <button
-            type='button'
-            class='sidebar-tab'
-            class:active={currentTab === tab.id}
-            onclick={() => switchTab(tab.id)}
-            aria-current={currentTab === tab.id ? 'page' : undefined}
-          >
-            <span class='tab-icon'>{tab.icon}</span>
-            <span class='tab-text'>
-              <span class='tab-label'>{t(tab.labelKey)}</span>
-              <span class='tab-subtitle'>{t(tab.descriptionKey)}</span>
-            </span>
-          </button>
-        {/each}
-      </nav>
-    </aside>
-
-    <section class='settings-main'>
-      {#if currentTab === 'general'}
-        <GeneralSettings />
-      {:else if currentTab === 'platforms'}
-        <PlatformSettings />
-      {:else if currentTab === 'proxy'}
-        <ProxySettings />
-      {:else if currentTab === 'translation'}
-        <TranslationSettings />
-      {:else if currentTab === 'desktop-notes'}
-        <DesktopNotesSettings />
-      {:else if currentTab === 'about'}
-        <AboutSettings />
-      {/if}
+  <aside class='settings-sidebar'>
+    <nav aria-label={t('settings.title')}>
+      {#each tabs as tab (tab.id)}
+        <button
+          type='button'
+          class='sidebar-tab'
+          aria-current={currentTab === tab.id ? 'page' : undefined}
+          onclick={(event) => {
+            currentTab = tab.id
+            event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+          }}
+        >
+          <tab.icon size={18} aria-hidden='true' />
+          {t(tab.label)}
+        </button>
+      {/each}
+    </nav>
+  </aside>
+  {#key currentTab}
+    <section class='settings-main' aria-label={t(active.label)}>
+      <active.page />
     </section>
-  </div>
+  {/key}
 </div>
 
 <style>
-    .settings-page {
-        --settings-max-width: 1080px;
-        --settings-sidebar-width: 280px;
-        --settings-page-padding: 24px;
-        --settings-content-gap: 32px;
-        width: 100%;
-        height: 100%;
-        padding: clamp(1rem, 3vw, var(--settings-page-padding));
-        background: var(--bg-primary);
-        box-sizing: border-box;
-        display: flex;
-    }
-
-    .settings-layout {
-        width: 100%;
-        max-width: var(--settings-max-width);
-        margin: 0 auto;
-        display: flex;
-        gap: clamp(1rem, 3vw, var(--settings-content-gap));
-    }
-
-    .settings-sidebar {
-        width: min(var(--settings-sidebar-width), 100%);
-        padding: 2rem 1.5rem;
-        display: flex;
-        flex-direction: column;
-        gap: 1.5rem;
-        background: linear-gradient(
-            160deg,
-            color-mix(in srgb, var(--accent-color) 25%, transparent) 0%,
-            color-mix(in srgb, var(--bg-secondary) 85%, transparent) 100%
-        );
-        position: sticky;
-        top: clamp(1rem, 3vw, var(--settings-page-padding));
-        align-self: flex-start;
-        border-radius: 1.25rem;
-        box-shadow: var(--shadow-md);
-        max-height: calc(100vh - clamp(2rem, 4vw, 4rem));
-    }
-
-    .sidebar-header {
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
-    }
-
-    .sidebar-eyebrow {
-        margin: 0;
-        font-size: 0.8rem;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-        color: var(--text-secondary);
-    }
-
-    .sidebar-title {
-        margin: 0;
-        font-size: 1.6rem;
-        font-weight: 600;
-        color: var(--text-primary);
-    }
-
-    .sidebar-description {
-        margin: 0;
-        font-size: 0.9rem;
-        color: var(--text-secondary);
-        line-height: 1.4;
-    }
-
-    .sidebar-nav {
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-        flex: 1;
-        overflow-y: auto;
-        padding-right: 0.25rem;
-    }
-
-    .sidebar-nav::-webkit-scrollbar {
-        width: 6px;
-    }
-
-    .sidebar-nav::-webkit-scrollbar-thumb {
-        background: color-mix(in srgb, var(--text-secondary) 40%, transparent);
-        border-radius: 999px;
-    }
-
-    .sidebar-nav::-webkit-scrollbar-track {
-        background: transparent;
-    }
-
-    .sidebar-tab {
-        display: flex;
-        gap: 0.8rem;
-        padding: 0.9rem 1rem;
-        border-radius: 1rem;
-        border: 1px solid transparent;
-        background: color-mix(in srgb, var(--bg-primary) 65%, transparent);
-        cursor: pointer;
-        text-align: left;
-        transition: all 0.2s ease;
-        color: var(--text-primary);
-    }
-
-    .sidebar-tab:hover {
-        border-color: color-mix(in srgb, var(--accent-color) 40%, transparent);
-        box-shadow: var(--shadow-sm);
-    }
-
-    .sidebar-tab.active {
-        border-color: color-mix(in srgb, var(--accent-color) 70%, transparent);
-        background: color-mix(in srgb, var(--accent-color) 18%, var(--bg-primary));
-        box-shadow: var(--shadow-modal);
-    }
-
-    .tab-icon {
-        font-size: 1.25rem;
-        line-height: 1;
-    }
-
-    .tab-text {
-        display: flex;
-        flex-direction: column;
-        gap: 0.2rem;
-    }
-
-    .tab-label {
-        font-weight: 600;
-        font-size: 0.95rem;
-    }
-
-    .tab-subtitle {
-        font-size: 0.8rem;
-        color: var(--text-secondary);
-    }
-
-    .settings-main {
-        flex: 1;
-        padding: var(--settings-content-gap);
-        display: flex;
-        flex-direction: column;
-        gap: var(--settings-content-gap);
-        background: transparent;
-        overflow-y: auto;
-    }
-
-    .settings-main::-webkit-scrollbar {
-        width: 8px;
-    }
-
-    .settings-main::-webkit-scrollbar-thumb {
-        background: color-mix(in srgb, var(--text-tertiary) 35%, transparent);
-        border-radius: 999px;
-    }
-
-    .settings-main::-webkit-scrollbar-track {
-        background: transparent;
-    }
-
-    @media (max-width: 1024px) {
-        .settings-layout {
-            flex-direction: column;
-        }
-
-        .settings-sidebar {
-            width: 100%;
-            padding: 1.5rem;
-            position: static;
-            max-height: none;
-        }
-
-        .sidebar-nav {
-            flex-direction: row;
-            flex-wrap: wrap;
-            gap: 0.5rem;
-        }
-
-        .sidebar-tab {
-            flex: 1 1 calc(50% - 0.5rem);
-        }
-    }
-
-    @media (max-width: 768px) {
-        .settings-main {
-            padding: clamp(1rem, 5vw, var(--settings-content-gap));
-        }
-    }
+  .settings-page {
+    height: 100%;
+    display: flex;
+  }
+  .settings-sidebar {
+    width: clamp(172px, 20%, 232px);
+    flex-shrink: 0;
+    padding: 24px 12px;
+    overflow: auto;
+    border-right: 1px solid var(--border-color);
+  }
+  nav { display: flex; flex-direction: column; gap: 4px; }
+  .sidebar-tab {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 13px;
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-secondary);
+  }
+  .sidebar-tab:hover { background: var(--bg-secondary); }
+  .sidebar-tab[aria-current] { background: var(--accent-soft); color: var(--accent-color); font-weight: 650; }
+  .settings-main {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    padding: clamp(16px, 3.5vw, 40px);
+    container-type: inline-size;
+    background: var(--bg-secondary);
+  }
+  .settings-main > :global(*) { max-width: 860px; margin-inline: auto; }
+  @media (max-width: 800px) {
+    .settings-page { flex-direction: column; }
+    .settings-sidebar { width: 100%; padding: 8px; border: 0; }
+    nav { flex-direction: row; overflow-x: auto; padding: 3px; }
+    .sidebar-tab { flex-shrink: 0; padding: 9px 12px; gap: 6px; }
+  }
 </style>

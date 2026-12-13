@@ -8,14 +8,15 @@
 :root {
     /* 浅色主题 */
     --bg-primary: #ffffff;
-    --bg-secondary: #f3f4f6;
+    --bg-secondary: #f5f7fb;
     --bg-tertiary: #e5e7eb;
     --text-primary: #1f2937;
-    --text-secondary: #6b7280;
+    --text-secondary: #59667c;
     --text-tertiary: #9ca3af;
     --border-color: #e5e7eb;
-    --accent-color: #3b82f6;
-    --accent-hover: #2563eb;
+    --accent-color: #315bc8;
+    --accent-soft: #e8efff;
+    --accent-hover: #2449ae;
     --success-color: #10b981;
     --error-color: #ef4444;
     --warning-color: #f59e0b;
@@ -30,19 +31,20 @@
 
 .dark {
     /* 深色主题 */
-    --bg-primary: #1f2937;
-    --bg-secondary: #111827;
+    --bg-primary: #1a2231;
+    --bg-secondary: #101723;
     --bg-tertiary: #374151;
     --text-primary: #f9fafb;
-    --text-secondary: #9ca3af;
-    --text-tertiary: #6b7280;
+    --text-secondary: #b4c0d4;
+    --text-tertiary: #8794ab;
     --border-color: #374151;
-    --accent-color: #60a5fa;
+    --accent-color: #95b5ff;
+    --accent-soft: #253856;
     --accent-hover: #3b82f6;
     --success-color: #34d399;
     --error-color: #f87171;
     --warning-color: #fbbf24;
-    --text-on-accent: #ffffff;
+    --text-on-accent: #102344;
     --shadow-modal: 0 10px 40px rgb(0 0 0 / 0.5);
     --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3);
     --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.3);
@@ -98,29 +100,8 @@ body {
     background: var(--text-tertiary);
 }
 
-/* ========== 通用工具类 ========== */
-
-.flex-center {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.flex-between {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.text-ellipsis {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.transition-all {
-    transition: all 0.2s ease-in-out;
-}
+button, input, select, textarea { font-family: inherit; }
+button:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 
 /* ========== 按钮基础样式 ========== */
 
@@ -171,39 +152,6 @@ body {
     background-color: var(--bg-secondary);
 }
 
-/* ========== 输入框基础样式 ========== */
-
-.input {
-    width: 100%;
-    padding: 0.5rem 0.75rem;
-    font-size: 0.875rem;
-    border: 1px solid var(--border-color);
-    border-radius: 0.375rem;
-    background-color: var(--bg-primary);
-    color: var(--text-primary);
-    outline: none;
-    transition: all 0.2s ease-in-out;
-}
-
-.input:focus {
-    border-color: var(--accent-color);
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-}
-
-.input::placeholder {
-    color: var(--text-tertiary);
-}
-
-/* ========== 卡片样式 ========== */
-
-.card {
-    background-color: var(--bg-primary);
-    border: 1px solid var(--border-color);
-    border-radius: 0.5rem;
-    padding: 1rem;
-    box-shadow: var(--shadow-sm);
-}
-
 /* ========== 加载动画 ========== */
 
 @keyframes spin {
@@ -230,65 +178,6 @@ body {
     }
 }
 
-@keyframes fadeOut {
-    from {
-        opacity: 1;
-    }
-    to {
-        opacity: 0;
-    }
-}
-
-.fade-in {
-    animation: fadeIn 0.2s ease-in-out;
-}
-
-.fade-out {
-    animation: fadeOut 0.2s ease-in-out;
-}
-
-/* ========== WebView 容器 ========== */
-
-.webview-container {
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-}
-
-.webview-container iframe {
-    width: 100%;
-    height: 100%;
-    border: none;
-}
-
-/* ========== Tooltip 样式 ========== */
-
-.tooltip {
-    position: relative;
-}
-
-.tooltip::after {
-    content: attr(data-tooltip);
-    position: absolute;
-    bottom: 100%;
-    left: 50%;
-    transform: translateX(-50%) translateY(-0.5rem);
-    padding: 0.375rem 0.75rem;
-    background-color: var(--bg-tertiary);
-    color: var(--text-primary);
-    font-size: 0.75rem;
-    white-space: nowrap;
-    border-radius: 0.25rem;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.2s ease-in-out;
-    z-index: 1000;
-}
-
-.tooltip:hover::after {
-    opacity: 1;
-}
-
 /* ========== 模态框遮罩 ========== */
 
 .modal-overlay {
@@ -312,32 +201,6 @@ body {
     max-width: 90vw;
     max-height: 90vh;
     overflow: auto;
-}
-
-/* ========== 拖拽排序提示 ========== */
-
-.dragging {
-    opacity: 0.5;
-}
-
-.drag-over {
-    border: 2px dashed var(--accent-color);
-}
-
-/* ========== 选中状态 ========== */
-
-.selected {
-    background-color: var(--accent-color) !important;
-    color: white !important;
-}
-
-/* ========== 禁用选择 ========== */
-
-.no-select {
-    user-select: none;
-    -webkit-user-select: none;
-    -moz-user-select: none;
-    -ms-user-select: none;
 }
 
 /* ========== 应用特定样式 ========== */

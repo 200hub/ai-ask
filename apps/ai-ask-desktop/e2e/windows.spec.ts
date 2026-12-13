@@ -1039,6 +1039,34 @@ test('native sticky storage initialization failures can retry without losing the
   }
 })
 
+test('native settings navigation keeps notes and sync accessible in compact windows', async () => {
+  const testInfo = test.info()
+  await seedExitNotes()
+  const app = await openApp(testInfo)
+  try {
+    const page = app.main
+    await openSettings(page)
+    await screenshot(page, testInfo, 'general')
+    const navigation = page.getByRole('navigation', { name: '设置' })
+    await navigation.getByRole('button', { name: /桌面便签/ }).press('Enter')
+    await expect(page.locator('.note-card')).toHaveCount(3)
+    await screenshot(page, testInfo, 'notes')
+    const cdp = await app.context.newCDPSession(page)
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 620, height: 480, deviceScaleFactor: 1, mobile: false })
+    const panel = page.locator('.settings-main')
+    await expect.poll(() => panel.evaluate(node => node.scrollWidth <= node.clientWidth && node.clientHeight > 300)).toBe(true)
+    await page.getByRole('button', { name: '云同步', exact: true }).press('Enter')
+    await expect(page.getByRole('checkbox', { name: '启用同步', exact: true })).toBeInViewport()
+    await screenshot(page, testInfo, 'compact-sync')
+    await navigation.getByRole('button', { name: /通用/ }).press('Enter')
+    await expect(panel.getByRole('combobox').first()).toBeInViewport()
+    await cdp.detach()
+  }
+  finally {
+    await app.close()
+  }
+})
+
 test('native Hai authentication and two-device synchronization use the operating system vault', async () => {
   test.setTimeout(120_000)
   const testInfo = test.info()
@@ -2283,7 +2311,7 @@ test('native translation and explanation display the current request', async () 
     await app.context.route('https://translate.google.com/**', route => route.fulfill({ contentType: 'text/html', body: translationPage }))
     await app.context.route(/^https:\/\/(?:chat\.openai\.com|chatgpt\.com)\//, route => route.fulfill({ contentType: 'text/html', body: chatPage }))
 
-    const translationButton = app.main.getByRole('button', { name: '翻译', exact: true })
+    const translationButton = app.main.locator('.sidebar').getByRole('button', { name: '翻译', exact: true })
     const openedAt = performance.now()
     await translationButton.press('Enter')
     await expect(app.main.locator('.translation-container')).toBeVisible()

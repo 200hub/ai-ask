@@ -27,37 +27,15 @@
     appState.switchToChatView(platform)
     configStore.setLastUsedPlatform(platform.id)
   }
-
-  /**
-   * 打开翻译功能
-   */
-  function openTranslation() {
-    appState.switchToTranslationView()
-  }
-
-  /**
-   * 打开设置
-   */
-  function openSettings() {
-    appState.openSettings()
-  }
-
-  /**
-   * 检查是否是当前选中的平台
-   */
-  function isSelected(platformId: string): boolean {
-    return appState.selectedPlatform?.id === platformId
-  }
 </script>
 
 <aside class='sidebar'>
   <div class='platform-list'>
     {#each platformsStore.enabledPlatforms as platform (platform.id)}
       <button
-        class='platform-item tooltip'
-        class:selected={isSelected(platform.id)}
+        class='platform-item'
+        aria-pressed={appState.currentView === 'chat' && appState.selectedPlatform?.id === platform.id}
         onclick={() => selectPlatform(platform)}
-        data-tooltip={platform.name}
         title={platform.name}
         aria-label={platform.name}
       >
@@ -77,20 +55,20 @@
 
   <div class='bottom-actions'>
     <button
-      class='action-btn tooltip'
-      class:selected={appState.currentView === 'translation'}
-      onclick={openTranslation}
-      data-tooltip={t('sidebar.translation')}
+      class='action-btn'
+      aria-pressed={appState.currentView === 'translation'}
+      onclick={() => appState.switchToTranslationView()}
+      title={t('sidebar.translation')}
       aria-label={t('sidebar.translation')}
     >
       <Languages size={20} />
     </button>
 
     <button
-      class='action-btn tooltip'
-      class:selected={appState.currentView === 'settings'}
-      onclick={openSettings}
-      data-tooltip={t('sidebar.settings')}
+      class='action-btn'
+      aria-pressed={appState.currentView === 'settings'}
+      onclick={() => appState.openSettings()}
+      title={t('sidebar.settings')}
       aria-label={t('sidebar.settings')}
     >
       <Settings size={20} />
@@ -99,143 +77,44 @@
 </aside>
 
 <style>
-    .sidebar {
-        width: 56px;
-        height: 100%;
-        background-color: var(--bg-secondary);
-        border-right: 1px solid var(--border-color);
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        flex-shrink: 0;
-        user-select: none;
-        -webkit-user-select: none;
-    }
-
-    .platform-list {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 8px;
-        padding: 12px 0;
-        overflow-y: auto;
-        overflow-x: hidden;
-    }
-
-    .platform-list::-webkit-scrollbar {
-        width: 4px;
-    }
-
-    .platform-item {
-        width: 36px;
-        height: 36px;
-        border-radius: 10px;
-        border: none;
-        background-color: var(--bg-primary);
-        cursor: pointer;
-        transition: all 0.2s ease;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 2px;
-        position: relative;
-        overflow: hidden;
-    }
-
-    .platform-item:hover {
-        transform: scale(1.08);
-        box-shadow: var(--shadow-md);
-    }
-
-    .platform-item.selected {
-        background-color: var(--accent-color);
-        box-shadow: 0 0 0 2px var(--accent-color);
-    }
-
-    .platform-item.selected::before {
-        content: "";
-        position: absolute;
-        left: -3px;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 4px;
-        height: 24px;
-        background-color: var(--accent-color);
-        border-radius: 0 2px 2px 0;
-    }
-
-    .platform-icon {
-        width: 18px;
-        height: 18px;
-        border-radius: 6px;
-        object-fit: cover;
-    }
-
-    .platform-item.selected .platform-icon {
-        filter: brightness(1.2);
-    }
-
-    .bottom-actions {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 6px;
-        padding: 12px 0;
-        border-top: 1px solid var(--border-color);
-    }
-
-    .action-btn {
-        width: 40px;
-        height: 40px;
-        border-radius: 10px;
-        border: none;
-        background-color: transparent;
-        color: var(--text-secondary);
-        cursor: pointer;
-        transition: all 0.2s ease;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .action-btn:hover {
-        background-color: var(--bg-primary);
-        color: var(--text-primary);
-        transform: scale(1.08);
-    }
-
-    .action-btn.selected {
-        background-color: var(--accent-color);
-        color: white;
-    }
-
-    /* Tooltip styles */
-    .tooltip {
-        position: relative;
-    }
-
-    .tooltip::after {
-        content: attr(data-tooltip);
-        position: absolute;
-        left: 100%;
-        top: 50%;
-        transform: translateY(-50%);
-        margin-left: 0.5rem;
-        padding: 0.375rem 0.75rem;
-        background-color: var(--bg-tertiary);
-        color: var(--text-primary);
-        font-size: 0.75rem;
-        white-space: nowrap;
-        border-radius: 0.25rem;
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.2s ease-in-out;
-        z-index: 1000;
-        border: 1px solid var(--border-color);
-        box-shadow: var(--shadow-md);
-    }
-
-    .tooltip:hover::after {
-        opacity: 1;
-    }
+  .sidebar, .platform-list, .bottom-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .sidebar {
+    flex: 0 0 56px;
+    justify-content: space-between;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border-color);
+    user-select: none;
+  }
+  .platform-list, .bottom-actions { width: 100%; padding-block: 10px; }
+  .platform-list { overflow-y: auto; scrollbar-width: thin; }
+  .bottom-actions { border-top: 1px solid var(--border-color); }
+  button {
+    display: grid;
+    place-items: center;
+    position: relative;
+    flex: 0 0 40px;
+    width: 40px;
+    border: 0;
+    border-radius: 12px;
+    color: var(--text-secondary);
+    background: transparent;
+    cursor: pointer;
+  }
+  .platform-icon { width: 24px; height: 24px; object-fit: contain; border-radius: 7px; }
+  button:hover { background: var(--bg-primary); box-shadow: var(--shadow-sm); }
+  button[aria-pressed='true'] { color: var(--accent-color); background: var(--accent-soft); }
+  button[aria-pressed='true']::before {
+    content: '';
+    position: absolute;
+    left: -5px;
+    width: 3px;
+    height: 21px;
+    border-radius: 3px;
+    background: currentColor;
+  }
 </style>

@@ -280,49 +280,6 @@
         gap: 0.75rem;
     }
 
-    .toggle-switch {
-        position: relative;
-        display: inline-block;
-        width: 48px;
-        height: 24px;
-        cursor: pointer;
-        flex-shrink: 0;
-    }
-
-    .toggle-switch input {
-        opacity: 0;
-        width: 0;
-        height: 0;
-    }
-
-    .toggle-slider {
-        position: absolute;
-        inset: 0;
-        background-color: var(--border-color);
-        border-radius: 24px;
-        transition: all 0.3s ease;
-    }
-
-    .toggle-slider::before {
-        content: "";
-        position: absolute;
-        height: 18px;
-        width: 18px;
-        left: 3px;
-        bottom: 3px;
-        background-color: white;
-        border-radius: 50%;
-        transition: all 0.3s ease;
-    }
-
-    .toggle-switch input:checked + .toggle-slider {
-        background-color: var(--accent-color);
-    }
-
-    .toggle-switch input:checked + .toggle-slider::before {
-        transform: translateX(24px);
-    }
-
     .info-box {
         display: flex;
         gap: 1rem;

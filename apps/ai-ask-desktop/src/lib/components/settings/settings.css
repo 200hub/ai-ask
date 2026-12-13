@@ -1,0 +1,70 @@
+/* 通用和便签页共享分组、说明及窄屏排列。 */
+.settings-main .standard-settings {
+  display: grid;
+  gap: 24px;
+  overflow-wrap: anywhere;
+}
+.standard-settings .group-title {
+  margin-bottom: 12px;
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+.standard-settings .setting-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+}
+.standard-settings .setting-item + .setting-item { margin-top: 8px; }
+.standard-settings .setting-item.stacked { flex-direction: column; align-items: stretch; gap: 10px; }
+.standard-settings .setting-label { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.standard-settings .label-text { font-size: 0.9375rem; font-weight: 600; }
+.standard-settings .label-description { font-size: 0.8125rem; line-height: 1.5; color: var(--text-secondary); }
+@container (max-width: 520px) {
+  .standard-settings .setting-item:not(:has(.toggle-switch)) { flex-direction: column; align-items: stretch; }
+}
+
+/* 让复选框占满点击区域，保留键盘焦点。 */
+.settings-page .toggle-switch {
+  --switch-width: 42px;
+  --switch-height: 24px;
+  display: inline-block;
+  position: relative;
+  width: var(--switch-width);
+  height: var(--switch-height);
+  flex-shrink: 0;
+}
+.settings-page .toggle-switch.small { --switch-width: 34px; --switch-height: 20px; }
+.settings-page .toggle-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.settings-page .toggle-slider {
+  position: absolute;
+  inset: 0;
+  border-radius: 24px;
+  background: var(--text-tertiary);
+  pointer-events: none;
+}
+.settings-page .toggle-slider::before {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: white;
+  box-shadow: var(--shadow-sm);
+  transition: transform 150ms ease;
+}
+.settings-page input:checked + .toggle-slider { background: var(--accent-color); }
+.settings-page input:checked + .toggle-slider::before { transform: translateX(calc(var(--switch-width) - var(--switch-height))); }
+.settings-page input:disabled + .toggle-slider { opacity: 0.5; }
+.settings-page input:focus-visible + .toggle-slider { outline: 2px solid var(--accent-color); outline-offset: 3px; }

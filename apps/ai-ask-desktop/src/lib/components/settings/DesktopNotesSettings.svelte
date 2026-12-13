@@ -10,7 +10,7 @@
     HAI_SYNC,
   } from '$lib/utils/constants'
   import { logger } from '$lib/utils/logger'
-  import { watchDesktopNotes } from '$lib/utils/storage'
+  import { Cloud, CloudAlert, FilePlus2, ListPlus, RefreshCw } from '@lucide/svelte'
   import { recoveryContact } from 'ai-ask-shared/supabase-config'
   import { passwordResetErrorKey, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
   import { parseDesktopNoteTodos } from 'ai-ask-shared/todo'
@@ -18,6 +18,7 @@
 
   const t = i18n.t
 
+  let syncSection: HTMLHeadingElement
   let isBusy = $state(false)
   let authMode = $state<'signin' | 'signup'>('signin')
   let authEmail = $state('')
@@ -36,27 +37,19 @@
 
   onMount(() => {
     void desktopNotesStore.refreshSession()
-    let disposed = false
-    let unlisten: (() => void) | undefined
-    const refresh = () => {
-      if (!disposed && !isBusy) {
-        void desktopNotesStore.init(true).catch(error => logger.warn('Failed to refresh desktop notes', error))
-      }
-    }
-    void watchDesktopNotes(refresh).then((cleanup) => {
-      if (disposed) {
-        cleanup()
-        return
-      }
-      unlisten = cleanup
-      refresh()
-    }).catch(error => logger.warn('Failed to subscribe to desktop note changes', error))
-    refresh()
+    // 主窗口已监听本地提交，这里只在打开时加载本机最新窗口尺寸。
+    void desktopNotesStore.init(true).catch(error => logger.warn('Failed to refresh desktop notes', error))
+  })
 
-    return () => {
-      disposed = true
-      unlisten?.()
-    }
+  const syncFailed = $derived(Boolean(desktopNotesStore.syncError || desktopNotesStore.platformSyncFailed))
+  const syncLabel = $derived.by(() => {
+    if (!session.authenticated || !configStore.config.desktopNotesSyncEnabled)
+      return t('desktopNotes.sync.title')
+    if (desktopNotesStore.syncing)
+      return t('desktopNotes.sync.syncing')
+    if (syncFailed)
+      return t('desktopNotes.sync.autoSyncError')
+    return desktopNotesStore.hasPendingNotes ? t('desktopNotes.sync.pending') : formatTimestamp(lastSyncedAt)
   })
 
   function formatTimestamp(timestamp: number | null): string {
@@ -81,11 +74,14 @@
     return `${Math.round(bounds.width)}×${Math.round(bounds.height)}`
   }
 
-  function notePreview(note: DesktopNote): string {
-    if (note.kind === 'todo') {
-      return parseDesktopNoteTodos(note.content).map(item => item.text).join('\n')
-    }
-    return note.content
+  function notePreview(note: DesktopNote) {
+    const tasks = note.kind === 'todo' ? parseDesktopNoteTodos(note.content) : undefined
+    const lines = tasks ? tasks.map(item => item.text) : note.content.trim().split('\n', 5)
+    const first = lines[0]?.replace(/^#+\s*/, '') ?? ''
+    const title = note.title || first.slice(0, 30) || t('desktopNotes.emptyContent')
+    const text = lines.slice(title === first ? 1 : 0, 5).join('\n').trim()
+    const progress = tasks ? ` · ${tasks.filter(task => task.completed).length}/${tasks.length}` : ''
+    return { title, text, progress }
   }
 
   async function handleFeatureToggle(event: Event) {
@@ -301,7 +297,7 @@
   }
 </script>
 
-<div class='settings-section'>
+<div class='settings-section standard-settings'>
   <div class='setting-group'>
     <h3 class='group-title'>{t('desktopNotes.title')}</h3>
 
@@ -321,25 +317,27 @@
         <span class='toggle-slider'></span>
       </label>
     </div>
-
-    <div class='setting-item stacked'>
-      <div class='setting-label'>
-        <span class='label-text'>{t('desktopNotes.create')}</span>
-        <span class='label-description'>{t('desktopNotes.createDescription')}</span>
-      </div>
-      <div class='actions-row'>
-        <button class='btn-primary' type='button' onclick={() => handleCreateNote('markdown')} disabled={isBusy}>
-          {t('desktopNotes.create')}
-        </button>
-        <button class='btn-secondary' type='button' onclick={() => handleCreateNote('todo')} disabled={isBusy}>
-          {t('desktopNotes.todo.create')}
-        </button>
-      </div>
-    </div>
   </div>
 
   <div class='setting-group'>
-    <h3 class='group-title'>{t('desktopNotes.listTitle')}</h3>
+    <div class='list-header'>
+      <h3 class='group-title'>{t('desktopNotes.listTitle')} <small>{activeNotes.length}</small></h3>
+      <button type='button' class='sync-link' class:failed={syncFailed} onclick={() => {
+        syncSection.focus({ preventScroll: true })
+        syncSection.scrollIntoView({ block: 'start' })
+      }}>
+        {#if syncFailed}<CloudAlert size={16} />{:else}<Cloud size={16} />{/if}
+        {syncLabel}
+      </button>
+    </div>
+    <div class='actions-row create-row'>
+      <button class='btn-primary' type='button' onclick={() => handleCreateNote('markdown')} disabled={isBusy}>
+        <FilePlus2 size={16} />{t('desktopNotes.create')}
+      </button>
+      <button class='btn-secondary' type='button' onclick={() => handleCreateNote('todo')} disabled={isBusy}>
+        <ListPlus size={17} />{t('desktopNotes.todo.create')}
+      </button>
+    </div>
 
     {#if activeNotes.length === 0}
       <div class='empty-state'>{t('desktopNotes.empty')}</div>
@@ -353,13 +351,13 @@
                 {t(`desktopNotes.colors.${note.color}`)}
               </div>
               <div class='note-meta'>
-                <div class='note-title'>{note.title || preview.split('\n', 1)[0].replace(/^#+\s*/, '').slice(0, 30) || t('desktopNotes.emptyContent')}</div>
+                <div class='note-title'>{preview.title}</div>
                 <div class='note-subtitle'>
-                  {t(note.kind === 'todo' ? 'desktopNotes.todo.label' : 'desktopNotes.markdownLabel')} · {noteSizeLabel(note.bounds)}
+                  {t(note.kind === 'todo' ? 'desktopNotes.todo.label' : 'desktopNotes.markdownLabel')} · {noteSizeLabel(note.bounds)}{preview.progress}
                 </div>
               </div>
             </div>
-            <div class='note-preview'>{preview || t('desktopNotes.emptyContent')}</div>
+            {#if preview.text}<div class='note-preview'>{preview.text}</div>{/if}
             <div class='note-actions'>
               <button class='btn-secondary' type='button' disabled={isBusy} onclick={() => handleOpenNote(note.id)}>
                 {t('desktopNotes.open')}
@@ -375,7 +373,7 @@
   </div>
 
   <div class='setting-group'>
-    <h3 class='group-title'>{t('desktopNotes.sync.title')}</h3>
+    <h3 class='group-title' bind:this={syncSection} tabindex='-1'>{t('desktopNotes.sync.title')}</h3>
     <div class='setting-item stacked'>
       <label class='label-text' for='sync-server-url'>{t(usesSupabaseDefault ? 'desktopNotes.sync.cloudServerUrl' : 'desktopNotes.sync.serverUrl')}</label>
       <span class='label-description'>{t(usesSupabaseDefault ? 'desktopNotes.sync.cloudServerDescription' : 'desktopNotes.sync.serverDescription')}</span>
@@ -392,6 +390,7 @@
         <input
           type='checkbox'
           disabled={!syncAvailable || isBusy}
+          aria-label={t('desktopNotes.sync.enabled')}
           checked={configStore.config.desktopNotesSyncEnabled}
           onchange={handleSyncToggle}
         />
@@ -418,12 +417,12 @@
             {t('desktopNotes.auth.signOut')}
           </button>
           <button
-            class='btn-secondary'
+            class='btn-primary'
             type='button'
             onclick={handleSyncNow}
             disabled={isBusy || desktopNotesStore.syncing || !configStore.config.desktopNotesSyncEnabled}
           >
-            {desktopNotesStore.syncing ? t('desktopNotes.sync.syncing') : t('desktopNotes.sync.now')}
+            <RefreshCw size={15} />{desktopNotesStore.syncing ? t('desktopNotes.sync.syncing') : t('desktopNotes.sync.now')}
           </button>
         </div>
         {#if desktopNotesStore.platformSyncFailed}
@@ -468,6 +467,7 @@
           <input
             class='auth-input'
             type='email'
+            aria-label={t('desktopNotes.auth.emailPlaceholder')}
             required
             bind:this={emailInput}
             autocomplete='username'
@@ -478,6 +478,7 @@
           <input
             class='auth-input'
             type='password'
+            aria-label={t('desktopNotes.auth.passwordPlaceholder')}
             autocomplete={authMode === 'signup' ? 'new-password' : 'current-password'}
             placeholder={t('desktopNotes.auth.passwordPlaceholder')}
             bind:value={authPassword}
@@ -515,103 +516,19 @@
 </div>
 
 <style>
-    .settings-section {
-        width: 100%;
-        max-width: none;
-    }
-
-    .setting-group {
-        margin-bottom: 1.25rem;
-    }
-
-    .group-title {
-        font-size: 1.125rem;
-        font-weight: 600;
-        color: var(--text-primary);
-        margin: 0 0 0.75rem 0;
-        padding-bottom: 0.375rem;
-        border-bottom: 1px solid var(--border-color);
-    }
-
-    .setting-item {
+    .group-title:focus { outline: none; color: var(--accent-color); scroll-margin-top: 12px; }
+    .list-header, .sync-link, .actions-row button {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        padding: 0.75rem;
-        background-color: var(--bg-secondary);
-        border-radius: 0.375rem;
-        margin-bottom: 0.625rem;
-        gap: 1rem;
+        gap: 8px;
     }
-
-    .setting-item.stacked {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .setting-label {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 0.25rem;
-    }
-
-    .label-text {
-        font-size: 0.9375rem;
-        font-weight: 500;
-        color: var(--text-primary);
-    }
-
-    .label-description {
-        font-size: 0.8125rem;
-        color: var(--text-secondary);
-    }
-
-    .toggle-switch {
-        position: relative;
-        display: inline-block;
-        width: 48px;
-        height: 24px;
-        cursor: pointer;
-    }
-
-    .toggle-switch input {
-        opacity: 0;
-        width: 0;
-        height: 0;
-    }
-
-    .toggle-slider {
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background-color: var(--border-color);
-        border-radius: 24px;
-        transition: all 0.3s ease;
-    }
-
-    .toggle-slider::before {
-        content: '';
-        position: absolute;
-        height: 18px;
-        width: 18px;
-        left: 3px;
-        bottom: 3px;
-        background-color: white;
-        border-radius: 50%;
-        transition: all 0.3s ease;
-    }
-
-    .toggle-switch input:checked + .toggle-slider {
-        background-color: var(--accent-color);
-    }
-
-    .toggle-switch input:checked + .toggle-slider::before {
-        transform: translateX(24px);
-    }
-
+    .list-header { justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
+    .list-header .group-title { margin: 0; }
+    small { color: var(--text-secondary); font-size: 0.85rem; }
+    .sync-link { background: none; color: var(--accent-color); cursor: pointer; border: 0; padding-block: 6px; }
+    .sync-link:hover { text-decoration: underline; }
+    .failed, .auth-status[role='alert'] { color: var(--error-color); }
+    .create-row { margin-bottom: 14px; }
     .actions-row {
         display: flex;
         gap: 0.75rem;
@@ -632,7 +549,7 @@
     .btn-primary {
         border: none;
         background: var(--accent-color);
-        color: white;
+        color: var(--text-on-accent);
     }
 
     .btn-secondary {
@@ -656,12 +573,13 @@
 
     .note-list {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
         gap: 0.75rem;
     }
 
     .note-card {
-        background: var(--bg-secondary);
+        min-width: 0;
+        background: var(--bg-primary);
         border: 1px solid var(--border-color);
         border-radius: 0.75rem;
         padding: 0.875rem;
@@ -677,7 +595,7 @@
     }
 
     .note-color {
-        min-width: 4.5rem;
+        flex-shrink: 0;
         border-radius: 999px;
         border: 1px solid var(--border-color);
         padding: 0.25rem 0.5rem;
@@ -709,7 +627,8 @@
     }
 
     .note-preview {
-        min-height: 4.5rem;
+        flex: 1;
+        min-height: 1.5em;
         font-size: 0.875rem;
         line-height: 1.5;
         color: var(--text-secondary);
@@ -723,6 +642,7 @@
     }
 
     .note-actions {
+        margin-top: auto;
         display: flex;
         justify-content: space-between;
         gap: 0.75rem;
@@ -803,7 +723,7 @@
 
     .meta-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+        grid-template-columns: minmax(0, 1fr);
         gap: 0.75rem;
     }
 
@@ -822,14 +742,4 @@
         word-break: break-word;
     }
 
-    @media (max-width: 768px) {
-        .setting-item {
-            flex-direction: column;
-            align-items: flex-start;
-        }
-
-        .note-list {
-            grid-template-columns: 1fr;
-        }
-    }
 </style>

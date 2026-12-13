@@ -805,68 +805,6 @@
   }
 
   /* Toggle Switch */
-  .toggle-switch {
-    position: relative;
-    display: inline-block;
-    width: 40px;
-    height: 22px;
-    cursor: pointer;
-    flex-shrink: 0;
-  }
-
-  .toggle-switch.small {
-    width: 36px;
-    height: 20px;
-  }
-
-  .toggle-switch input {
-    opacity: 0;
-    width: 0;
-    height: 0;
-  }
-
-  .toggle-slider {
-    position: absolute;
-    inset: 0;
-    background-color: var(--border-color);
-    border-radius: 22px;
-    transition: all 0.25s ease;
-  }
-
-  .toggle-slider::before {
-    content: "";
-    position: absolute;
-    height: 16px;
-    width: 16px;
-    left: 3px;
-    bottom: 3px;
-    background-color: white;
-    border-radius: 50%;
-    transition: all 0.25s ease;
-  }
-
-  .toggle-switch.small .toggle-slider::before {
-    height: 14px;
-    width: 14px;
-  }
-
-  .toggle-switch input:checked + .toggle-slider {
-    background-color: var(--accent-color);
-  }
-
-  .toggle-switch input:checked + .toggle-slider::before {
-    transform: translateX(18px);
-  }
-
-  .toggle-switch.small input:checked + .toggle-slider::before {
-    transform: translateX(16px);
-  }
-
-  .toggle-switch input:disabled + .toggle-slider {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
   .empty-message {
     margin: 0;
     padding: 1rem;
