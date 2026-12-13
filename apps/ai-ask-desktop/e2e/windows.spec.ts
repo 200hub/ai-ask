@@ -1390,6 +1390,8 @@ test('native Todo sorts, hides completed tasks and persists manual ordering', as
     const reorder = todo.getByRole('button', { name: '拖动排序，或用上下方向键移动' })
     await invoke(app.main, 'hide_window')
     probe = await openDesktopProbe(app.processHandle.pid!)
+    // 仅为原生拖动暴露隔离测试便签，避免其他窗口截获鼠标。桌面层级另有独立用例。
+    await invoke(todo, 'plugin:window|set_always_on_top', { label, value: true })
     await probe.inspect('FocusNote')
     if (await todo.locator('.todo-editor').getAttribute('data-editing') === 'false')
       await todo.locator('.view-edit-shortcut').press('F2')
@@ -1402,12 +1404,14 @@ test('native Todo sorts, hides completed tasks and persists manual ordering', as
     expect(source).not.toBeNull()
     expect(target).not.toBeNull()
     const point = (x: number, y: number) => ({ x: Math.round(x * scale), y: Math.round(y * scale) })
+    await screenshot(todo, testInfo, 'todo-manual-before-drag')
     await probe.inspect('DragNote', undefined, {
       from: point(source!.x + source!.width / 2, source!.y + source!.height / 2),
-      to: point(target!.x + target!.width / 2, target!.y + 4),
+      to: point(target!.x + target!.width / 2, target!.y + target!.height / 4),
     })
     await todo.locator('.note-header').hover()
     await todo.mouse.move(-1, 10)
+    await invoke(todo, 'plugin:window|set_always_on_top', { label, value: false })
     await expect(todo.locator('span.todo-text')).toHaveText([third, first, second])
     await probe.close()
     probe = undefined
