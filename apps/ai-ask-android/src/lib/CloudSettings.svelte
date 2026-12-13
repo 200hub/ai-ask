@@ -2,7 +2,7 @@
   import type { Locale } from 'ai-ask-shared/i18n'
   import type { SyncProvider } from './library'
   import type { Workspace } from './workspace.svelte'
-  import { Cloud, CloudCheck, Globe2, LogOut, RefreshCw } from '@lucide/svelte'
+  import { Cloud, CloudAlert, CloudCheck, Globe2, LogOut, RefreshCw } from '@lucide/svelte'
   import { i18n, SUPPORTED_LOCALES } from 'ai-ask-shared/i18n'
   import { recoveryContact } from 'ai-ask-shared/supabase-config'
   import { passwordResetErrorKey, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
@@ -25,6 +25,7 @@
   let dialog = $state<HTMLDialogElement>()
   const pending = $derived(workspace.library.notes.filter(note => note.dirty).length
     + workspace.library.platformConfig.rows.filter(row => row.dirty).length)
+  let editingServer = $state(untrack(() => !workspace.server))
   const settingsChanged = $derived(provider !== workspace.syncSettings.provider || address.trim() !== workspace.server
     || (provider === 'supabase' && publicKey.trim() !== workspace.syncSettings.publicKey))
   const recoveryEmail = $derived(!settingsChanged && provider === 'supabase' && recoveryContact(workspace.server))
@@ -50,6 +51,7 @@
       await workspace.changeServer({ provider, server: address, publicKey })
       address = workspace.server
       publicKey = workspace.syncSettings.publicKey
+      editingServer = !workspace.server
       feedback = t('android.sync.serverSaved')
     })
   }
@@ -95,7 +97,9 @@
 
   {#if workspace.account}
     <div class='sync-status card'>
-      <span class='sync-icon'><CloudCheck size={26} strokeWidth={1.8} /></span>
+      <span class='sync-icon' class:warn={workspace.syncError}>
+        {#if workspace.syncError}<CloudAlert size={26} />{:else}<CloudCheck size={26} />{/if}
+      </span>
       <div class='sync-account'>
         <h2>{t('android.sync.connected')}</h2>
         <span>{workspace.account.email}</span>
@@ -108,27 +112,30 @@
     </div>
   {/if}
 
-  <form class='card form' onsubmit={(event) => {
-    event.preventDefault()
-    if (workspace.account)
-      dialog?.showModal()
-    else
-      void saveServer()
-  }}>
-    <label>{t('android.sync.provider')}
-      <select bind:value={provider}>
-        <option value='supabase'>Supabase</option>
-        <option value='hai'>Hai Serv</option>
-      </select>
-    </label>
-    <label>{t('android.sync.server')}
-      <input type='url' bind:value={address} placeholder={provider === 'supabase' ? 'https://project.supabase.co' : 'https://example.com/api/v1'} autocapitalize='off' spellcheck='false' />
-    </label>
-    {#if provider === 'supabase'}
-      <label>{t('android.sync.publicKey')}<input type='password' bind:value={publicKey} placeholder='sb_publishable_…' autocomplete='off' autocapitalize='off' /></label>
-    {/if}
-    <button class='secondary' disabled={busy || !settingsChanged}>{t('android.sync.saveServer')}</button>
-  </form>
+  <details class='card server-options' bind:open={editingServer}>
+    <summary>{t('android.sync.server')}<span>{workspace.syncSettings.provider === 'hai' ? 'Hai Serv' : 'Supabase'}</span></summary>
+    <form class='form' onsubmit={(event) => {
+      event.preventDefault()
+      if (workspace.account)
+        dialog?.showModal()
+      else
+        void saveServer()
+    }}>
+      <label>{t('android.sync.provider')}
+        <select bind:value={provider}>
+          <option value='supabase'>Supabase</option>
+          <option value='hai'>Hai Serv</option>
+        </select>
+      </label>
+      <label>{t('android.sync.server')}
+        <input type='url' bind:value={address} placeholder={provider === 'supabase' ? 'https://project.supabase.co' : 'https://example.com/api/v1'} autocapitalize='off' spellcheck='false' />
+      </label>
+      {#if provider === 'supabase'}
+        <label>{t('android.sync.publicKey')}<input type='password' bind:value={publicKey} placeholder='sb_publishable_…' autocomplete='off' autocapitalize='off' /></label>
+      {/if}
+      <button class='secondary' disabled={busy || !settingsChanged}>{t('android.sync.saveServer')}</button>
+    </form>
+  </details>
 
   {#if !workspace.account}
     <form class='card form' onsubmit={(event) => {

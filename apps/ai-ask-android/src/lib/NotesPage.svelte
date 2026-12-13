@@ -1,4 +1,5 @@
 <script lang='ts'>
+  import type { DesktopNoteTodo } from 'ai-ask-shared/todo'
   import type { LocalNote } from './library'
   import type { Workspace } from './workspace.svelte'
   import { ArrowLeft, ChevronRight, Cloud, FileText, ListChecks, NotebookPen } from '@lucide/svelte'
@@ -12,7 +13,8 @@
   let saving = $state(false)
   let error = $state('')
   // 按创建时间固定卡片次序，连续勾选时卡片不会跳到首行。
-  const notes = $derived(workspace.library.notes.filter(note => note.deleted_at === null).sort((a, b) => b.created_at - a.created_at))
+  const libraryNotes = $derived(workspace.library.notes)
+  const notes = $derived(libraryNotes.filter(note => note.deleted_at === null).sort((a, b) => b.created_at - a.created_at))
   const selected = $derived(notes.find(note => note.id === noteId))
 
   $effect(() => {
@@ -37,8 +39,7 @@
   }
 </script>
 
-{#snippet checklist(note: LocalNote, expanded: boolean)}
-  {@const tasks = parseDesktopNoteTodos(note.content)}
+{#snippet checklist(note: LocalNote, tasks: DesktopNoteTodo[], expanded: boolean)}
   <div class='task-list'>
     {#each expanded ? tasks : tasks.slice(0, 3) as task, index (index)}
       <label class='task' class:done={task.completed} style:--task-depth={Math.min(getDesktopNoteTodoDepth(task), 5)}>
@@ -70,7 +71,7 @@
   <article class='card note-detail' data-color={selected.color}>
     <h1>{selected.title || t(selected.bounds.kind === 'todo' ? 'android.notes.todo' : 'android.notes.untitled')}</h1>
     {#if selected.bounds.kind === 'todo'}
-      {@render checklist(selected, true)}
+      {@render checklist(selected, parseDesktopNoteTodos(selected.content), true)}
     {:else}
       <div class='markdown-preview'>
         {#await import('ai-ask-shared/markdown')}
@@ -89,6 +90,7 @@
   <section aria-labelledby='notes-title'>
     <div class='section-heading'>
       <h1 id='notes-title'>{t('android.tabs.notes')}</h1>
+      {#if notes.length}<span class='note-count'>{notes.length}</span>{/if}
     </div>
     <div class='notes-list'>
       {#each notes as note (note.id)}
@@ -100,12 +102,14 @@
             <strong>{note.title || t(todo ? 'android.notes.todo' : 'android.notes.untitled')}</strong>
             {#if todo}
               {@const done = tasks.filter(task => task.completed).length}
-              <small aria-label={i18n.format('android.notes.progress', { done, total: tasks.length })}>{done}/{tasks.length}</small>
+              <small class:complete={done === tasks.length && done > 0} aria-label={i18n.format('android.notes.progress', { done, total: tasks.length })}>{done}/{tasks.length}</small>
             {/if}
             <ChevronRight size={17} />
             {#if !todo}<span class='note-excerpt'>{plainPreview(note.content) || t('android.notes.emptyContent')}</span>{/if}
           </button>
-          {#if todo}{@render checklist(note, false)}{/if}
+          {#if todo}
+            {@render checklist(note, tasks, false)}
+          {/if}
         </article>
       {:else}
         <div class='empty-state'>

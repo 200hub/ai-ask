@@ -13,7 +13,7 @@
   import { Workspace } from '$lib/workspace.svelte'
   import { App as NativeApp } from '@capacitor/app'
   import { capacitor } from '@h-ai/capacitor'
-  import { Cloud, Layers3, NotebookPen } from '@lucide/svelte'
+  import { Cloud, CloudAlert, Layers3, NotebookPen, RefreshCw } from '@lucide/svelte'
   import { i18n, SUPPORTED_LOCALES } from 'ai-ask-shared/i18n'
   import { onMount, untrack } from 'svelte'
 
@@ -193,10 +193,15 @@
         <img src='./favicon.png' alt='' width='30' height='30' />
         <span>{MOBILE.title}</span>
         {#if workspace.account}
-          <div class='brand-status' aria-label={t(workspace.syncError ? 'android.sync.syncFailed' : 'android.sync.connected')}>
-            <Cloud size={18} />
-            <span class:warn={workspace.syncError}> </span>
-          </div>
+          <button type='button' class='brand-status' class:warn={workspace.syncError} onclick={() => navigate('sync')} aria-label={t('android.tabs.sync')}>
+            {#if workspace.syncError}
+              <CloudAlert size={17} />{t('desktopNotes.sync.autoSyncError')}
+            {:else if workspace.syncing}
+              <RefreshCw size={16} />{t('desktopNotes.sync.syncing')}
+            {:else}
+              <Cloud size={17} />{t('android.tabs.sync')}
+            {/if}
+          </button>
         {/if}
       </header>
     {/if}
