@@ -117,7 +117,7 @@ export function saveConflictCopy(note: SyncedNoteRow, userId: string): LocalNote
 }
 
 /** 更新同步期间仍可编辑。较新的本地写入继续待同步，墓碑禁止旧设备复活记录。 */
-export function mergeSyncedNotes(local: readonly LocalNote[], remote: readonly SyncedNoteRow[], userId: string, sent?: readonly LocalNote[]): LocalNote[] {
+export function mergeSyncedNotes(local: LocalNote[], remote: readonly SyncedNoteRow[], userId: string, sent?: readonly LocalNote[]): LocalNote[] {
   verifyNoteOwners(remote, userId)
   const notes = new Map(local.map(note => [note.id, note]))
   const snapshot = !sent || sent === local ? notes : new Map(sent.map(note => [note.id, note]))
@@ -147,7 +147,11 @@ export function mergeSyncedNotes(local: readonly LocalNote[], remote: readonly S
     else if (existing && row.deleted_at === null && (existing.deleted_at !== null || (existing.updated_at > row.updated_at && !(sent && existing === before && existing.dirty)))) {
       continue
     }
-    notes.set(row.id, { ...row, dirty: false })
+    // 未变化的快照沿用原引用，避免重新解析整库待办和跨桥发送小组件摘要。
+    if (!existing || existing.dirty || existing.updated_at !== row.updated_at || existing.created_at !== row.created_at
+      || existing.deleted_at !== row.deleted_at || !sameNoteValues(existing, row)) {
+      notes.set(row.id, { ...row, dirty: false })
+    }
   }
-  return [...notes.values()]
+  return notes.size === local.length && local.every(note => notes.get(note.id) === note) ? local : [...notes.values()]
 }

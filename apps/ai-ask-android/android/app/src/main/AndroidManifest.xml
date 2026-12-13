@@ -51,6 +51,8 @@
     </application>
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 让 WebView 能在连接变化时暂停和恢复同步。 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

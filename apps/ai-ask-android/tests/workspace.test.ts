@@ -86,6 +86,30 @@ it('uploads edits saved during a slow sync together, even when the response has 
   expect(workspace.library.notes.every(note => !note.dirty)).toBe(true)
 })
 
+it('holds a queued edit if connectivity drops before the first sync completes', async () => {
+  const workspace = new Workspace()
+  await workspace.initialize()
+  const network = { onLine: true }
+  vi.stubGlobal('navigator', network)
+  try {
+    const send = vi.spyOn(CloudService.prototype, 'synchronize').mockImplementationOnce(async () => {
+      await workspace.toggleTask(workspace.library.notes[0], 0, workspace.scope)
+      network.onLine = false
+      throw new Error('offline')
+    }).mockResolvedValue({ notes: [], platforms: [], platformError: '' })
+    await workspace.sync()
+    expect(send).toHaveBeenCalledOnce()
+    expect(workspace.library.notes[0]).toMatchObject({ dirty: true, content: '- [x] 原始任务' })
+    network.onLine = true
+    workspace.scheduleSync(true)
+    await workspace.sync()
+    expect(send).toHaveBeenCalledTimes(2)
+  }
+  finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('protects a changed note from a stale editor even when both devices used the same timestamp', async () => {
   const remote = { ...original, content: '- [ ] 来自桌面' }
   vi.spyOn(CloudService.prototype, 'synchronize').mockResolvedValue({ notes: [remote], platforms: [], platformError: '' })

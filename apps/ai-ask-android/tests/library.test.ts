@@ -38,6 +38,15 @@ describe('android note sync', () => {
     expect(mergeSyncedNotes([pending], [newer], 'a')).toEqual([pending])
   })
 
+  it('reuses unchanged widget data without skipping a same-version edit or an acknowledgement', () => {
+    const note = { ...saveLocalNote(draft, 'a'), dirty: false }
+    const local = [note]
+    expect(mergeSyncedNotes(local, [{ ...note }], 'a', local)).toBe(local)
+    expect(mergeSyncedNotes(local, [{ ...note, title: '云端' }], 'a', local)[0].title).toBe('云端')
+    const pending = [{ ...note, dirty: true }]
+    expect(mergeSyncedNotes(pending, [note], 'a', pending)[0].dirty).toBe(false)
+  })
+
   it('rejects a response belonging to a different account', () => {
     expect(() => mergeSyncedNotes([], [saveLocalNote(draft, 'b')], 'a')).toThrow('Sync response owner mismatch')
   })

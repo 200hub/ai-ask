@@ -20,6 +20,7 @@ export interface WidgetTarget {
 export const NoteWidgets = registerPlugin<{
   publish: (snapshot: { owner: string, locale: string, notes: ReturnType<typeof notePreviews> }) => Promise<void>
   addListener: <T extends 'openNote' | 'syncStopped' | 'syncTick'>(event: T, handle: T extends 'openNote' ? (target: WidgetTarget) => void : () => void) => Promise<PluginListenerHandle>
+  scheduleCheck: (options: { delayMs: number }) => Promise<void>
   background: (options: { enabled: boolean }) => Promise<void>
   overlay: (options: { visible: boolean }) => Promise<void>
 }>('NoteWidgets')

@@ -34,6 +34,7 @@
   let taskRequest = $state.raw<WidgetTarget>()
   let taskSheet = $state<WidgetTask>()
   const accountScope = $derived(workspace.ready ? workspace.scope : null)
+  const widgetNotes = $derived(workspace.library.notes)
   const watchedScope = $derived((foreground && nativeActive) || background ? accountScope : null)
   let models: ModelPlatforms | undefined = $state()
 
@@ -44,7 +45,6 @@
       const saved = getData(await capacitor.preferences.get('locale'))
       const locale = SUPPORTED_LOCALES.find(item => item.code === saved)?.code ?? i18n.detectLocale()
       await i18n.locale.set(locale)
-      workspace.scheduleSync()
     }
     catch (error) {
       loadError = errorText(error, 'android.loadFailed')
@@ -144,8 +144,8 @@
   $effect(() => {
     if (!workspace.ready || !capacitor.isNative())
       return
-    const owner = workspace.scope ?? ''
-    const notes = notePreviews(workspace.library.notes)
+    const owner = accountScope ?? ''
+    const notes = notePreviews(widgetNotes)
     void NoteWidgets.publish({ owner, notes, locale: i18n.locale.get() }).then(() => {
       widgetError = false
     }, () => {

@@ -63,9 +63,7 @@ export class Workspace {
     this.cloud ??= new CloudService()
     const stored = await readDevice()
     if (stored)
-      this.data = { ...stored, provider: stored.provider ?? 'hai', publicKey: stored.publicKey ?? '' }
-    else
-      this.data = { ...this.data, ...defaultSettings }
+      this.data = stored
 
     if (this.data.account) {
       if (!this.data.server || !await this.cloud.hasCredentials())
@@ -218,7 +216,6 @@ export class Workspace {
       }
       this.syncError = ''
     })
-    this.scheduleSync()
   }
 
   resetPassword(email: string): Promise<void> {
@@ -238,8 +235,12 @@ export class Workspace {
     })
   }
 
+  private canAutoSync() {
+    return this.ready && this.account && navigator.onLine !== false
+  }
+
   scheduleSync(afterWrite = false) {
-    if (!this.ready || !this.account)
+    if (!this.canAutoSync())
       return
     if (afterWrite && this.syncJob)
       this.syncAfterWrite = true
@@ -251,8 +252,14 @@ export class Workspace {
       return
     const wake = (tick: () => void) => {
       const listener = NoteWidgets.addListener('syncTick', tick)
-      return () => {
-        void listener.then(handle => handle.remove())
+      return {
+        schedule(delayMs: number) {
+          // 桥接不可用时仍有网页定时器，恢复前台也会补拉。
+          void NoteWidgets.scheduleCheck({ delayMs }).catch(() => {})
+        },
+        stop() {
+          void listener.then(handle => handle.remove()).catch(() => {})
+        },
       }
     }
     return watchSyncChanges(changed => this.scheduleSync(changed), this.cloud.watcher(this.syncSettings, this.account.userId), capacitor.isNative() ? wake : undefined)
@@ -295,7 +302,7 @@ export class Workspace {
       }
     }).finally(() => {
       this.syncJob = undefined
-      if (this.syncAfterWrite && this.account)
+      if (this.syncAfterWrite && this.canAutoSync())
         return this.sync()
     })
     return this.syncJob

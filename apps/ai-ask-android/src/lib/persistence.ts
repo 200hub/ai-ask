@@ -1,7 +1,6 @@
 import type { DeviceLibrary } from './library'
 import { MOBILE } from './constants'
 
-type StoredDevice = Omit<DeviceLibrary, 'provider' | 'publicKey'> & Partial<Pick<DeviceLibrary, 'provider' | 'publicKey'>>
 let opened: Promise<IDBDatabase> | undefined
 
 function database(): Promise<IDBDatabase> {
@@ -24,7 +23,7 @@ function database(): Promise<IDBDatabase> {
 }
 
 /** 便签与归属保存在应用沙盒，读取失败时保留既有记录供重试。 */
-export async function readDevice(): Promise<StoredDevice | undefined> {
+export async function readDevice(): Promise<DeviceLibrary | undefined> {
   const db = await database()
   return new Promise((resolve, reject) => {
     const request = db.transaction(MOBILE.store).objectStore(MOBILE.store).get('device')
