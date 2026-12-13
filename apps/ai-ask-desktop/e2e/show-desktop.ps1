@@ -197,11 +197,14 @@ public static class ShowDesktopProbe {
     }
 
     public static void DragWithinWindow(IntPtr hwnd, int fromX, int fromY, int toX, int toY) {
-        FocusWindow(hwnd, false);
+        bool raised = !IsTopmost(hwnd);
         IntPtr previousDpi = SetThreadDpiAwarenessContext(new IntPtr(-4));
         Point cursor;
         bool hadCursor = GetCursorPos(out cursor);
         try {
+            if (!SetWindowPos(hwnd, new IntPtr(-1), 0, 0, 0, 0, PreserveWindow))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not expose the test note for dragging.");
+            FocusWindow(hwnd, false);
             Point from = new Point { X = fromX, Y = fromY };
             Point to = new Point { X = toX, Y = toY };
             if (!ClientToScreen(hwnd, ref from) || !ClientToScreen(hwnd, ref to))
@@ -228,6 +231,8 @@ public static class ShowDesktopProbe {
                 Thread.Sleep(100);
             }
         } finally {
+            if (raised && IsWindow(hwnd))
+                SetWindowPos(hwnd, new IntPtr(-2), 0, 0, 0, 0, PreserveWindow);
             if (hadCursor) SetCursorPos(cursor.X, cursor.Y);
             if (previousDpi != IntPtr.Zero) SetThreadDpiAwarenessContext(previousDpi);
         }
@@ -251,7 +256,7 @@ public static class ShowDesktopProbe {
             Rect rect = bounds.Value;
             // Wait briefly for DWM to publish the new Z-order before checking the point.
             for (int attempt = 0; attempt < 10; attempt++) {
-                foreach (int offset in new [] { 24, 48, 96, 144 }) {
+                foreach (int offset in mayRaise ? new [] { 24, 48, 96, 144 } : new [] { (rect.Right - rect.Left) / 2 }) {
                     Point point = new Point { X = rect.Left + offset, Y = rect.Top + 14 };
                     if (point.X >= rect.Right || GetAncestor(WindowFromPoint(point), Root) != hwnd) continue;
                     Point actual;
