@@ -119,18 +119,18 @@ it.skipIf(!postgresEndpoint || !redisEndpoint)('uses actual PostgreSQL and Redis
       updated_at: createdAt + 4000,
       deleted_at: null,
     }
-    checked(await client.notes.push({ notes: [note] }))
-    checked(await client.notes.push({ notes: [{ ...note, updated_at: createdAt + 9000, content: 'Fast clock edit' }] }))
-    const stale = checked(await client.notes.push({ notes: [{ ...note, updated_at: createdAt + 8000, content: 'Stale clock edit' }] }))
+    checked(await client.notes.reconcile({ notes: [{ ...note, expected_updated_at: null }] }))
+    checked(await client.notes.reconcile({ notes: [{ ...note, expected_updated_at: note.updated_at, updated_at: createdAt + 9000, content: 'Fast clock edit' }] }))
+    const stale = checked(await client.notes.reconcile({ notes: [{ ...note, expected_updated_at: note.updated_at, updated_at: createdAt + 8000, content: 'Stale clock edit' }] }))
     expect(stale[0]).toMatchObject({ user_id: userId, content: 'Fast clock edit', updated_at: createdAt + 9000 })
-    const deleted = checked(await client.notes.push({ notes: [{ ...note, updated_at: createdAt + 2000, deleted_at: createdAt + 2000 }] }))
+    const deleted = checked(await client.notes.reconcile({ notes: [{ ...note, expected_updated_at: createdAt + 9000, updated_at: createdAt + 9001, deleted_at: createdAt + 2000 }] }))
     expect(deleted[0].deleted_at).toBe(createdAt + 2000)
-    const revived = checked(await client.notes.push({ notes: [{ ...note, updated_at: createdAt + 10000, content: 'Attempted resurrection' }] }))
+    const revived = checked(await client.notes.reconcile({ notes: [{ ...note, expected_updated_at: createdAt + 9001, updated_at: createdAt + 10000, content: 'Attempted resurrection' }] }))
     expect(revived[0].deleted_at).toBe(createdAt + 2000)
 
     // PostgreSQL 拒绝 TEXT 中的 NUL；使用真实驱动失败验证整批写入原子性，不修改表约束。
     const stagedId = `atomic-batch-${runId}`
-    const rejected = await client.notes.push({ notes: [{ ...note, id: stagedId }, { ...note, id: `invalid\0${runId}` }] })
+    const rejected = await client.notes.reconcile({ notes: [{ ...note, expected_updated_at: null, id: stagedId }, { ...note, expected_updated_at: null, id: `invalid\0${runId}` }] })
     expect(rejected).toMatchObject({ success: false, error: { code: HaiReldbError.QUERY_FAILED.code } })
     expect(checked(await client.notes.list({})).some(row => row.id === stagedId)).toBe(false)
 
@@ -140,7 +140,7 @@ it.skipIf(!postgresEndpoint || !redisEndpoint)('uses actual PostgreSQL and Redis
       'INSERT INTO ai_ask_notes (user_id, id, updated_at, deleted_at, payload) VALUES (?, ?, ?, ?, ?)',
       [userId, corruptId, createdAt, null, 'Invalid persisted fixture'],
     ))
-    const invalidResponse = await client.notes.push({ notes: [{ ...note, id: stagedId }] })
+    const invalidResponse = await client.notes.reconcile({ notes: [{ ...note, expected_updated_at: null, id: stagedId }] })
     expect(invalidResponse).toMatchObject({ success: false, error: { code: HaiCommonError.INTERNAL_ERROR.code } })
     const staged = checked(await reldb.sql.query('SELECT id FROM ai_ask_notes WHERE user_id = ? AND id = ?', [userId, stagedId]))
     expect(staged).toEqual([])

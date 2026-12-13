@@ -52,10 +52,10 @@ Core 的 `env` 接受 `development` / `production` / `test` / `staging`；`dev` 
 
 - `iam.auth.register/login/currentUser/logout/refresh`：标准 Hai IAM 流程，桌面终端类型为 `desktop`，Android 为 `app`。
 - `notes.list({})`：返回当前账号全部便签与删除墓碑。
-- `notes.push({ notes })`：每批最多 100 条，返回当前账号最终全量行。写入 owner 强制来自已认证会话，忽略输入 `user_id`。整批通过 Hai `reldb.tx.wrapResult` 执行，任一写入或最终回复校验失败均回滚；返回原始 `HaiResult` 业务失败，不用异常模拟回滚。
-- `platforms.sync({ changes })`：校验会话后写入最多 100 条平台配置变更，再返回账号的平台配置。空数组只读取。按平台比较版本，自定义平台删除后保留墓碑。服务启动时创建 `ai_ask_platform_configs`，按账号和平台 ID 隔离记录。内置平台同步用户开关和排序，自定义平台同步其配置字段。
+- `notes.reconcile({ notes })` 每批最多 100 条，每条必须携带 `expected_updated_at`。服务端按当前会话确定归属，忽略输入的 `user_id`。整批通过 Hai `reldb.tx.wrapResult` 执行，写入或回复校验出错时整批回滚。
+- `platforms.reconcile({ changes })` 每条变更必须携带 `expectedUpdatedAt`。服务端校验会话后写入最多 100 条平台配置变更，再返回账号的平台配置。空数组只读取。按平台比较版本，自定义平台删除后保留墓碑。服务启动时创建 `ai_ask_platform_configs`，按账号和平台 ID 隔离记录。内置平台同步用户开关和排序，自定义平台同步其配置字段。
 
-数据库原子提交更新，旧时间戳不能覆盖新内容；删除优先于活跃内容，快时钟不能阻断删除。墓碑永久保留，旧设备即使携带更大时间戳也不能复活相同 ID。窗口位置与尺寸仅保存在设备本地，云端 `bounds` 只收 `visible/kind`。
+新建传入预期版本 `null`。更新和删除要求预期版本等于当前版本，且新版本严格递增。例如，手机读到版本 100 后，电脑已写到 105，手机仍按 100 提交 110 时服务会跳过这条写入并返回含 105 的账号快照。手机重新合并后再按 105 提交。删除时间可早于版本时间。墓碑永久保留，旧设备即使携带更大时间戳也不能复活相同 ID。窗口位置与尺寸仅保存在设备本地，云端 `bounds` 只收 `visible/kind`。
 
 读出的持久化行再次使用共享 schema 校验，并核对账号和便签 ID；损坏或身份不一致时返回失败，由 Serv 生成关联追踪编号。服务不会静默丢弃损坏行或改写原数据，日志只记录错误类型和字段路径，不包含便签正文或 JSON 解析错误中的原文片段。
 

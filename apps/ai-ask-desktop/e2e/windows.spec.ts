@@ -1098,7 +1098,7 @@ test('native Hai authentication and two-device synchronization use the operating
     note = await findWindow(app.context, noteLabel)
     const remoteContent = '# 第二设备更新\n\n原生便签应自动刷新。'
     const updated = { ...remote!, content: remoteContent, updated_at: Math.max(Date.now(), remote!.updated_at + 1) }
-    checked(await otherDevice.notes.push({ notes: [updated] }))
+    checked(await otherDevice.notes.reconcile({ notes: [{ ...updated, expected_updated_at: remote!.updated_at }] }))
     let synchronize = app.main.getByRole('button', { name: '立即同步', exact: true })
     await expect(synchronize).toBeEnabled()
     await synchronize.press('Enter')
@@ -1160,7 +1160,10 @@ test('native Hai authentication and two-device synchronization use the operating
       content: `- [ ] ${remoteCreatedTask}`,
       created_at: updatedTodo.updated_at,
     }
-    checked(await otherDevice.notes.push({ notes: [updatedTodo, remoteCreatedTodo] }))
+    checked(await otherDevice.notes.reconcile({ notes: [
+      { ...updatedTodo, expected_updated_at: remoteTodo!.updated_at },
+      { ...remoteCreatedTodo, expected_updated_at: null },
+    ] }))
     await expect(synchronize).toBeEnabled()
     await synchronize.press('Enter')
     await expect(todo!.locator('.todo-items .todo-text')).toHaveText([rootTask, childTask, additionalChild])
@@ -1178,8 +1181,9 @@ test('native Hai authentication and two-device synchronization use the operating
     await newTodoInput.fill(unfinishedTask)
     await todo!.getByRole('button', { name: '关闭', exact: true }).press('Enter')
     await expect(todo!.getByRole('dialog', { name: /关闭这张便签/ })).toBeVisible()
-    checked(await otherDevice.notes.push({ notes: [{
+    checked(await otherDevice.notes.reconcile({ notes: [{
       ...updatedTodo,
+      expected_updated_at: updatedTodo.updated_at,
       bounds: { ...updatedTodo.bounds, visible: false },
       updated_at: Math.max(Date.now(), updatedTodo.updated_at + 1),
     }] }))
@@ -1206,7 +1210,7 @@ test('native Hai authentication and two-device synchronization use the operating
     synchronize = app.main.getByRole('button', { name: '立即同步', exact: true })
 
     const deletedAt = Math.max(Date.now(), updated.updated_at + 1)
-    checked(await otherDevice.notes.push({ notes: [{ ...updated, deleted_at: deletedAt, updated_at: deletedAt }] }))
+    checked(await otherDevice.notes.reconcile({ notes: [{ ...updated, expected_updated_at: updated.updated_at, deleted_at: deletedAt, updated_at: deletedAt }] }))
     await expect(synchronize).toBeEnabled()
     await synchronize.press('Enter')
     await expect.poll(() => note.isClosed()).toBe(true)
@@ -1218,7 +1222,7 @@ test('native Hai authentication and two-device synchronization use the operating
     await reopenedTodo.getByRole('textbox', { name: '新待办事项，每行一条，回车添加' }).fill(unsaved)
     const prior = checked(await otherDevice.notes.list({})).find(row => row.id === todoId)!
     const removedAt = Math.max(Date.now(), prior.updated_at + 1)
-    checked(await otherDevice.notes.push({ notes: [{ ...prior, deleted_at: removedAt, updated_at: removedAt }] }))
+    checked(await otherDevice.notes.reconcile({ notes: [{ ...prior, expected_updated_at: prior.updated_at, deleted_at: removedAt, updated_at: removedAt }] }))
     await expect.poll(() => reopenedTodo.isClosed(), { timeout: 15_000 }).toBe(true)
     await expect.poll(async () => {
       const rows = checked(await otherDevice.notes.list({}))
@@ -1248,7 +1252,7 @@ test('native Hai authentication and two-device synchronization use the operating
     const enabled = chatGpt.getByRole('checkbox').first()
     await enabled.press('Space')
     await expect(enabled).not.toBeChecked()
-    const platformRows = async () => checked(await otherDevice.platforms.sync({ changes: [] }))
+    const platformRows = async () => checked(await otherDevice.platforms.reconcile({ changes: [] }))
     await expect.poll(platformRows, { timeout: 25_000 }).toEqual(expect.arrayContaining([
       expect.objectContaining({ settings: expect.objectContaining({ isCustom: true, name: localModel, url: modelUrl, enabled: true, preload: true, sortOrder: localOrder }) }),
       expect.objectContaining({ id: 'chatgpt', settings: expect.objectContaining({ isCustom: false, enabled: false }) }),
@@ -1260,14 +1264,15 @@ test('native Hai authentication and two-device synchronization use the operating
       updatedAt: Date.now(),
       settings: { isCustom: true as const, name: remoteModel, url: modelUrl, sortOrder: 1, enabled: true, preload: false },
     }
-    checked(await otherDevice.platforms.sync({ changes: [remotePlatform] }))
+    checked(await otherDevice.platforms.reconcile({ changes: [{ ...remotePlatform, expectedUpdatedAt: null }] }))
     await noteSettings.press('Enter')
     await expect(synchronize).toBeEnabled()
     await synchronize.press('Enter')
     await modelSettings.press('Enter')
     await expect(app.main.locator('.platform-card').filter({ hasText: remoteModel })).toBeVisible()
-    checked(await otherDevice.platforms.sync({ changes: [{
+    checked(await otherDevice.platforms.reconcile({ changes: [{
       ...syncedModel,
+      expectedUpdatedAt: syncedModel.updatedAt,
       updatedAt: Math.max(Date.now(), syncedModel.updatedAt + 1),
       settings: null,
     }] }))

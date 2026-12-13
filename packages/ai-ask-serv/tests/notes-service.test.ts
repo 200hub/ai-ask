@@ -77,7 +77,7 @@ it('rolls back all prior notes when a later note is rejected by the actual datab
     BEGIN SELECT RAISE(ABORT, 'Sync fixture rejected'); END
   `)
   expect(constraint.success).toBe(true)
-  const result = await pushNotes('owner', [row, { ...row, id: 'reject-sync-fixture' }])
+  const result = await pushNotes('owner', [{ ...row, expected_updated_at: null }, { ...row, expected_updated_at: null, id: 'reject-sync-fixture' }])
   expect(result).toMatchObject({ success: false, error: { code: HaiReldbError.QUERY_FAILED.code } })
   expect(await reldb.sql.query('SELECT id FROM ai_ask_notes WHERE user_id = ?', ['owner']))
     .toMatchObject({ success: true, data: [] })
@@ -89,7 +89,7 @@ it('rolls back writes if the final response cannot validate existing persisted d
     'INSERT INTO ai_ask_notes (user_id, id, updated_at, deleted_at, payload) VALUES (?, ?, ?, ?, ?)',
     ['owner', 'corrupt-existing', 1000, null, corrupt],
   )).success).toBe(true)
-  expect(await pushNotes('owner', [row])).toMatchObject({
+  expect(await pushNotes('owner', [{ ...row, expected_updated_at: null }])).toMatchObject({
     success: false,
     error: { code: HaiCommonError.INTERNAL_ERROR.code },
   })

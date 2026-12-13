@@ -1,6 +1,6 @@
 import { apiContract } from '@h-ai/api-contract'
 import { describe, expect, it } from 'vitest'
-import { NOTE_SYNC_LIMITS, noteRowSchema, notesPushInputSchema, syncContract } from '../src/index.js'
+import { NOTE_SYNC_LIMITS, noteRowSchema, notesReconcileInputSchema, syncContract } from '../src/index.js'
 
 const validRow = {
   id: 'note-id',
@@ -15,10 +15,13 @@ const validRow = {
 }
 
 describe('shared sync contract', () => {
-  it('preserves standard IAM and the existing public note route paths', () => {
+  it('exposes only version-checked sync writes alongside IAM', () => {
     expect(apiContract.pathOf(syncContract.iam.auth.login)).toBe('/auth/login')
     expect(apiContract.pathOf(syncContract.notes.list)).toBe('/notes/list')
-    expect(apiContract.pathOf(syncContract.notes.push)).toBe('/notes/push')
+    expect(apiContract.pathOf(syncContract.notes.reconcile)).toBe('/notes/reconcile')
+    expect(apiContract.pathOf(syncContract.platforms.reconcile)).toBe('/platforms/reconcile')
+    expect(syncContract.notes).not.toHaveProperty('push')
+    expect(syncContract.platforms).not.toHaveProperty('sync')
   })
 
   it('validates note fields while keeping local geometry outside the public payload', () => {
@@ -30,6 +33,7 @@ describe('shared sync contract', () => {
 
   it('accepts deletion timestamps older than edits and enforces the bounded push batch', () => {
     expect(noteRowSchema.parse({ ...validRow, updated_at: 9000, deleted_at: 2000 }).deleted_at).toBe(2000)
-    expect(notesPushInputSchema.safeParse({ notes: Array.from({ length: NOTE_SYNC_LIMITS.BATCH_SIZE + 1 }).fill(validRow) }).success).toBe(false)
+    expect(notesReconcileInputSchema.safeParse({ notes: [validRow] }).success).toBe(false)
+    expect(notesReconcileInputSchema.safeParse({ notes: Array.from({ length: NOTE_SYNC_LIMITS.BATCH_SIZE + 1 }).fill({ ...validRow, expected_updated_at: null }) }).success).toBe(false)
   })
 })

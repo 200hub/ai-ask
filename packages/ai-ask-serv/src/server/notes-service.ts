@@ -57,34 +57,17 @@ function invalidStoredNote(cause: Record<string, unknown>) {
   return core.err(HaiCommonError.INTERNAL_ERROR, serverM('notes.invalidStoredData'), cause)
 }
 
-export async function pushNotes(userId: string, notes: (SyncedNoteRow & Partial<Pick<GuardedNoteWrite, 'expected_updated_at'>>)[]) {
+export async function pushNotes(userId: string, notes: GuardedNoteWrite[]) {
   // HaiResult 失败由框架回滚整批写入，最终回复也在提交前读取并校验。
   return reldb.tx.wrapResult(async (tx) => {
     for (const input of notes) {
       const { expected_updated_at: expected, ...fields } = input
       const note = { ...fields, user_id: userId }
       const payload = JSON.stringify(note)
-      if (expected !== undefined) {
-        const saved = expected === null
-          ? await tx.execute('INSERT INTO ai_ask_notes (user_id, id, updated_at, deleted_at, payload) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, id) DO NOTHING', [userId, note.id, note.updated_at, note.deleted_at, payload])
-          : await tx.execute(`UPDATE ai_ask_notes SET updated_at = ?, deleted_at = ?, payload = ?
-              WHERE user_id = ? AND id = ? AND deleted_at IS NULL AND updated_at = ? AND updated_at < ?`, [note.updated_at, note.deleted_at, payload, userId, note.id, expected, note.updated_at])
-        if (!saved.success)
-          return saved
-        continue
-      }
-      // 数据库原子比较版本；墓碑永久保留，离线旧设备不能复活已删便签。
-      const saved = await tx.execute(`
-        INSERT INTO ai_ask_notes (user_id, id, updated_at, deleted_at, payload)
-        VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(user_id, id) DO UPDATE SET
-          updated_at = excluded.updated_at,
-          deleted_at = excluded.deleted_at,
-          payload = excluded.payload
-        WHERE ai_ask_notes.deleted_at IS NULL
-          AND (excluded.deleted_at IS NOT NULL
-            OR excluded.updated_at > ai_ask_notes.updated_at)
-      `, [userId, note.id, note.updated_at, note.deleted_at, payload])
+      const saved = expected === null
+        ? await tx.execute('INSERT INTO ai_ask_notes (user_id, id, updated_at, deleted_at, payload) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, id) DO NOTHING', [userId, note.id, note.updated_at, note.deleted_at, payload])
+        : await tx.execute(`UPDATE ai_ask_notes SET updated_at = ?, deleted_at = ?, payload = ?
+            WHERE user_id = ? AND id = ? AND deleted_at IS NULL AND updated_at = ? AND updated_at < ?`, [note.updated_at, note.deleted_at, payload, userId, note.id, expected, note.updated_at])
       if (!saved.success)
         return saved
     }

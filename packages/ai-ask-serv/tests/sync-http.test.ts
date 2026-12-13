@@ -1,5 +1,5 @@
 import type { HaiResult, LogRecord } from '@h-ai/core'
-import type { SyncedNoteRow } from 'ai-ask-contract'
+import type { GuardedNoteWrite } from 'ai-ask-contract'
 import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -29,9 +29,10 @@ function checked<T>(result: HaiResult<T>): T {
   return result.data
 }
 
-function note(overrides: Partial<SyncedNoteRow> = {}): SyncedNoteRow {
+function note(overrides: Partial<GuardedNoteWrite> = {}): GuardedNoteWrite {
   return {
     id: 'shared-note-id',
+    expected_updated_at: null,
     user_id: 'forged-owner',
     title: 'A note',
     content: 'First saved revision',
@@ -104,19 +105,19 @@ describe('hai sync service over real HTTP', () => {
 
   it('isolates owners even when a client forges user_id or reuses another owner note ID', async () => {
     const aliceId = checked(await alice.iam.auth.currentUser()).id
-    const saved = checked(await alice.notes.push({ notes: [note()] }))
+    const saved = checked(await alice.notes.reconcile({ notes: [note()] }))
     expect(saved).toHaveLength(1)
     expect(saved[0].user_id).toBe(aliceId)
     expect(checked(await bob.notes.list({}))).toEqual([])
-    checked(await bob.notes.push({ notes: [note({ user_id: aliceId, content: 'Bob private note' })] }))
+    checked(await bob.notes.reconcile({ notes: [note({ user_id: aliceId, content: 'Bob private note' })] }))
     expect(checked(await alice.notes.list({}))[0].content).toBe('First saved revision')
     expect(checked(await bob.notes.list({}))[0].content).toBe('Bob private note')
   })
 
   it('keeps newer edits when stale writes arrive and returns the committed winner', async () => {
-    const latest = note({ updated_at: 4000, content: 'Latest edit' })
-    checked(await alice.notes.push({ notes: [latest] }))
-    const result = checked(await alice.notes.push({ notes: [note({ updated_at: 3000, content: 'Stale edit' })] }))
+    const latest = note({ expected_updated_at: 2000, updated_at: 4000, content: 'Latest edit' })
+    checked(await alice.notes.reconcile({ notes: [latest] }))
+    const result = checked(await alice.notes.reconcile({ notes: [note({ expected_updated_at: 2000, updated_at: 9000, content: 'Stale edit' })] }))
     expect(result[0].content).toBe('Latest edit')
     expect(result[0].updated_at).toBe(4000)
   })
@@ -134,36 +135,46 @@ describe('hai sync service over real HTTP', () => {
         url: 'https://model.example.test/chat',
       },
     }
-    expect((await anonymous.platforms.sync({ changes: [platform] })).success).toBe(false)
-    expect(checked(await alice.platforms.sync({ changes: [platform] }))).toEqual([platform])
-    expect(checked(await bob.platforms.sync({ changes: [] }))).toEqual([])
-    expect((await bob.platforms.sync({ changes: [{
+    expect((await anonymous.platforms.reconcile({ changes: [{ ...platform, expectedUpdatedAt: null }] })).success).toBe(false)
+    expect(checked(await alice.platforms.reconcile({ changes: [{ ...platform, expectedUpdatedAt: null }] }))).toEqual([platform])
+    expect(checked(await bob.platforms.reconcile({ changes: [] }))).toEqual([])
+    expect((await bob.platforms.reconcile({ changes: [{
       ...platform,
+      expectedUpdatedAt: null,
       settings: { ...platform.settings, url: 'https://user:secret@model.example.test/chat' },
     }] })).success).toBe(false)
     const latest = { ...platform, updatedAt: 200, settings: { ...platform.settings, preload: true } }
-    expect(checked(await alice.platforms.sync({ changes: [latest] }))).toEqual([latest])
+    expect(checked(await alice.platforms.reconcile({ changes: [{ ...latest, expectedUpdatedAt: platform.updatedAt }] }))).toEqual([latest])
     const stale = { ...platform, updatedAt: 9000, expectedUpdatedAt: platform.updatedAt }
     expect((await anonymous.platforms.reconcile({ changes: [stale] })).success).toBe(false)
     expect(checked(await alice.platforms.reconcile({ changes: [stale] }))).toEqual([latest])
     expect(checked(await alice.platforms.reconcile({ changes: [{ ...stale, expectedUpdatedAt: null }] }))).toEqual([latest])
     expect(checked(await bob.platforms.reconcile({ changes: [stale] }))).toEqual([])
-    expect(checked(await alice.platforms.sync({ changes: [platform] }))).toEqual([latest])
+    expect(checked(await alice.platforms.reconcile({ changes: [{ ...platform, expectedUpdatedAt: null }] }))).toEqual([latest])
     const deleted = { ...latest, updatedAt: 300, settings: null }
-    expect(checked(await alice.platforms.sync({ changes: [deleted] }))).toEqual([deleted])
-    expect(checked(await alice.platforms.sync({ changes: [{ ...platform, updatedAt: 400 }] }))).toEqual([deleted])
+    expect(checked(await alice.platforms.reconcile({ changes: [{ ...deleted, expectedUpdatedAt: latest.updatedAt }] }))).toEqual([deleted])
+    expect(checked(await alice.platforms.reconcile({ changes: [{ ...platform, expectedUpdatedAt: deleted.updatedAt, updatedAt: 400 }] }))).toEqual([deleted])
   })
 
   it('keeps deletion tombstones across offline writes, retries, and equal timestamps', async () => {
-    checked(await alice.notes.push({ notes: [note({ updated_at: 4000, deleted_at: 4000 })] }))
-    for (const updatedAt of [3000, 4000, 9000]) {
-      const result = checked(await alice.notes.push({ notes: [note({ updated_at: updatedAt, content: 'Attempted resurrection' })] }))
+    checked(await alice.notes.reconcile({ notes: [note({ expected_updated_at: 4000, updated_at: 4001, deleted_at: 4000 })] }))
+    for (const updatedAt of [3000, 4001, 9000]) {
+      const result = checked(await alice.notes.reconcile({ notes: [note({ expected_updated_at: 4001, updated_at: updatedAt, content: 'Attempted resurrection' })] }))
       expect(result[0].deleted_at).toBe(4000)
     }
   })
 
+  it.each(['notes/push', 'platforms/sync'])('does not expose the unversioned %s route', async (path) => {
+    const response = await fetch(`${baseUrl}/${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(response.status).toBe(404)
+  })
+
   it('validates batch input and enforces the configured browser origins', async () => {
-    const response = await fetch(`${baseUrl}/notes/push`, {
+    const response = await fetch(`${baseUrl}/notes/reconcile`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ notes: [note({ updated_at: -1 })] }),
@@ -190,11 +201,11 @@ describe('hai sync service over real HTTP', () => {
 
   it('propagates deletion despite a faster editing clock and never resurrects the deleted ID', async () => {
     const noteId = 'clock-skew-delete'
-    checked(await alice.notes.push({ notes: [note({ id: noteId, updated_at: 9000, content: 'Edited on a fast clock' })] }))
-    const deleted = checked(await alice.notes.push({ notes: [note({ id: noteId, updated_at: 2000, deleted_at: 2000 })] }))
-    expect(deleted.find(row => row.id === noteId)).toMatchObject({ updated_at: 2000, deleted_at: 2000 })
-    const retried = checked(await alice.notes.push({ notes: [note({ id: noteId, updated_at: 10000, content: 'Offline stale resurrection' })] }))
-    expect(retried.find(row => row.id === noteId)).toMatchObject({ updated_at: 2000, deleted_at: 2000 })
+    checked(await alice.notes.reconcile({ notes: [note({ id: noteId, updated_at: 9000, content: 'Edited on a fast clock' })] }))
+    const deleted = checked(await alice.notes.reconcile({ notes: [note({ id: noteId, expected_updated_at: 9000, updated_at: 9001, deleted_at: 2000 })] }))
+    expect(deleted.find(row => row.id === noteId)).toMatchObject({ updated_at: 9001, deleted_at: 2000 })
+    const retried = checked(await alice.notes.reconcile({ notes: [note({ id: noteId, expected_updated_at: 9001, updated_at: 10000, content: 'Offline stale resurrection' })] }))
+    expect(retried.find(row => row.id === noteId)).toMatchObject({ updated_at: 9001, deleted_at: 2000 })
   })
 
   it('returns correlated safe errors for corrupt storage without leaking note fragments into HTTP or logs', async () => {
