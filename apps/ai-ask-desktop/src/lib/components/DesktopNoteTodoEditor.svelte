@@ -7,7 +7,7 @@
     DESKTOP_NOTE_TODO_PRIORITIES,
     DESKTOP_NOTE_TODO_SORT_MODES,
   } from '$lib/utils/constants'
-  import { CalendarDays, Check, Flag, GripVertical, ListPlus, X } from '@lucide/svelte'
+  import { ArrowDownWideNarrow, CalendarDays, Check, Flag, GripVertical, ListPlus, X } from '@lucide/svelte'
   import {
     canInsertDesktopNoteSubtask,
     getDesktopNoteTodoParentIndex,
@@ -385,8 +385,9 @@
       <div class='display-options'>
         {#if items.length}
           <label class='sort-control'>
-            <span>{t('desktopNotes.todo.sort')}</span>
+            <ArrowDownWideNarrow size={15} aria-hidden='true' />
             <select
+              aria-label={t('desktopNotes.todo.sort')}
               value={preferences.sort}
               onchange={event => changePreferences({
                 sort: DESKTOP_NOTE_TODO_SORT_MODES.find(mode => mode === event.currentTarget.value) ?? preferences.sort,
@@ -471,24 +472,48 @@
                 value={item.text}
                 oninput={event => updateItem(index, { text: event.currentTarget.value })}
               />
-              {#if canAddChild}
+              <div class='row-actions'>
+                {#if canAddChild}
+                  <button
+                    class='icon-button'
+                    type='button'
+                    aria-label={t('desktopNotes.todo.addChild')}
+                    title={t('desktopNotes.todo.addChild')}
+                    aria-expanded={addChildTo === index}
+                    data-add-child={index}
+                    onclick={() => openChildInput(index)}
+                  ><ListPlus aria-hidden='true' /></button>
+                {/if}
                 <button
                   class='icon-button'
                   type='button'
-                  aria-label={t('desktopNotes.todo.addChild')}
-                  title={t('desktopNotes.todo.addChild')}
-                  aria-expanded={addChildTo === index}
-                  data-add-child={index}
-                  onclick={() => openChildInput(index)}
-                ><ListPlus aria-hidden='true' /></button>
-              {/if}
-              <button
-                class='icon-button remove'
-                type='button'
-                aria-label={t('desktopNotes.todo.remove')}
-                title={t('desktopNotes.todo.remove')}
-                onclick={() => removeItem(index)}
-              ><X aria-hidden='true' /></button>
+                  aria-label={t('desktopNotes.todo.priority')}
+                  title={t('desktopNotes.todo.priority')}
+                  data-metadata='priority'
+                  data-index={index}
+                  aria-expanded={expanded?.index === index && expanded.field === 'priority'}
+                  aria-controls={`${editorId}-details-${index}`}
+                  onclick={() => toggleMetadata(index, 'priority')}
+                ><Flag aria-hidden='true' /></button>
+                <button
+                  class='icon-button'
+                  type='button'
+                  aria-label={t('desktopNotes.todo.deadline')}
+                  title={t('desktopNotes.todo.deadline')}
+                  data-metadata='deadline'
+                  data-index={index}
+                  aria-expanded={expanded?.index === index && expanded.field === 'deadline'}
+                  aria-controls={`${editorId}-details-${index}`}
+                  onclick={event => toggleMetadata(index, 'deadline', event)}
+                ><CalendarDays aria-hidden='true' /></button>
+                <button
+                  class='icon-button remove'
+                  type='button'
+                  aria-label={t('desktopNotes.todo.remove')}
+                  title={t('desktopNotes.todo.remove')}
+                  onclick={() => removeItem(index)}
+                ><X aria-hidden='true' /></button>
+              </div>
             {:else if quick?.index === index}
               <input
                 class='todo-text quick-edit'
@@ -514,55 +539,19 @@
               >{item.text}</span>
             {/if}
           </div>
-          {#if editing || item.priority || item.deadline}
+          {#if item.priority || item.deadline}
             <div class='todo-metadata'>
-              {#if editing}
-                <button
-                  class='metadata-toggle priority'
-                  type='button'
-                  aria-label={t('desktopNotes.todo.priority')}
-                  title={t('desktopNotes.todo.priority')}
-                  data-priority={item.priority}
-                  data-metadata='priority'
-                  data-index={index}
-                  aria-expanded={expanded?.index === index && expanded.field === 'priority'}
-                  aria-controls={`${editorId}-details-${index}`}
-                  onclick={() => toggleMetadata(index, 'priority')}
-                >
+              {#if item.priority}
+                <span class='metadata-toggle priority' data-priority={item.priority} title={t('desktopNotes.todo.priority')}>
                   <Flag aria-hidden='true' />
-                  {#if item.priority}
-                    {t(`desktopNotes.todo.priorities.${item.priority}`)}
-                  {/if}
-                </button>
-                <button
-                  class='metadata-toggle'
-                  type='button'
-                  aria-label={t('desktopNotes.todo.deadline')}
-                  title={t('desktopNotes.todo.deadline')}
-                  data-metadata='deadline'
-                  data-index={index}
-                  aria-expanded={expanded?.index === index && expanded.field === 'deadline'}
-                  aria-controls={`${editorId}-details-${index}`}
-                  onclick={event => toggleMetadata(index, 'deadline', event)}
-                >
+                  {t(`desktopNotes.todo.priorities.${item.priority}`)}
+                </span>
+              {/if}
+              {#if item.deadline}
+                <span class='metadata-toggle' title={t('desktopNotes.todo.deadline')}>
                   <CalendarDays aria-hidden='true' />
-                  {#if item.deadline}
-                    <time datetime={item.deadline}>{dateFormatter.format(new Date(item.deadline))}</time>
-                  {/if}
-                </button>
-              {:else}
-                {#if item.priority}
-                  <span class='metadata-toggle priority' data-priority={item.priority} title={t('desktopNotes.todo.priority')}>
-                    <Flag aria-hidden='true' />
-                    {t(`desktopNotes.todo.priorities.${item.priority}`)}
-                  </span>
-                {/if}
-                {#if item.deadline}
-                  <span class='metadata-toggle' title={t('desktopNotes.todo.deadline')}>
-                    <CalendarDays aria-hidden='true' />
-                    <time datetime={item.deadline}>{dateFormatter.format(new Date(item.deadline))}</time>
-                  </span>
-                {/if}
+                  <time datetime={item.deadline}>{dateFormatter.format(new Date(item.deadline))}</time>
+                </span>
               {/if}
             </div>
           {/if}
@@ -620,7 +609,7 @@
                 class='todo-text todo-add child-add'
                 aria-label={t('desktopNotes.todo.childPlaceholder')}
                 title={t('desktopNotes.todo.addHint')}
-                placeholder={t('desktopNotes.todo.childPlaceholder')}
+                placeholder={t('desktopNotes.todo.addChild')}
                 rows={draftRows(childDraft)}
                 bind:this={childInput}
                 bind:value={childDraft}
@@ -639,7 +628,7 @@
       class='todo-text todo-add'
       aria-label={t('desktopNotes.todo.placeholder')}
       title={t('desktopNotes.todo.addHint')}
-      placeholder={t('desktopNotes.todo.placeholder')}
+      placeholder={t('desktopNotes.todo.addTask')}
       rows={draftRows(draft)}
       bind:this={newItemInput}
       bind:value={draft}
@@ -684,8 +673,8 @@
   }
 
   .todo-items.editing {
-    --todo-row-border: color-mix(in srgb, var(--note-accent) 22%, transparent);
-    --todo-indent-border: color-mix(in srgb, var(--note-accent) 48%, transparent);
+    --todo-row-border: color-mix(in srgb, var(--note-text) 8%, transparent);
+    --todo-indent-border: color-mix(in srgb, var(--note-accent) 32%, transparent);
   }
 
   .todo-row {
@@ -695,7 +684,7 @@
   }
 
   .todo-items li + li {
-    margin-top: 0.25rem;
+    margin-top: 0.125rem;
   }
 
   .todo-items li {
@@ -730,12 +719,41 @@
     bottom: 0;
   }
 
+  .row-actions {
+    display: flex;
+    color: color-mix(in srgb, var(--note-text) 72%, transparent);
+  }
+
+  .editing li:focus-within > .todo-row {
+    background: color-mix(in srgb, white 44%, transparent);
+    border-radius: 0.45rem;
+  }
+
+  .row-actions .remove:hover {
+    color: var(--error-color);
+  }
+
+  @media (hover: hover) {
+    .editing li:not(:hover, :focus-within) .row-actions,
+    .editing:has(li:hover) li:not(:hover, :has(button:focus-visible)) .row-actions {
+      position: absolute;
+      right: 0;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .editing li:not(:hover, :focus-within) .reorder { opacity: 0.18; }
+  }
+
   .todo-controls {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.25rem 0.5rem;
-    margin-bottom: 0.35rem;
+    margin-bottom: 0.25rem;
+    padding: 0.125rem 0.25rem;
+    border-radius: 0.5rem;
+    background: color-mix(in srgb, white 30%, transparent);
     font-size: 0.75rem;
   }
 
@@ -784,8 +802,20 @@
   }
 
   span.todo-text {
-    min-height: auto;
+    cursor: text;
     overflow-wrap: anywhere;
+  }
+
+  span.todo-text:hover,
+  .quick-edit {
+    background: color-mix(in srgb, white 40%, transparent);
+  }
+
+  .todo-row input.todo-text:focus {
+    outline: none;
+    border-bottom-color: var(--note-accent);
+    text-decoration: none;
+    color: var(--note-text);
   }
 
   .todo-add {
@@ -793,7 +823,9 @@
     display: block;
     width: 100%;
     max-height: 70vh;
-    border-color: color-mix(in srgb, var(--note-accent) 45%, transparent);
+    border-radius: 0.5rem;
+    padding: 0.4rem 0.55rem;
+    background: color-mix(in srgb, white 32%, transparent);
     overflow: auto;
     resize: none;
   }
@@ -872,7 +904,7 @@
     cursor: grabbing;
   }
 
-  .metadata-toggle[aria-expanded='true'] {
+  .row-actions [aria-expanded='true'] {
     background: color-mix(in srgb, var(--note-accent) 24%, transparent);
   }
 
@@ -884,8 +916,8 @@
     font-size: 0.75rem;
   }
 
-  .editing .todo-metadata {
-    margin-inline-start: 1.55rem;
+  li:has(.reorder) .todo-metadata {
+    margin-inline-start: 3rem;
   }
 
   .metadata-toggle {
@@ -951,6 +983,8 @@
 
   .todo-controls select {
     width: auto;
+    border: none;
+    background: transparent;
     min-height: 1.45rem;
     max-width: 100%;
   }

@@ -80,6 +80,7 @@
     "todo": {
       "editList": "タスク一覧を編集",
       "finishEditing": "編集を終了",
+      "addTask": "タスクを追加",
       "addChild": "サブタスクを追加",
       "childPlaceholder": "新しいサブタスクを1行に1件、Enter で追加",
       "addHint": "複数行のテキストや Markdown リストを貼り付けられます。Shift+Enter で改行、Enter で追加します。",

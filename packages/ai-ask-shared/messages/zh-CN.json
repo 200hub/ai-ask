@@ -94,6 +94,7 @@
     "todo": {
       "editList": "编辑待办清单",
       "finishEditing": "完成编辑",
+      "addTask": "新增待办",
       "addChild": "添加子任务",
       "childPlaceholder": "新子任务，每行一条，回车添加",
       "addHint": "可粘贴多行文本或 Markdown 列表。按 Shift+Enter 换行，按回车添加。",

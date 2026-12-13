@@ -80,6 +80,7 @@
     "todo": {
       "editList": "할 일 목록 편집",
       "finishEditing": "편집 완료",
+      "addTask": "할 일 추가",
       "addChild": "하위 할 일 추가",
       "childPlaceholder": "새 하위 할 일, 한 줄에 하나씩 입력하고 Enter로 추가",
       "addHint": "여러 줄의 텍스트나 Markdown 목록을 붙여넣을 수 있습니다. Shift+Enter로 줄을 바꾸고 Enter로 추가합니다.",

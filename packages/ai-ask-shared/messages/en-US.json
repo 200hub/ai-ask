@@ -94,6 +94,7 @@
     "todo": {
       "editList": "Edit task list",
       "finishEditing": "Finish editing",
+      "addTask": "Add task",
       "addChild": "Add subtask",
       "childPlaceholder": "New subtasks, one per line. Enter to add.",
       "addHint": "Paste multiple lines or a Markdown list. Press Shift+Enter for a new line and Enter to add.",
