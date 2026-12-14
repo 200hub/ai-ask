@@ -122,7 +122,12 @@
       "placeholder": "新待办事项，每行一条，回车添加",
       "edit": "编辑待办事项",
       "toggle": "切换完成状态",
-      "remove": "删除待办事项"
+      "remove": "删除待办事项",
+      "due": {
+        "remaining": "剩余 {days} 天",
+        "today": "今天到期",
+        "overdue": "超期 {days} 天"
+      }
     },
     "title": "桌面便签",
     "enabled": "启用桌面便签",

@@ -122,7 +122,12 @@
       "placeholder": "New tasks, one per line. Enter to add.",
       "edit": "Edit task",
       "toggle": "Toggle completion",
-      "remove": "Delete task"
+      "remove": "Delete task",
+      "due": {
+        "remaining": "Days left: {days}",
+        "today": "Due today",
+        "overdue": "Days overdue: {days}"
+      }
     },
     "title": "Desktop Notes",
     "enabled": "Enable desktop notes",

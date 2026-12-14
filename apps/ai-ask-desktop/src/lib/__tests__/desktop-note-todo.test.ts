@@ -7,6 +7,7 @@ import {
   getDesktopNoteTodoSiblingIndex,
   getVisibleDesktopNoteTodos,
   insertDesktopNoteTodos,
+  localTodoDay,
   moveDesktopNoteTodo,
   normalizeDesktopNoteTodoPreferences,
   parseDesktopNoteTodoDraft,
@@ -14,6 +15,7 @@ import {
   removeDesktopNoteTodo,
   serializeDesktopNoteTodos,
   stripDesktopNoteTodoMetadata,
+  todoDeadlineStatus,
 } from 'ai-ask-shared/todo'
 import { describe, expect, it } from 'vitest'
 
@@ -361,4 +363,17 @@ describe('desktop note to-do list manual order', () => {
     expect(moveDesktopNoteTodo(items, 10, 1, 'before')).toBe(items)
     expect(moveDesktopNoteTodo(items, 1, 10, 'after')).toBe(items)
   })
+})
+
+it('counts calendar days across midnight, leap days and year boundaries only for open tasks', () => {
+  const task = { text: 'Review', completed: false, deadline: '2028-03-01' }
+  const status = (month: number, date: number) => todoDeadlineStatus(task, localTodoDay(new Date(2028, month - 1, date, 23, 59)))
+  expect(status(2, 26)).toEqual({ days: 4, tone: 'normal', key: 'remaining' })
+  expect(status(2, 27)).toEqual({ days: 3, tone: 'soon', key: 'remaining' })
+  expect(status(2, 29)?.days).toBe(1)
+  expect(status(3, 1)?.key).toBe('today')
+  expect(status(3, 3)).toEqual({ days: 2, tone: 'overdue', key: 'overdue' })
+  expect(status(1, 0)?.days).toBe(61)
+  expect(todoDeadlineStatus({ ...task, completed: true }, localTodoDay())).toBeNull()
+  expect(todoDeadlineStatus({ ...task, deadline: '2027-02-29' }, localTodoDay())).toBeNull()
 })

@@ -108,7 +108,12 @@
       "placeholder": "新しいタスクを1行に1件、Enter で追加",
       "edit": "タスクを編集",
       "toggle": "完了状態を切り替え",
-      "remove": "タスクを削除"
+      "remove": "タスクを削除",
+      "due": {
+        "remaining": "残り{days}日",
+        "today": "本日期限",
+        "overdue": "{days}日超過"
+      }
     },
     "title": "デスクトップ付箋",
     "enabled": "デスクトップ付箋を有効化",

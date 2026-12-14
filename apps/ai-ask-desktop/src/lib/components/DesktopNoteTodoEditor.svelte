@@ -15,15 +15,18 @@
     getDesktopNoteTodoSubtreeEnd,
     getVisibleDesktopNoteTodos,
     insertDesktopNoteTodos,
+    localTodoDay,
     moveDesktopNoteTodo,
     parseDesktopNoteTodoDraft,
     parseDesktopNoteTodos,
     removeDesktopNoteTodo,
     serializeDesktopNoteTodos,
+    todoDeadlineStatus,
     todoDropPlacement,
     todoMovePlan,
+    watchTodoDay,
   } from 'ai-ask-shared/todo'
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
 
   type Props = {
     content: string
@@ -42,6 +45,10 @@
     onPreferencesChange,
   }: Props = $props()
   const t = i18n.t
+  let today = $state(localTodoDay())
+  onMount(() => watchTodoDay((day) => {
+    today = day
+  }))
   const editorId = $props.id()
 
   let draft = $state('')
@@ -575,7 +582,11 @@
             {/if}
           </div>
           {#if item.priority || item.deadline}
+            {@const due = todoDeadlineStatus(item, today)}
             <div class='todo-metadata'>
+              {#if due}
+                <span class='due-badge' data-tone={due.tone}>{i18n.format(`desktopNotes.todo.due.${due.key}`, { days: due.days })}</span>
+              {/if}
               {#if item.priority}
                 <span class='metadata-toggle priority' data-priority={item.priority} title={t('desktopNotes.todo.priority')}>
                   <Flag aria-hidden='true' />
@@ -963,6 +974,10 @@
   .row-actions [aria-expanded='true'] {
     background: color-mix(in srgb, var(--note-accent) 24%, transparent);
   }
+
+  .due-badge { display: inline-block; border-radius: 5px; padding: 2px 6px; font-size: 12px; line-height: 1.45; font-weight: 600; }
+  .due-badge[data-tone='soon'] { color: #783c00; background: #ffe3a6; font-weight: 750; }
+  .due-badge[data-tone='overdue'] { color: #a11620; background: #ffdedf; font-weight: 800; }
 
   .todo-metadata {
     display: flex;

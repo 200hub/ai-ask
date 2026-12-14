@@ -108,7 +108,12 @@
       "placeholder": "새 할 일, 한 줄에 하나씩 입력하고 Enter로 추가",
       "edit": "할 일 편집",
       "toggle": "완료 상태 전환",
-      "remove": "할 일 삭제"
+      "remove": "할 일 삭제",
+      "due": {
+        "remaining": "{days}일 남음",
+        "today": "오늘 마감",
+        "overdue": "{days}일 초과"
+      }
     },
     "title": "데스크톱 메모",
     "enabled": "데스크톱 메모 사용",

@@ -224,6 +224,39 @@ export function moveDesktopNoteTodo<T extends DesktopNoteTodo & { id: string | n
   return [...reordered.slice(0, insertion), ...subtree, ...reordered.slice(insertion)]
 }
 
+// 截止日期不含时区。把本地年月日映射到连续日序，避免夏令时切换导致多算或少算一天。
+export function localTodoDay(now = new Date()): number {
+  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000
+}
+
+export function todoDeadlineStatus(task: DesktopNoteTodo, today: number) {
+  if (task.completed || !isTodoDeadline(task.deadline))
+    return null
+  const days = Date.parse(task.deadline) / 86400000 - today
+  const key = days < 0 ? 'overdue' : days === 0 ? 'today' : 'remaining'
+  return { key, days: Math.abs(days), tone: days < 0 ? 'overdue' : days <= 3 ? 'soon' : 'normal' }
+}
+
+/** 跨日、休眠唤醒和重新显示窗口时刷新，组件卸载时撤销定时器。 */
+export function watchTodoDay(update: (day: number) => void) {
+  let timer: ReturnType<typeof setTimeout>
+  function refresh() {
+    clearTimeout(timer)
+    const now = new Date()
+    update(localTodoDay(now))
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    timer = setTimeout(refresh, next.getTime() - now.getTime() + 100)
+  }
+  refresh()
+  window.addEventListener('focus', refresh)
+  document.addEventListener('visibilitychange', refresh)
+  return () => {
+    clearTimeout(timer)
+    window.removeEventListener('focus', refresh)
+    document.removeEventListener('visibilitychange', refresh)
+  }
+}
+
 function isTodoPriority(value: unknown): value is DesktopNoteTodoPriority {
   return typeof value === 'string'
     && (DESKTOP_NOTE_TODO_PRIORITIES as readonly string[]).includes(value)
