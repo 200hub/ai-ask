@@ -651,8 +651,8 @@
       "down": "Move down",
       "confirmDelete": "Delete the entire note?",
       "pin": "Add widget",
-      "pinHelp": "After adding, try dragging to the leftmost feed if supported.",
-      "pinFallback": "Long press the home screen and choose AI Ask in Widgets. Feed support varies.",
+      "pinHelp": "Confirm adding to your home screen.",
+      "pinFallback": "Long press your home screen and choose AI Ask under Widgets.",
       "reminder": "Due at 09:00 · Notifications",
       "enabled": "Notifications enabled. Tasks added after 9 AM for today are included as soon as possible.",
       "permission": "Allow AI Ask notifications in system settings."
