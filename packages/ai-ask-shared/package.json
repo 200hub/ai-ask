@@ -1,7 +1,7 @@
 {
   "name": "ai-ask-shared",
   "type": "module",
-  "version": "0.0.1-beta.23",
+  "version": "0.0.1-beta.24",
   "private": true,
   "exports": {
     "./i18n": "./src/i18n.svelte.ts",
