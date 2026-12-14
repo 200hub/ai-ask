@@ -1,6 +1,10 @@
 package com.hai.aiask.android;
 
 import android.appwidget.AppWidgetManager;
+import android.app.PendingIntent;
+import android.content.ComponentName;
+import android.net.Uri;
+import java.util.UUID;
 import android.Manifest;
 import android.content.Intent;
 import android.content.Context;
@@ -82,6 +86,31 @@ public class NoteWidgetsPlugin extends Plugin {
         if (WidgetSyncService.onTimeout != timeout) return;
         WidgetSyncService.onTimeout = null;
         getContext().stopService(new Intent(getContext(), WidgetSyncService.class));
+    }
+
+    @PluginMethod
+    public void pin(PluginCall call) {
+        Context context = getContext();
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        if (Build.VERSION.SDK_INT >= 26 && manager.isRequestPinAppWidgetSupported()
+                && NoteWidgetProvider.owner(context).equals(call.getString("owner"))) {
+            Intent callback = new Intent(context, PinNoteReceiver.class)
+                .setData(Uri.parse("aiask:pin/" + UUID.randomUUID()))
+                .putExtra("owner", call.getString("owner")).putExtra("id", call.getString("id"));
+            // 启动器需要补入 appWidgetId，限制为本应用的一次性显式广播。
+            PendingIntent result = PendingIntent.getBroadcast(context, 0, callback,
+                PendingIntent.FLAG_ONE_SHOT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
+            try {
+                if (manager.requestPinAppWidget(new ComponentName(context, NoteWidgetProvider.class), null, result)) {
+                    call.resolve();
+                    return;
+                }
+            } catch (RuntimeException ignored) {
+                // 部分启动器只支持手工添加。
+            }
+            result.cancel();
+        }
+        call.reject("Widget pinning unavailable");
     }
 
     @PluginMethod

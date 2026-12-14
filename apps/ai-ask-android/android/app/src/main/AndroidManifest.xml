@@ -33,6 +33,7 @@
         <service android:name=".WidgetTasksService"
             android:permission="android.permission.BIND_REMOTEVIEWS"
             android:exported="false" />
+        <receiver android:name=".PinNoteReceiver" android:exported="false" />
         <receiver android:name=".NoteWidgetProvider"
             android:label="@string/widget_name"
             android:exported="false">

@@ -18,6 +18,7 @@ export interface WidgetTarget {
 
 /** 原生组件只接收摘要，点击事件不携带正文。 @example NoteWidgets.publish({ owner: '', notes: [] }) */
 export const NoteWidgets = registerPlugin<{
+  pin: (options: { owner: string, id: string }) => Promise<void>
   publish: (snapshot: { owner: string, locale: string, notes: ReturnType<typeof notePreviews> }) => Promise<void>
   addListener: <T extends 'openNote' | 'syncStopped' | 'syncTick'>(event: T, handle: T extends 'openNote' ? (target: WidgetTarget) => void : () => void) => Promise<PluginListenerHandle>
   scheduleCheck: (options: { delayMs: number }) => Promise<void>
