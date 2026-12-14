@@ -129,7 +129,7 @@ h2 { font-size: 17px; line-height: 1.35; }
 .icon-button, .plain-icon { padding: 0; width: 44px; flex-shrink: 0; }
 .icon-button:active, .secondary:active, .plain-icon:active { background: var(--surface-soft); }
 .text-button { padding: 5px 0; align-self: flex-start; }
-.text-button.back { min-height: 36px; margin-bottom: 4px; font-size: 13px; }
+
 .full-width { width: 100%; }
 .danger-text { color: var(--error); }
 .danger { background: var(--error-soft); color: var(--error); }
@@ -245,6 +245,7 @@ dialog::backdrop { background: #14251baa; }
 
 .note-actions, .note-actions label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 14px; }
 .note-actions { margin-bottom: 10px; }
+.widget-background { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 36px; margin-bottom: 8px; }
 .note-actions .text-button { align-self: center; min-height: 42px; }
 .note-actions .secondary { flex: 1; padding: 6px; }
 .task-name { flex: 1; min-width: 0; text-align: start; color: inherit; background: transparent; border: none; padding: 6px 0; }
@@ -274,6 +275,26 @@ dialog::backdrop { background: #14251baa; }
 
 .inline-title { display: block; width: 100%; padding: 6px 0; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); background: transparent; font-size: 22px; font-weight: 700; }
 .inline-title:focus { outline: none; border-color: var(--accent); }
+.detail-tools.note-actions { margin: -8px -8px 2px; gap: 4px; }
+.detail-tools .back { margin-right: auto; }
+.detail-tools .text-button { min-width: 44px; }
+.detail-tools label { margin-right: 6px; }
+.note-detail.todo-detail { padding: 3px 14px 8px; border-top-width: 4px; }
+.todo-heading { display: flex; align-items: center; min-height: 48px; gap: 4px; }
+.todo-heading .inline-title { flex: 1; min-width: 0; font-size: 19px; border-color: transparent; }
+.todo-heading .inline-title:focus { border-color: var(--accent); }
+.todo-heading .add-task { align-self: center; gap: 2px; min-width: 40px; font-size: 14px; }
+.todo-heading .color-toggle { color: var(--muted); }
+.todo-heading .color-toggle[aria-expanded='true'] { color: var(--accent); background: var(--accent-soft); }
+.todo-detail .note-colors { margin: 0 0 4px; }
+.note-options { padding: 8px 16px; }
+.note-options .note-actions { margin-bottom: 0; }
+.option-footer { border-top: 1px solid var(--line); }
+.option-footer .danger-text { margin-inline-start: auto; }
+@media (max-width: 350px) {
+  .todo-heading .add-task span { display: none; }
+  .detail-tools label { margin-right: 0; font-size: 13px; }
+}
 .note-colors { display: flex; gap: 2px; justify-content: space-between; margin: 6px 0; }
 .note-colors button { display: grid; place-items: center; flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: transparent; }
 .note-colors span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--note-tint); color: #203834; }

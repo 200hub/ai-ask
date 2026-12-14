@@ -4,7 +4,7 @@
   import type { LocalNote, NoteDraft } from './library'
   import type { WidgetTarget } from './native'
   import type { Workspace } from './workspace.svelte'
-  import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Cloud, FileText, GripVertical, ListChecks, NotebookPen, Pencil, Plus, Trash2 } from '@lucide/svelte'
+  import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Cloud, Ellipsis, FileText, GripVertical, ListChecks, NotebookPen, Palette, Pencil, Plus, Trash2, X } from '@lucide/svelte'
   import { NOTE_SYNC_LIMITS } from 'ai-ask-contract'
   import { i18n } from 'ai-ask-shared/i18n'
   import { getDesktopNoteTodoDepth, getDesktopNoteTodoSiblingIndex, getVisibleDesktopNoteTodos, localTodoDay, parseDesktopNoteTodos, todoDeadlineStatus, todoDropPlacement, todoMovePlan, watchTodoDay } from 'ai-ask-shared/todo'
@@ -12,6 +12,8 @@
   import { errorText } from './cloud'
   import { plainPreview } from './home'
   import { NoteWidgets } from './native'
+  import WidgetAppearance from './WidgetAppearance.svelte'
+  import { widgetPreferences } from './widgetPreferences.svelte'
   import WidgetTask from './WidgetTask.svelte'
 
   let { workspace, noteId = $bindable(''), onsync }: { workspace: Workspace, noteId: string, onsync: () => void } = $props()
@@ -26,13 +28,15 @@
   let titleField = $state<HTMLInputElement>()
   let naming = $state.raw<{ note: LocalNote, owner: string | null }>()
   let editor: HTMLDialogElement
+  let options = $state<HTMLDialogElement>()
+  let paletteFor = $state('')
   let original = $state.raw<LocalNote>()
   let draft = $state<NoteDraft>({ kind: 'markdown', title: '', content: '', color: 'sunny' })
   let deleting = $state(false)
   let scope: string | null
   let request = $state.raw<WidgetTarget>()
   let sheet = $state<WidgetTask>()
-  let hideCompleted = $state(localStorage.getItem('hideCompleted') === 'true')
+  const hideCompleted = $derived(widgetPreferences.hideCompleted)
   let order = $state<string[]>([])
   let sorting = $state(false)
   let drag = $state.raw<{ pointer: number, note: LocalNote, index: number, owner: string | null }>()
@@ -51,6 +55,14 @@
   })
 
   export function back() {
+    if (options?.open) {
+      options?.close()
+      return true
+    }
+    if (paletteFor && paletteFor === noteId) {
+      paletteFor = ''
+      return true
+    }
     if (naming && titleField) {
       titleField.blur()
       return true
@@ -136,8 +148,12 @@
 
   $effect(() => {
     // 从卡片直接跳转到另一张便签时不沿用旧操作提示。
-    if (noteId)
-      return () => { hint = '' }
+    if (noteId) {
+      return () => {
+        hint = ''
+        paletteFor = ''
+      }
+    }
   })
 
   function moveCard(index: number, offset: number) {
@@ -195,6 +211,12 @@
     }
   }
 </script>
+
+<svelte:document onvisibilitychange={() => {
+  // 直接回桌面时 WebView 可能保留输入焦点。
+  if (document.hidden && naming)
+    titleField?.blur()
+}} />
 
 {#snippet checklist(note: LocalNote, tasks: DesktopNoteTodo[], expanded: boolean)}
   {@const rows = getVisibleDesktopNoteTodos(tasks, { sort: 'manual', hideCompleted: hideCompleted && !sorting })}
@@ -304,53 +326,92 @@
 {#if request}
   <WidgetTask bind:this={sheet} {request} {workspace} close={() => { request = undefined }} />
 {/if}
-{#if !selected || selected.bounds.kind === 'todo'}
-  <div class='note-actions'>
-    <label><input type='checkbox' class='switch' disabled={sorting} checked={hideCompleted && !sorting} onchange={(e) => {
-      hideCompleted = e.currentTarget.checked
-      localStorage.setItem('hideCompleted', String(hideCompleted))
-    }} />{t('desktopNotes.todo.hideCompleted')}</label>
-    <button type='button' class='text-button' onclick={() => { sorting = !sorting }}>{t(sorting ? 'desktopNotes.todo.finishEditing' : 'desktopNotes.todo.sort')}</button>
-  </div>
-{/if}
+{#snippet taskControls()}
+  <label><input type='checkbox' class='switch' disabled={sorting} checked={hideCompleted && !sorting} onchange={(e) => {
+    widgetPreferences.setHideCompleted(e.currentTarget.checked)
+  }} />{t('desktopNotes.todo.hideCompleted')}</label>
+  <button type='button' class='text-button' onclick={() => { sorting = !sorting }}>{t(sorting ? 'desktopNotes.todo.finishEditing' : 'desktopNotes.todo.sort')}</button>
+{/snippet}
 {#if error}<p class='notice error' role='alert'>{error}</p>{/if}
 {#if selected}
-  <button type='button' class='text-button back' onclick={() => { noteId = '' }}><ArrowLeft size={17} />{t('android.tabs.notes')}</button>
-  <article class='card note-detail' data-color={selected.color}>
-    <div class='note-actions'>
-      {#if selected.bounds.kind !== 'todo'}
-        <button type='button' class='text-button' onclick={() => edit('markdown', selected)}><Pencil size={16} />{t('common.edit')}</button>
-      {/if}
-      <button type='button' class='text-button' onclick={() => {
-        hint = t('android.notes.pinHelp')
-        void NoteWidgets.pin({ owner: workspace.scope ?? '', id: selected.id }).catch(() => {
-          hint = t('android.notes.pinFallback')
-        })
-      }}>{t('android.notes.pin')}</button>
-      <button type='button' class='plain-icon' aria-label={t('common.delete')} onclick={() => edit(selected.bounds.kind ?? 'markdown', selected, true)}><Trash2 size={18} /></button>
-    </div>
-    {#if hint}<p class='field-help'>{hint}</p>{/if}
-    {#if selected.bounds.kind === 'todo'}
-      {#key selected.id}
-        <input class='inline-title' bind:this={titleField} aria-label={t('desktopNotes.titlePlaceholder')}
-          placeholder={t('desktopNotes.titlePlaceholder')} maxlength={NOTE_SYNC_LIMITS.MAX_TITLE_LENGTH}
-          value={naming?.note.title ?? selected.title} enterkeyhint='done'
-          onfocus={() => { naming = { note: selected, owner: workspace.scope } }}
-          onblur={event => finishTitle(event.currentTarget)}
-          onkeydown={(event) => {
-            if (event.isComposing || event.keyCode === 229)
-              return
-            if (event.key === 'Escape')
-              event.currentTarget.value = naming?.note.title ?? selected.title
-            if (event.key === 'Enter' || event.key === 'Escape')
-              event.currentTarget.blur()
-          }} />
-        {@render palette(selected.color, color => patch(selected, { color }))}
-      {/key}
+  {@const todo = selected.bounds.kind === 'todo'}
+  <div class='note-actions detail-tools'>
+    <button type='button' class='plain-icon back' aria-label={t('android.tabs.notes')} onclick={() => { noteId = '' }}><ArrowLeft size={20} /></button>
+    {#if todo}
+      {@render taskControls()}
+    {:else}
+      <button type='button' class='text-button' onclick={() => edit('markdown', selected)}><Pencil size={16} />{t('common.edit')}</button>
+    {/if}
+    <button type='button' class='plain-icon' aria-label={t('android.notes.more')} aria-haspopup='dialog'
+      onclick={() => {
+        paletteFor = ''
+        options?.showModal()
+      }}><Ellipsis size={22} /></button>
+  </div>
+  {#key selected.id}
+    <dialog class='note-options' bind:this={options} aria-label={t('android.notes.more')} onclose={() => { hint = '' }}>
       <div class='note-actions'>
-        <button class='text-button' type='button' onclick={() => openTask(selected)}><Plus size={17} />{t('android.notes.addTask')}</button>
-        <button class='text-button' type='button' onclick={showReminders}>{t('android.notes.reminder')}</button>
+        <button type='button' class='text-button' onclick={() => {
+          hint = t('android.notes.pinHelp')
+          void NoteWidgets.pin({ owner: workspace.scope ?? '', id: selected.id }).catch(() => {
+            hint = t('android.notes.pinFallback')
+          })
+        }}>{t('android.notes.pin')}</button>
+        <button type='button' class='plain-icon' aria-label={t('common.close')} onclick={() => options?.close()}><X size={19} /></button>
       </div>
+      <label class='widget-background'>
+        <input class='switch' type='checkbox' checked={widgetPreferences.styles.has(selected.id)}
+          onchange={event => widgetPreferences.setTransparent(selected.id, event.currentTarget.checked)} />
+        {t('android.notes.transparentWidget')}
+      </label>
+      {#if widgetPreferences.styles.has(selected.id)}
+        <WidgetAppearance id={selected.id} />
+      {/if}
+      {#if hint}<p class='field-help' role='status'>{hint}</p>{/if}
+      <div class='note-actions option-footer'>
+        {#if todo}
+          <button class='text-button' type='button' onclick={showReminders}>{t('android.notes.reminder')}</button>
+        {/if}
+        <button type='button' class='text-button danger-text' onclick={() => {
+          options?.close()
+          edit(selected.bounds.kind ?? 'markdown', selected, true)
+        }}><Trash2 size={16} />{t('common.delete')}</button>
+      </div>
+    </dialog>
+  {/key}
+  <article class='card note-detail' class:todo-detail={todo} data-color={selected.color}>
+    {#if todo}
+      {#key selected.id}
+        <div class='todo-heading'>
+          <input class='inline-title' bind:this={titleField} aria-label={t('desktopNotes.titlePlaceholder')}
+            placeholder={t('desktopNotes.titlePlaceholder')} maxlength={NOTE_SYNC_LIMITS.MAX_TITLE_LENGTH}
+            value={naming?.note.title ?? selected.title} enterkeyhint='done'
+            onfocus={() => { naming = { note: selected, owner: workspace.scope } }}
+            onblur={event => finishTitle(event.currentTarget)}
+            onkeydown={(event) => {
+              if (event.isComposing || event.keyCode === 229)
+                return
+              if (event.key === 'Escape')
+                event.currentTarget.value = naming?.note.title ?? selected.title
+              if (event.key === 'Enter' || event.key === 'Escape')
+                event.currentTarget.blur()
+            }} />
+          <button type='button' class='plain-icon color-toggle' aria-label={t('desktopNotes.changeColor')}
+            aria-expanded={paletteFor === selected.id} onclick={() => { paletteFor = paletteFor === selected.id ? '' : selected.id }}>
+            <Palette size={19} />
+          </button>
+          <button class='text-button add-task' type='button' aria-label={t('android.notes.addTask')} onclick={() => {
+            paletteFor = ''
+            openTask(selected)
+          }}><Plus size={18} /><span>{t('android.notes.addTask')}</span></button>
+        </div>
+        {#if paletteFor === selected.id}
+          {@render palette(selected.color, (color) => {
+            paletteFor = ''
+            void patch(selected, { color })
+          })}
+        {/if}
+      {/key}
       {@render checklist(selected, parseDesktopNoteTodos(selected.content), true)}
     {:else}
       <h1>{selected.title || t('android.notes.untitled')}</h1>
@@ -368,6 +429,9 @@
     {/if}
   </article>
 {:else}
+  <div class='note-actions'>
+    {@render taskControls()}
+  </div>
   <section aria-labelledby='notes-title'>
     <div class='section-heading'>
       <h1 id='notes-title'>{t('android.tabs.notes')}</h1>
