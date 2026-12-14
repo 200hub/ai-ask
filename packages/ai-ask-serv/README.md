@@ -61,15 +61,15 @@ Core 的 `env` 接受 `development` / `production` / `test` / `staging`；`dev` 
 
 IAM 处理密码策略、登录失败锁定、会话和令牌刷新，不创建默认管理员账号。默认密码至少 8 位并包含大小写字母和数字。重置页的长度约束直接使用 IAM 已生效的密码策略，表单按实际流量限制为 4 KiB，超限会中止读取。启用 SMTP 后，重置邮件提供一次性链接，浏览器表单提交后由 IAM 校验、限时和单次消费，并撤销旧会话。未启用邮件时标准 API 明确返回不可用，不把日志输出当作邮件送达。
 
-## beta.38 的 IAM 与邮件
+## IAM 与邮件
 
 IAM HTTP 路由由 `serv.createIamProcedures({ iam })` 装配。标准 `users.update` 通过 `iam.user.updateUserWithRoles` 原子更新资料与角色，继续检查 `iam.users.write` 权限和 `iam.users.update` 敏感操作凭据。
 
 IAM 管理二次认证和密码重置的一次性凭据。密码重置邮件由 IAM 通过 Reach 立即发送。连接数据库时，Reach 只在敏感投递历史中保存投递元数据，收件人、主题、正文和重置令牌均不落入历史。测试覆盖敏感操作凭据单次消费、错误用途保留、角色失败时资料回滚，以及重置表单并发提交只有一次成功。
 
-## beta.38 数据基线
+## 数据库与缓存
 
-首次运行 beta.38 使用全新数据库和缓存。开发和测试使用新的 SQLite 文件与内存缓存，生产使用全新的 PostgreSQL 数据库与 Redis 缓存。beta.35 账号、云端便签及 IAM 缓存不在本次升级中迁移。
+开发和测试使用新的 SQLite 文件与内存缓存，生产使用全新的 PostgreSQL 数据库与 Redis 缓存。
 
 ### 生产首次启动
 

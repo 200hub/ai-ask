@@ -22,7 +22,7 @@
 
 GitHub 首页 Latest 供用户下载，桌面客户端从固定通道读取签名清单。正式打包且携带该公钥的应用启用自动更新。Windows 安装程序、macOS 安装后的 `.app` 和 Linux AppImage 支持插件更新，DEB 用户可从发布页下载新版。
 
-Android 构建完成后，工作流使用仓库 Actions Secrets 中的固定密钥签名，对照 `apps/ai-ask-android/android/release-cert.sha256` 校验证书指纹，并检查正式应用标识、版本号及调试标志。每版递增 `aiAskVersionCode`。从 beta.14 调试版迁移时，先在旧版完成同步，再在正式版登录同一账号，确认便签已到达后再卸载旧版。
+Android 构建完成后，工作流使用仓库 Actions Secrets 中的固定密钥签名，对照 `apps/ai-ask-android/android/release-cert.sha256` 校验证书指纹，并检查正式应用标识、版本号及调试标志。每版递增 `aiAskVersionCode`。
 
 用户允许自动更新时可后台检查及下载，安装仍需确认。安装前必须收到所有便签编辑器的保存回执，保存失败或取消时不退出。
 

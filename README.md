@@ -54,7 +54,7 @@ Windows 便签按显示器工作区和缩放恢复位置。显示器切换或远
 - 桌面和 Android 依据上次共同版本合并独立修改，例如电脑改标题、手机勾选任务，或两端分别勾选不同待办。如果两端改了同一处，原便签保留云端版本，本机版本会同步为「冲突副本」。删除遇到未同步编辑时保留已编辑的内容。无法确定共同版本时也会保留冲突副本。
 - Android 登录后不再启动常驻同步服务，通知栏仅在允许提醒且有到期待办时提示。后台同步依赖应用进程，系统挂起或结束进程后，重新打开应用补拉。尚未同步到本机的修改不能提前影响本机提醒。
 - Supabase 在开启两张同步表的 Realtime publication 后按账号通知其他设备。离线时暂停自动检查，恢复联网或回到前台时补拉。桌面端和 Android 前台在自建 Hai 服务或通知断线时每 5 秒检查一次，订阅确认后每分钟核对一次。Android 进程在后台可运行时保留实时订阅，订阅正常时每 5 分钟核对一次，自建 Hai 服务或通知断线时每分钟检查一次。系统休眠可能延迟更新。自建 Hai 服务只接受 `/notes/reconcile` 和 `/platforms/reconcile` 写入。新建时传入空版本，修改和删除时必须携带读取时的版本。版本不匹配时服务返回当前快照，由客户端重新合并。
-- 同一模型平台的启用状态、排序和预加载等设置分别合并。两端同时改动同一项时，保留云端已确认的值。离线设备不会重新创建已删除的自定义平台。旧版无版本校验的写入接口已移除，旧客户端需升级才能上传。
+- 同一模型平台的启用状态、排序和预加载等设置分别合并。两端同时改动同一项时，保留云端已确认的值。离线设备不会重新创建已删除的自定义平台。
 
 打包需要 JDK 21、Android SDK Platform 36、Build Tools 35.0.0 和 `adb`。从根目录运行以下命令，Hai 会打印调试 APK 的归档路径：
 
@@ -66,13 +66,9 @@ adb shell am start -n com.hai.aiask.android.debug/com.hai.aiask.android.MainActi
 
 桌面和 Android 的发布构建从 `.env.prod` 读取同一个 Supabase 项目。Android 的「同步」页也可指定项目 URL 和 Publishable Key。调试包使用独立应用标识，正式分发使用发布签名和递增的 Android 版本号 `aiAskVersionCode`。
 
-GitHub Actions 从同一个提交构建桌面安装包和 Android 正式包 `ai-ask-android-<version>.apk`。从 beta.15 开始，正式包使用应用标识 `com.hai.aiask.android` 和固定签名，后续版本可直接覆盖升级。
+GitHub Actions 从同一个提交构建桌面安装包和 Android 正式包 `ai-ask-android-<version>.apk`。正式包使用应用标识 `com.hai.aiask.android` 和固定签名，后续版本可直接覆盖升级。
 
-beta.14 调试版和正式版可同时安装，各自保留本机数据。要迁移便签，请保留旧版，在旧版登录并完成同步，然后在正式版登录同一账号，确认便签已经出现后再卸载旧版。
-
-连接本机 Hai 开发服务时，启动 `pnpm dev:serv`，执行 `adb reverse tcp:1422 tcp:1422`，在调试包中选择 Hai Serv 并填写 `http://127.0.0.1:1422/api/v1`。
-
-Hai `1.0.0-beta.42` 已修复 Android SecureStorage 插件代理导致的启动等待问题。
+本地 Android 开发连接 Hai 服务时，运行 `pnpm dev:serv` 和 `adb reverse tcp:1422 tcp:1422`。在构建环境中配置 `PUBLIC_API_BASE`，并留空 `PUBLIC_SUPABASE_URL`。
 
 ## 开发运行
 
@@ -99,6 +95,10 @@ pnpm dev:serv
 
 `pnpm dev` 同时启动服务和桌面 Vite，适合不另起 Tauri 的前端开发；不要同时启动两个占用 1420 的 Vite 实例。便签窗口、原生凭据和退出行为须在 Tauri 内验收。
 
+## 模型网页恢复
+
+Windows 上模型网页空白时，点击标题栏的「刷新」重新打开当前平台。刷新会关闭当前网页，未发送的输入可能丢失，其他平台和便签不受影响。
+
 ## Supabase 云同步
 
 发布版连接 [AI Ask Supabase 项目](https://jgmstgqtnfrzlranycvc.supabase.co)。用同一个 Supabase 账号登录桌面和 Android，以同步 Markdown、Todo 便签和平台配置。已有 Supabase 项目可应用 [同步表和版本保护 SQL](packages/ai-ask-serv/migrations/supabase-sync.sql)。SQL 复用 `desktop_notes`，并为平台配置建立单独的 RLS 表。
@@ -112,7 +112,7 @@ pnpm dev:serv
 公共环境文件提交 Git，私密覆盖放 `.env.local` 或 `.env.<mode>.local`。Hai 的优先级为进程、模式私有、共享私有、模式公共、公共基础、YAML。文件 mode 使用 dev/test/prod，Core 环境值使用 development/test/production。
 
 - `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_KEY`：桌面和 Android 的生产同步项目公开配置。
-- `PUBLIC_API_BASE`：自建 Hai API 的公开地址。Android 也可通过 `public/runtime-config.js` 提供该默认地址。
+- `PUBLIC_API_BASE`：自建 Hai API 的公开地址，构建时注入。
 - `HAI_CORE_*`：应用显示名、版本、环境、语言和日志。
 - `HAI_DB_DATABASE`：SQLite 路径，相对于 `packages/ai-ask-serv`，默认 `./data/ai-ask.sqlite`。
 - `HAI_SERV_*`：HTTP 监听、API 与 CORS；来源白名单为逗号分隔字符串。
@@ -122,7 +122,7 @@ pnpm dev:serv
 
 ## 框架与桌面更新
 
-Hai 依赖与 `.agents/skills` 固定到同一发布版本，CLI 模板来源记录在 `.agents/hai-framework.json`。IAM 路由复用 `serv.createIamProcedures`，用户资料与角色由框架在同一事务中更新。项目约束见 [AGENTS.md](AGENTS.md)，上一轮升级见 [beta.35 升级记录](docs/framework-upgrade-beta35.md)。
+Hai 依赖与 `.agents/skills` 固定到同一发布版本，CLI 模板来源记录在 `.agents/hai-framework.json`。IAM 路由复用 `serv.createIamProcedures`，用户资料与角色由框架在同一事务中更新。项目约束见 [AGENTS.md](AGENTS.md)。
 
 桌面更新采用新版 Hai 模板与官方 Tauri 签名更新插件。自动更新偏好控制后台检查与下载，安装需要用户确认，并先保存所有便签。产品公钥和固定 beta 更新地址已写入正式构建配置，GitHub 签名 Secrets 与公开变量已配置。私钥只用于独立签名步骤，不进入源码或安装包；发布页保留手动下载入口。首次签名发布及旧版本迁移说明见 [自动更新配置](docs/desktop-updates.md)。
 
@@ -150,13 +150,9 @@ Windows 原生 E2E 使用独立标识与数据目录：
 powershell -ExecutionPolicy Bypass -File apps/ai-ask-desktop/e2e/run-windows.ps1
 ```
 
-根 `package.json` 是发布版本来源，`pnpm version:sync` 同步 workspace、Cargo、应用常量及 Core 配置；`pnpm release:validate` 校验一致性。重构验收结果和未验证边界见 [验证记录](docs/validation-status.md)。
+根 `package.json` 是发布版本来源，`pnpm version:sync` 同步 workspace、Cargo、应用常量及 Core 配置；`pnpm release:validate` 校验一致性。
 
-## 自建 Hai 服务的 beta.38 数据基线
-
-beta.38 服务以全新数据库和缓存为基线。开发和测试使用新建的 SQLite 数据库与内存缓存，生产使用全新的 PostgreSQL 数据库与 Redis 缓存。beta.35 的服务端账号、云端便签和会话状态不在本次升级中迁移。参见 [服务包说明](packages/ai-ask-serv/README.md)。
-
-Tauri 使用既有应用标识、本地便签格式及操作系统凭据命名。
+自建服务的运行和维护见 [服务包说明](packages/ai-ask-serv/README.md)。
 
 ## 许可证
 
