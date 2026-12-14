@@ -180,29 +180,47 @@ export function removeDesktopNoteTodo<T extends DesktopNoteTodo>(items: T[], ind
   return items[index] ? [...items.slice(0, index), ...items.slice(getDesktopNoteTodoSubtreeEnd(items, index))] : items
 }
 
+export type TodoPlacement = 'before' | 'inside' | 'after'
+
+/** 上下边缘表示同级，中间区域表示末尾子任务。 */
+export function todoDropPlacement(y: number, row: { top: number, height: number }): TodoPlacement {
+  const ratio = (y - row.top) / row.height
+  return ratio < 0.3 ? 'before' : ratio > 0.7 ? 'after' : 'inside'
+}
+
+/** 拖动预览与写入共用边界判断，整棵子树必须能无损放入。 */
+export function todoMovePlan(items: readonly DesktopNoteTodo[], from: number, target: number, placement: TodoPlacement) {
+  if (!items[from] || !items[target])
+    return null
+  const end = getDesktopNoteTodoSubtreeEnd(items, from)
+  if (target >= from && target < end)
+    return null
+  const delta = getDesktopNoteTodoDepth(items[target]) + Number(placement === 'inside') - getDesktopNoteTodoDepth(items[from])
+  for (let i = from; i < end; i++) {
+    if (getDesktopNoteTodoDepth(items[i]) + delta > DESKTOP_NOTE_TODO_MAX_DEPTH)
+      return null
+  }
+  // 目标可能是自己的祖先。按实际插入边界修正移除子树后的下标。
+  const boundary = placement === 'before' ? target : getDesktopNoteTodoSubtreeEnd(items, target)
+  const insertion = boundary - (boundary >= end ? end - from : 0)
+  return insertion === from && !delta ? null : { end, insertion, delta }
+}
+
 export function moveDesktopNoteTodo<T extends DesktopNoteTodo & { id: string | number }>(
   items: T[],
   draggedId: T['id'],
   targetId: T['id'],
-  placement: 'before' | 'after',
+  placement: TodoPlacement,
 ): T[] {
   const from = items.findIndex(item => item.id === draggedId)
   const target = items.findIndex(item => item.id === targetId)
-  if (from < 0 || target < 0 || from === target
-    || getDesktopNoteTodoParentIndex(items, from) !== getDesktopNoteTodoParentIndex(items, target)
-    || getDesktopNoteTodoDepth(items[from]) !== getDesktopNoteTodoDepth(items[target])) {
+  const plan = todoMovePlan(items, from, target, placement)
+  if (!plan)
     return items
-  }
-
-  const end = getDesktopNoteTodoSubtreeEnd(items, from)
-  const boundary = placement === 'before' ? target : getDesktopNoteTodoSubtreeEnd(items, target)
-  const insertion = boundary - (from < target ? end - from : 0)
-  if (insertion === from) {
-    return items
-  }
-
+  const { end, insertion, delta } = plan
   const reordered = [...items]
-  const subtree = reordered.splice(from, end - from)
+  const subtree = reordered.splice(from, end - from).map(item =>
+    delta ? { ...item, depth: getDesktopNoteTodoDepth(item) + delta } : item)
   return [...reordered.slice(0, insertion), ...subtree, ...reordered.slice(insertion)]
 }
 

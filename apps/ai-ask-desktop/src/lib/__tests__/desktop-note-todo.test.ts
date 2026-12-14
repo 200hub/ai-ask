@@ -272,11 +272,18 @@ describe('desktop note to-do hierarchies', () => {
     expect(byDeadline[3].item).toBe(items[2])
   })
 
-  it('moves and deletes entire subtrees while rejecting moves across parents', () => {
+  it('moves and deletes entire subtrees across parents without allowing cycles', () => {
     expect(moveDesktopNoteTodo(items, 0, 6, 'after').map(({ id }) => id)).toEqual([4, 5, 6, 7, 0, 1, 2, 3])
     expect(moveDesktopNoteTodo(items, 1, 3, 'after').map(({ id }) => id)).toEqual([0, 3, 1, 2, 4, 5, 6, 7])
     expect(moveDesktopNoteTodo(items, 3, 1, 'before').map(({ id }) => id)).toEqual([0, 3, 1, 2, 4, 5, 6, 7])
-    expect(moveDesktopNoteTodo(items, 1, 7, 'after')).toBe(items)
+    expect(moveDesktopNoteTodo(items, 1, 7, 'after').map(({ id }) => id)).toEqual([0, 3, 4, 5, 6, 7, 1, 2])
+    const nested = moveDesktopNoteTodo(items, 1, 7, 'inside')
+    expect(nested.slice(-2)).toEqual([{ ...items[1], depth: 2 }, { ...items[2], depth: 3 }])
+    expect(moveDesktopNoteTodo(nested, 1, 6, 'after').slice(-2)).toEqual([{ ...items[1], depth: 0 }, { ...items[2], depth: 1 }])
+    expect(moveDesktopNoteTodo(items, 0, 2, 'inside')).toBe(items)
+    const deep = Array.from({ length: DESKTOP_NOTE_TODO_MAX_DEPTH }, (_, depth) => ({ ...items[0], id: depth + 10, depth }))
+    const full = [...items.slice(0, 3), ...deep]
+    expect(moveDesktopNoteTodo(full, 1, deep[deep.length - 1].id, 'inside')).toBe(full)
     expect(moveDesktopNoteTodo(items, 0, 2, 'before')).toBe(items)
     expect(removeDesktopNoteTodo(items, 0).map(({ id }) => id)).toEqual([4, 5, 6, 7])
     expect(removeDesktopNoteTodo(items, 1).map(({ id }) => id)).toEqual([0, 3, 4, 5, 6, 7])

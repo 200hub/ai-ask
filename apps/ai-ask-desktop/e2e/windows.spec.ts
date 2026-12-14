@@ -1394,6 +1394,7 @@ test('native Todo sorts, hides completed tasks and persists manual ordering', as
     probe = await openDesktopProbe(app.processHandle.pid!)
     // 仅为原生拖动暴露隔离测试便签，避免其他窗口截获鼠标。桌面层级另有独立用例。
     await invoke(todo, 'plugin:window|set_always_on_top', { label, value: true })
+    await todo.bringToFront()
     await probe.inspect('FocusNote')
     if (await todo.locator('.todo-editor').getAttribute('data-editing') === 'false')
       await todo.locator('.view-edit-shortcut').press('F2')
@@ -1409,7 +1410,7 @@ test('native Todo sorts, hides completed tasks and persists manual ordering', as
     await screenshot(todo, testInfo, 'todo-manual-before-drag')
     await probe.inspect('DragNote', undefined, {
       from: point(source!.x + source!.width / 2, source!.y + source!.height / 2),
-      to: point(target!.x + target!.width / 2, target!.y + target!.height / 4),
+      to: point(target!.x + target!.width / 2, target!.y + target!.height * 0.15),
     })
     if (await todo.locator('.todo-editor').getAttribute('data-editing') === 'true')
       await todo.getByRole('button', { name: '完成编辑' }).press('Enter')
@@ -1599,6 +1600,45 @@ test('native Todo view keeps controls out of the list and preserves nested tasks
     await expect(restored.locator('li[data-task-depth="1"] .todo-text')).toHaveText(childText)
     await expect(restored.locator('li[data-task-depth="2"] input[type=checkbox]')).toBeChecked()
     await expect(restored.locator('time[datetime="2026-11-25"]')).toBeVisible()
+  }
+  finally {
+    await app.close()
+  }
+})
+
+test('native Todo moves a complete branch into another task and back out', async () => {
+  await seedExitNotes()
+  const app = await openApp(test.info())
+  try {
+    const todo = await findWindow(app.context, 'desktop-note-exit-todo')
+    await todo.locator('.view-edit-shortcut').press('F2')
+    const add = todo.locator('.todo-editor > textarea')
+    await add.fill('- 项目 A\n  - [x] 子任务\n    - 孙任务\n- 项目 B\n  - 原有子项')
+    await add.press('Enter')
+    const rows = todo.locator('.todo-items > li')
+    const tree = () => rows.evaluateAll(list => list.map(row => [
+      Number(row.getAttribute('data-task-depth')),
+      row.querySelector<HTMLInputElement>('input.todo-text')?.value,
+    ]))
+    async function drag(from: number, to: number, ratio: number) {
+      const grip = rows.nth(from).locator('.reorder')
+      await grip.scrollIntoViewIfNeeded()
+      const source = (await grip.boundingBox())!
+      const target = (await rows.nth(to).boundingBox())!
+      await todo.mouse.move(source.x + source.width / 2, source.y + source.height / 2)
+      await todo.mouse.down()
+      await todo.mouse.move(target.x + target.width / 2, target.y + target.height * ratio, { steps: 10 })
+      await todo.mouse.up()
+    }
+    await expect(rows).toHaveCount(6)
+    const original = await tree()
+    await drag(1, 3, 0.5)
+    expect(await tree()).toEqual(original)
+    await drag(1, 4, 0.5)
+    await expect.poll(tree).toEqual([original[0], [0, '项目 B'], [1, '原有子项'], [1, '项目 A'], [2, '子任务'], [3, '孙任务']])
+    await expect(rows.nth(4).getByRole('checkbox')).toBeChecked()
+    await drag(3, 1, 0.15)
+    await expect.poll(tree).toEqual(original)
   }
   finally {
     await app.close()

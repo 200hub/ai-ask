@@ -11,7 +11,6 @@
   import {
     canInsertDesktopNoteSubtask,
     getDesktopNoteTodoDepth,
-    getDesktopNoteTodoParentIndex,
     getDesktopNoteTodoSiblingIndex,
     getDesktopNoteTodoSubtreeEnd,
     getVisibleDesktopNoteTodos,
@@ -21,6 +20,8 @@
     parseDesktopNoteTodos,
     removeDesktopNoteTodo,
     serializeDesktopNoteTodos,
+    todoDropPlacement,
+    todoMovePlan,
   } from 'ai-ask-shared/todo'
   import { tick } from 'svelte'
 
@@ -32,7 +33,7 @@
   }
 
   type MetadataField = 'priority' | 'deadline'
-  type Placement = 'before' | 'after'
+  type Placement = ReturnType<typeof todoDropPlacement>
 
   const {
     content,
@@ -57,7 +58,7 @@
   let listElement = $state<HTMLUListElement>()
   let dateInput = $state<HTMLInputElement>()
   let expanded = $state<{ index: number, field: MetadataField } | null>(null)
-  let dragged = $state<{ index: number, content: string, hideCompleted: boolean } | null>(null)
+  let dragged = $state<{ pointer: number, index: number, content: string, hideCompleted: boolean } | null>(null)
   let dropTarget = $state<{ index: number, placement: Placement } | null>(null)
   const items = $derived(parseDesktopNoteTodos(content).map((item, id) => ({ ...item, id })))
   const visibleItems = $derived(getVisibleDesktopNoteTodos(items, preferences))
@@ -358,14 +359,13 @@
     }
   }
 
-  function startDrag(event: DragEvent, index: number) {
-    if (!canReorder || !event.dataTransfer) {
-      event.preventDefault()
+  function startDrag(event: PointerEvent, index: number) {
+    if (!canReorder || !event.isPrimary || event.button !== 0)
       return
-    }
-    dragged = { index, content, hideCompleted: preferences.hideCompleted }
-    event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('text/plain', String(index))
+    // 捕获指针，避免 WebView2 在文本框上启动系统文本拖放或吞掉松手事件。
+    const handle = event.currentTarget as HTMLButtonElement
+    handle.setPointerCapture(event.pointerId)
+    dragged = { pointer: event.pointerId, index, content, hideCompleted: preferences.hideCompleted }
   }
 
   function endDrag() {
@@ -373,27 +373,31 @@
     dropTarget = null
   }
 
-  function dragOver(event: DragEvent, index: number) {
-    if (!activeDrag || activeDrag.index === index
-      || getDesktopNoteTodoParentIndex(items, activeDrag.index) !== getDesktopNoteTodoParentIndex(items, index)) {
+  function dragOver(event: PointerEvent) {
+    if (!activeDrag || activeDrag.pointer !== event.pointerId || !listElement)
+      return
+    const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-task-row]')
+    if (!row || !listElement.contains(row)) {
       dropTarget = null
       return
     }
-    event.preventDefault()
-    if (event.dataTransfer) {
-      event.dataTransfer.dropEffect = 'move'
+    const index = Number(row.dataset.taskRow)
+    const placement = todoDropPlacement(event.clientY, row.getBoundingClientRect())
+    dropTarget = todoMovePlan(items, activeDrag.index, index, placement) ? { index, placement } : null
+    const editor = listElement.parentElement
+    if (editor && event.type === 'pointermove') {
+      const rect = editor.getBoundingClientRect()
+      if (event.clientY < rect.top + 20 || event.clientY > rect.bottom - 20)
+        editor.scrollBy(0, event.clientY < rect.top + 20 ? -8 : 8)
     }
-    const row = (event.currentTarget as HTMLLIElement).getBoundingClientRect()
-    dropTarget = { index, placement: event.clientY < row.top + row.height / 2 ? 'before' : 'after' }
   }
 
-  function dropItem(event: DragEvent, index: number) {
-    if (!activeDrag || dropTarget?.index !== index) {
-      endDrag()
+  function dropItem(event: PointerEvent) {
+    if (dragged?.pointer !== event.pointerId)
       return
-    }
-    event.preventDefault()
-    void reorder(activeDrag.index, index, dropTarget.placement)
+    dragOver(event)
+    if (activeDrag && dropTarget)
+      void reorder(activeDrag.index, dropTarget.index, dropTarget.placement)
     endDrag()
   }
 </script>
@@ -454,12 +458,13 @@
         <li
           class:completed={item.completed}
           class:dragged={activeDrag?.index === index}
+          class:drop-inside={activeDrag && dropTarget?.index === index && dropTarget.placement === 'inside'}
+          data-child-label={t('desktopNotes.todo.addChild')}
           class:drop-before={activeDrag && dropTarget?.index === index && dropTarget.placement === 'before'}
           class:drop-after={activeDrag && dropTarget?.index === index && dropTarget.placement === 'after'}
           style:--task-depth={depth}
           data-task-depth={depth}
-          ondragover={event => dragOver(event, index)}
-          ondrop={event => dropItem(event, index)}
+          data-task-row={index}
         >
           <div class='todo-row'>
             {#if editing && preferences.sort === 'manual'}
@@ -470,10 +475,12 @@
                 aria-keyshortcuts='ArrowUp ArrowDown'
                 title={t('desktopNotes.todo.reorder')}
                 data-reorder-index={index}
-                draggable={canReorder}
                 disabled={!canReorder}
-                ondragstart={event => startDrag(event, index)}
-                ondragend={endDrag}
+                onpointerdown={event => startDrag(event, index)}
+                onpointermove={dragOver}
+                onpointerup={dropItem}
+                onpointercancel={endDrag}
+                onlostpointercapture={endDrag}
                 onkeydown={event => reorderByKeyboard(event, index)}
               ><GripVertical aria-hidden='true' /></button>
             {/if}
@@ -730,6 +737,25 @@
     opacity: 0.55;
   }
 
+  .todo-items li.drop-inside {
+    outline: 2px solid var(--note-accent);
+    outline-offset: -2px;
+    border-radius: 0.35rem;
+  }
+
+  .drop-inside::after {
+    content: attr(data-child-label);
+    position: absolute;
+    inset: 50% 4px auto auto;
+    transform: translateY(-50%);
+    background: var(--note-accent);
+    color: var(--note-bg, white);
+    padding: 2px 6px;
+    font-size: 0.75rem;
+    border-radius: 4px;
+    pointer-events: none;
+  }
+
   .todo-items li.drop-before::before,
   .todo-items li.drop-after::after {
     content: '';
@@ -925,6 +951,8 @@
   }
 
   .reorder:enabled {
+    touch-action: none;
+    user-select: none;
     cursor: grab;
   }
 
