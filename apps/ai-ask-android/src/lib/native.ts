@@ -2,6 +2,12 @@ import type { PluginListenerHandle } from '@capacitor/core'
 import type { notePreviews } from './home'
 import { registerPlugin } from '@capacitor/core'
 
+/** 读写 Android 私有目录中的工作区。 */
+export const WorkspaceStorage = registerPlugin<{
+  read: () => Promise<{ data?: string }>
+  save: (snapshot: { data: string }) => Promise<void>
+}>('WorkspaceStorage')
+
 /** 仅当前工作区可响应的组件点击。 @example { owner: '', id: 'example' } */
 export interface WidgetTarget {
   /** 本地库为空串，已登录时为包含服务端的账号归属。 */

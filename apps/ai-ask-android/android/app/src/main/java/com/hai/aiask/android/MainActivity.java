@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle state) {
         registerPlugin(ModelPagePlugin.class);
         registerPlugin(NoteWidgetsPlugin.class);
+        registerPlugin(WorkspaceStoragePlugin.class);
         super.onCreate(state);
         if (bridge != null) bridge.getWebView().setBackgroundColor(Color.TRANSPARENT);
         getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
