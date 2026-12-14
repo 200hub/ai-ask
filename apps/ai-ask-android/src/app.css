@@ -74,6 +74,12 @@ h1, h2, p { margin: 0; }
   font-size: 13px;
   color: var(--accent);
 }
+.note-header .pin-widget { margin-left: auto; min-height: 40px; padding: 6px 12px; font-size: 14px; }
+.note-header .brand-status { margin-left: 0; justify-content: center; min-width: 40px; }
+.note-header .brand-status span { display: none; }
+@media (max-width: 375px) {
+  .note-header .brand-title { display: none; }
+}
 .brand-status.warn, .sync-icon.warn { color: var(--error); }
 .page { width: min(100%, 740px); min-height: 0; margin: 0 auto; padding: 12px 18px 24px; flex: 1; overflow-y: auto; }
 

@@ -14,7 +14,7 @@
   import { Workspace } from '$lib/workspace.svelte'
   import { App as NativeApp } from '@capacitor/app'
   import { capacitor } from '@h-ai/capacitor'
-  import { Cloud, CloudAlert, Layers3, NotebookPen, RefreshCw } from '@lucide/svelte'
+  import { Cloud, CloudAlert, Layers3, LayoutGrid, NotebookPen, RefreshCw } from '@lucide/svelte'
   import { i18n, SUPPORTED_LOCALES } from 'ai-ask-shared/i18n'
   import { onMount, untrack } from 'svelte'
 
@@ -34,6 +34,7 @@
   let taskSheet = $state<WidgetTask>()
   const accountScope = $derived(workspace.ready ? workspace.scope : null)
   const widgetNotes = $derived(workspace.library.notes)
+  const activeNote = $derived(tab === 'notes' && noteId && widgetNotes.find(note => note.id === noteId && note.deleted_at === null))
   let models: ModelPlatforms | undefined = $state()
 
   async function initialize() {
@@ -165,17 +166,22 @@
 {:else}
   <div class='app-shell'>
     {#if tab !== 'models'}
-      <header class='brand-bar'>
+      <header class='brand-bar' class:note-header={Boolean(activeNote)}>
         <img src='./favicon.png' alt='' width='30' height='30' />
-        <span>{MOBILE.title}</span>
+        <span class='brand-title'>{MOBILE.title}</span>
+        {#if activeNote}
+          <button type='button' class='primary pin-widget' onclick={() => notesPage?.pin()}>
+            <LayoutGrid size={17} />{t('android.notes.pin')}
+          </button>
+        {/if}
         {#if workspace.account}
           <button type='button' class='brand-status' class:warn={workspace.syncError} onclick={() => navigate('sync')} aria-label={t('android.tabs.sync')}>
             {#if workspace.syncError}
-              <CloudAlert size={17} />{t('desktopNotes.sync.autoSyncError')}
+              <CloudAlert size={17} /><span>{t('desktopNotes.sync.autoSyncError')}</span>
             {:else if workspace.syncing}
-              <RefreshCw size={16} />{t('desktopNotes.sync.syncing')}
+              <RefreshCw size={16} /><span>{t('desktopNotes.sync.syncing')}</span>
             {:else}
-              <Cloud size={17} />{t('android.tabs.sync')}
+              <Cloud size={17} /><span>{t('android.tabs.sync')}</span>
             {/if}
           </button>
         {/if}

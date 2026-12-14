@@ -42,6 +42,7 @@
   let drag = $state.raw<{ pointer: number, note: LocalNote, index: number, owner: string | null }>()
   let drop = $state<{ target: number, placement: TodoPlacement }>()
   let hint = $state('')
+  let pinFailed = $state(false)
   const orderKey = $derived(`noteOrder.${workspace.scope ?? ''}`)
   $effect(() => {
     const stored = localStorage.getItem(orderKey)
@@ -136,6 +137,20 @@
       void patch(editing.note, { title }, editing.owner)
   }
 
+  export async function pin() {
+    if (!selected)
+      return
+    const id = selected.id
+    const owner = workspace.scope
+    pinFailed = false
+    try {
+      await NoteWidgets.pin({ owner: owner ?? '', id })
+    }
+    catch {
+      pinFailed = selected?.id === id && workspace.scope === owner
+    }
+  }
+
   async function showReminders() {
     try {
       const { enabled } = await NoteWidgets.reminders()
@@ -151,6 +166,7 @@
     if (noteId) {
       return () => {
         hint = ''
+        pinFailed = false
         paletteFor = ''
       }
     }
@@ -335,6 +351,7 @@
 {#if error}<p class='notice error' role='alert'>{error}</p>{/if}
 {#if selected}
   {@const todo = selected.bounds.kind === 'todo'}
+  {#if pinFailed}<p class='field-help' role='status'>{t('android.notes.pinFallback')}</p>{/if}
   <div class='note-actions detail-tools'>
     <button type='button' class='plain-icon back' aria-label={t('android.tabs.notes')} onclick={() => { noteId = '' }}><ArrowLeft size={20} /></button>
     {#if todo}
@@ -351,12 +368,7 @@
   {#key selected.id}
     <dialog class='note-options' bind:this={options} aria-label={t('android.notes.more')} onclose={() => { hint = '' }}>
       <div class='note-actions'>
-        <button type='button' class='text-button' onclick={() => {
-          hint = t('android.notes.pinHelp')
-          void NoteWidgets.pin({ owner: workspace.scope ?? '', id: selected.id }).catch(() => {
-            hint = t('android.notes.pinFallback')
-          })
-        }}>{t('android.notes.pin')}</button>
+        <h2>{t('android.notes.appearance.title')}</h2>
         <button type='button' class='plain-icon' aria-label={t('common.close')} onclick={() => options?.close()}><X size={19} /></button>
       </div>
       <label class='widget-background'>
