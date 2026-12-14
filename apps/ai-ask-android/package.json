@@ -7,7 +7,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",
-    "lint": "eslint src tests capacitor.config.ts svelte.config.js vite.config.ts public/runtime-config.js",
+    "lint": "eslint src tests capacitor.config.ts svelte.config.js vite.config.ts",
     "lint:fix": "pnpm lint --fix",
     "test": "vitest run"
   },

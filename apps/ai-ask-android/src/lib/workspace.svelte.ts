@@ -12,9 +12,8 @@ import { accountKey, attachAccount, baseBeforeEdit, currentLibrary, emptyLibrary
 import { NoteWidgets } from './native'
 import { readDevice, writeDevice } from './persistence'
 
-const runtime = (globalThis as typeof globalThis & { AI_ASK_CONFIG?: Record<string, string> }).AI_ASK_CONFIG
 const supabaseUrl = import.meta.env.PUBLIC_SUPABASE_URL ?? ''
-const haiUrl = import.meta.env.PUBLIC_API_BASE ?? runtime?.PUBLIC_API_BASE ?? ''
+const haiUrl = import.meta.env.PUBLIC_API_BASE ?? ''
 const defaultSettings: SyncSettings = supabaseUrl || !haiUrl
   ? { provider: 'supabase', server: supabaseUrl, publicKey: import.meta.env.PUBLIC_SUPABASE_KEY ?? '' }
   : { provider: 'hai', server: haiUrl, publicKey: '' }
