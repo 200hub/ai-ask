@@ -18,7 +18,8 @@ export default defineConfig({
         command: 'pnpm dev',
         cwd: fileURLToPath(new URL('.', import.meta.url)),
         url: 'http://localhost:1420',
-        reuseExistingServer: true,
+        env: { PUBLIC_API_BASE: 'http://127.0.0.1:31422/api/v1', PUBLIC_SUPABASE_URL: '', PUBLIC_SUPABASE_KEY: '' },
+        reuseExistingServer: false,
       }
     : undefined,
 })

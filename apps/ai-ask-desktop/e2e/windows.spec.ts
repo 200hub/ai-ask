@@ -272,7 +272,8 @@ function checked<T>(result: HaiResult<T>): T {
 }
 
 async function openSyncServer(testInfo: TestInfo) {
-  const port = await freePort()
+  // 与 Playwright 启动的 Vite 内置同步地址一致。
+  const port = 31422
   const address = `http://127.0.0.1:${port}`
   const directory = testInfo.outputPath('hai-serv')
   await mkdir(directory, { recursive: true })
@@ -1081,12 +1082,8 @@ test('native Hai authentication and two-device synchronization use the operating
     await app.main.getByRole('button', { name: /桌面便签/ }).press('Enter')
     await app.main.locator('.auth-tabs').getByRole('button', { name: '注册', exact: true }).press('Enter')
     const register = app.main.locator('.auth-form .btn-primary')
-    const needsServer = app.main.getByText('请先填写并保存 Hai 同步服务地址，再登录或注册。')
-    await expect(register).toBeDisabled()
-    await expect(needsServer).toBeVisible()
-    await app.main.getByRole('textbox', { name: 'Hai 同步服务地址' }).fill(server.url)
-    await app.main.getByRole('button', { name: '保存', exact: true }).press('Enter')
-    await expect(needsServer).toHaveCount(0)
+    await expect(register).toBeEnabled()
+    await expect(app.main.getByRole('textbox', { name: 'Hai 同步服务地址' })).toHaveCount(0)
     await app.main.getByPlaceholder('输入邮箱地址').fill(email)
     await app.main.getByPlaceholder('输入密码').fill(password)
     await register.press('Enter')
