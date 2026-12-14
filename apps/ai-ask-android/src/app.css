@@ -271,3 +271,10 @@ dialog::backdrop { background: #14251baa; }
 .due-badge { display: inline-block; border-radius: 5px; padding: 2px 6px; font-size: 12px; line-height: 1.45; font-weight: 600; }
 .due-badge[data-tone='soon'] { color: #783c00; background: #ffe3a6; font-weight: 750; }
 .due-badge[data-tone='overdue'] { color: #a11620; background: #ffdedf; font-weight: 800; }
+
+.inline-title { display: block; width: 100%; padding: 6px 0; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); background: transparent; font-size: 22px; font-weight: 700; }
+.inline-title:focus { outline: none; border-color: var(--accent); }
+.note-colors { display: flex; gap: 2px; justify-content: space-between; margin: 6px 0; }
+.note-colors button { display: grid; place-items: center; flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: transparent; }
+.note-colors span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--note-tint); color: #203834; }
+.note-colors [aria-pressed='true'] span { outline: 2px solid var(--ink); outline-offset: 2px; }

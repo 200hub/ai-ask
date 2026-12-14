@@ -152,3 +152,18 @@ it.each([false, true])('keeps an open draft as a separate note on conflict (dele
   expect(copy.id).not.toBe(original.id)
   expect(copy).toMatchObject({ content: '- [ ] 手机稿', dirty: true, deleted_at: null })
 })
+
+it('keeps a checkbox change when a title blur and a swatch tap are queued together', async () => {
+  const workspace = new Workspace()
+  await workspace.initialize()
+  vi.spyOn(workspace, 'scheduleSync').mockImplementation(() => {})
+  const opened = workspace.library.notes[0]
+  await Promise.all([
+    workspace.toggleTask(opened, 0, workspace.scope),
+    workspace.patchTodo(opened, { title: '明天' }, workspace.scope),
+    workspace.patchTodo(opened, { color: 'sky' }, workspace.scope),
+  ])
+  expect(workspace.library.notes[0]).toMatchObject({ title: '明天', color: 'sky', content: '- [x] 原始任务' })
+  await expect(workspace.patchTodo(opened, { title: '覆盖' }, workspace.scope)).rejects.toThrow('android.notes.conflict')
+  await expect(workspace.patchTodo(opened, { color: 'mint' }, null)).rejects.toThrow('android.sync.accountChanged')
+})

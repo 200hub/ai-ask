@@ -136,6 +136,23 @@ export class Workspace {
     return saved
   }
 
+  /** 只覆盖用户直接修改的字段，保留排队期间的勾选、排序及其他字段变化。 */
+  async patchTodo(opened: LocalNote, patch: { title: string } | { color: LocalNote['color'] }, scope: string | null) {
+    await this.commit((device) => {
+      this.verifyScope(device, scope)
+      return updateLibrary(device, (library) => {
+        const note = library.notes.find(item => item.id === opened.id)
+        if (note?.deleted_at !== null || note.bounds.kind !== 'todo')
+          throw new AppError('android.notes.changed')
+        if ('title' in patch && note.title !== opened.title && note.title !== patch.title)
+          throw new AppError('android.notes.conflict')
+        const updated = saveLocalNote({ ...note, ...patch, kind: 'todo' }, device.account?.userId ?? '', note)
+        return { ...library, notes: library.notes.map(row => row === note ? updated : row) }
+      })
+    })
+    this.scheduleSync(true)
+  }
+
   async saveNote(draft: NoteDraft, scope: string | null, original?: LocalNote): Promise<string> {
     let savedId = ''
     await this.commit((device) => {

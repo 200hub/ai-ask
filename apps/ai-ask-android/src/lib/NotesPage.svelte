@@ -4,7 +4,7 @@
   import type { LocalNote, NoteDraft } from './library'
   import type { WidgetTarget } from './native'
   import type { Workspace } from './workspace.svelte'
-  import { ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Cloud, FileText, GripVertical, ListChecks, NotebookPen, Pencil, Plus, Trash2 } from '@lucide/svelte'
+  import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Cloud, FileText, GripVertical, ListChecks, NotebookPen, Pencil, Plus, Trash2 } from '@lucide/svelte'
   import { NOTE_SYNC_LIMITS } from 'ai-ask-contract'
   import { i18n } from 'ai-ask-shared/i18n'
   import { getDesktopNoteTodoDepth, getDesktopNoteTodoSiblingIndex, getVisibleDesktopNoteTodos, localTodoDay, parseDesktopNoteTodos, todoDeadlineStatus, todoDropPlacement, todoMovePlan, watchTodoDay } from 'ai-ask-shared/todo'
@@ -22,6 +22,9 @@
   }))
   let saving = $state(false)
   let error = $state('')
+  const colors = ['sunny', 'mint', 'sky', 'lavender', 'rose', 'slate'] as const
+  let titleField = $state<HTMLInputElement>()
+  let naming = $state.raw<{ note: LocalNote, owner: string | null }>()
   let editor: HTMLDialogElement
   let original = $state.raw<LocalNote>()
   let draft = $state<NoteDraft>({ kind: 'markdown', title: '', content: '', color: 'sunny' })
@@ -48,6 +51,10 @@
   })
 
   export function back() {
+    if (naming && titleField) {
+      titleField.blur()
+      return true
+    }
     if (!request)
       return false
     sheet?.back()
@@ -92,6 +99,31 @@
   const notes = $derived(libraryNotes.filter(note => note.deleted_at === null).sort((a, b) => (ranks.get(a.id) ?? -1) - (ranks.get(b.id) ?? -1) || b.created_at - a.created_at))
   const selected = $derived(notes.find(note => note.id === noteId))
 
+  async function patch(note: LocalNote, fields: { title: string } | { color: LocalNote['color'] }, owner = workspace.scope) {
+    error = ''
+    try {
+      await workspace.patchTodo(note, fields, owner)
+    }
+    catch (cause) {
+      error = errorText(cause, 'android.saveFailed')
+      if ('title' in fields && titleField && selected?.id === note.id && owner === workspace.scope) {
+        titleField.value = fields.title
+        titleField.focus()
+      }
+    }
+  }
+
+  function finishTitle(input: HTMLInputElement) {
+    const editing = naming
+    naming = undefined
+    if (!editing)
+      return
+    const title = input.value.trim()
+    input.value = title
+    if (title !== editing.note.title)
+      void patch(editing.note, { title }, editing.owner)
+  }
+
   async function showReminders() {
     try {
       const { enabled } = await NoteWidgets.reminders()
@@ -101,6 +133,12 @@
       hint = t('android.notes.permission')
     }
   }
+
+  $effect(() => {
+    // 从卡片直接跳转到另一张便签时不沿用旧操作提示。
+    if (noteId)
+      return () => { hint = '' }
+  })
 
   function moveCard(index: number, offset: number) {
     const ids = notes.map(note => note.id)
@@ -112,8 +150,7 @@
   $effect(() => {
     if (request && request.owner !== (workspace.scope ?? ''))
       request = undefined
-    if (!noteId)
-      hint = ''
+
     if (noteId && !selected)
       noteId = ''
   })
@@ -172,8 +209,8 @@
           event.currentTarget.checked = task.completed
           void change(note, { action: 'toggle', index })
         }} />
-        <button class='task-name' type='button' onclick={() => expanded ? openTask(note, index) : noteId = note.id}><span>{task.text}
-        </span>
+        <button class='task-name' type='button' onclick={() => expanded ? openTask(note, index) : noteId = note.id}>
+          <span>{task.text}</span>
           {#if due}
             <strong class='due-badge' data-tone={due.tone}>{i18n.format(`desktopNotes.todo.due.${due.key}`, { days: due.days })}</strong>
           {/if}
@@ -221,6 +258,17 @@
   </div>
 {/snippet}
 
+{#snippet palette(current: LocalNote['color'], choose: (color: LocalNote['color']) => void)}
+  <div class='note-colors' role='group' aria-label={t('desktopNotes.changeColor')}>
+    {#each colors as color (color)}
+      <button type='button' data-color={color} aria-label={t(`desktopNotes.colors.${color}`)}
+        aria-pressed={color === current} onclick={() => choose(color)}>
+        <span>{#if color === current}<Check size={17} />{/if}</span>
+      </button>
+    {/each}
+  </div>
+{/snippet}
+
 <dialog bind:this={editor} onclose={() => { error = '' }}>
   <form class='form' onsubmit={(event) => {
     event.preventDefault()
@@ -234,13 +282,17 @@
       {#if draft.kind === 'markdown'}
         <textarea rows='8' placeholder={t('desktopNotes.contentPlaceholder')} maxlength={NOTE_SYNC_LIMITS.MAX_CONTENT_LENGTH} bind:value={draft.content}></textarea>
       {/if}
-      <label>{t('desktopNotes.changeColor')}
-        <select bind:value={draft.color}>
-          {#each ['sunny', 'mint', 'sky', 'lavender', 'rose', 'slate'] as color (color)}
-            <option value={color}>{t(`desktopNotes.colors.${color}`)}</option>
-          {/each}
-        </select>
-      </label>
+      {#if draft.kind === 'todo'}
+        {@render palette(draft.color, (color) => { draft.color = color })}
+      {:else}
+        <label>{t('desktopNotes.changeColor')}
+          <select bind:value={draft.color}>
+            {#each colors as color (color)}
+              <option value={color}>{t(`desktopNotes.colors.${color}`)}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
     {/if}
     {#if error}<p role='alert'>{error}</p>{/if}
     <div class='dialog-actions'>
@@ -266,7 +318,9 @@
   <button type='button' class='text-button back' onclick={() => { noteId = '' }}><ArrowLeft size={17} />{t('android.tabs.notes')}</button>
   <article class='card note-detail' data-color={selected.color}>
     <div class='note-actions'>
-      <button type='button' class='text-button' onclick={() => edit(selected.bounds.kind ?? 'markdown', selected)}><Pencil size={16} />{t('common.edit')}</button>
+      {#if selected.bounds.kind !== 'todo'}
+        <button type='button' class='text-button' onclick={() => edit('markdown', selected)}><Pencil size={16} />{t('common.edit')}</button>
+      {/if}
       <button type='button' class='text-button' onclick={() => {
         hint = t('android.notes.pinHelp')
         void NoteWidgets.pin({ owner: workspace.scope ?? '', id: selected.id }).catch(() => {
@@ -276,14 +330,30 @@
       <button type='button' class='plain-icon' aria-label={t('common.delete')} onclick={() => edit(selected.bounds.kind ?? 'markdown', selected, true)}><Trash2 size={18} /></button>
     </div>
     {#if hint}<p class='field-help'>{hint}</p>{/if}
-    <h1>{selected.title || t(selected.bounds.kind === 'todo' ? 'android.notes.todo' : 'android.notes.untitled')}</h1>
     {#if selected.bounds.kind === 'todo'}
+      {#key selected.id}
+        <input class='inline-title' bind:this={titleField} aria-label={t('desktopNotes.titlePlaceholder')}
+          placeholder={t('desktopNotes.titlePlaceholder')} maxlength={NOTE_SYNC_LIMITS.MAX_TITLE_LENGTH}
+          value={naming?.note.title ?? selected.title} enterkeyhint='done'
+          onfocus={() => { naming = { note: selected, owner: workspace.scope } }}
+          onblur={event => finishTitle(event.currentTarget)}
+          onkeydown={(event) => {
+            if (event.isComposing || event.keyCode === 229)
+              return
+            if (event.key === 'Escape')
+              event.currentTarget.value = naming?.note.title ?? selected.title
+            if (event.key === 'Enter' || event.key === 'Escape')
+              event.currentTarget.blur()
+          }} />
+        {@render palette(selected.color, color => patch(selected, { color }))}
+      {/key}
       <div class='note-actions'>
         <button class='text-button' type='button' onclick={() => openTask(selected)}><Plus size={17} />{t('android.notes.addTask')}</button>
         <button class='text-button' type='button' onclick={showReminders}>{t('android.notes.reminder')}</button>
       </div>
       {@render checklist(selected, parseDesktopNoteTodos(selected.content), true)}
     {:else}
+      <h1>{selected.title || t('android.notes.untitled')}</h1>
       <div class='markdown-preview'>
         {#await import('ai-ask-shared/markdown')}
           <p role='status'>{t('android.loading')}</p>
