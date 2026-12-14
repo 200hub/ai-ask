@@ -26,6 +26,7 @@
   ] as const
   let tab = $state<(typeof tabs)[number]['id']>('notes')
   let loadError = $state('')
+  let notesPage = $state<NotesPage>()
   let noteId = $state('')
   let widgetError = $state(false)
   let foreground = $state(!document.hidden)
@@ -62,6 +63,8 @@
   }
 
   async function goBack() {
+    if (notesPage?.back())
+      return
     if (taskRequest) {
       taskSheet?.back()
       return
@@ -216,7 +219,7 @@
         <ModelPlatforms {workspace} bind:this={models} />
       {:else if tab === 'notes'}
         {#if widgetError}<p class='notice error' role='alert'>{t('android.notes.widgetError')}</p>{/if}
-        <NotesPage {workspace} bind:noteId onsync={() => navigate('sync')} />
+        <NotesPage bind:this={notesPage} {workspace} bind:noteId onsync={() => navigate('sync')} />
       {:else}
         <CloudSettings {workspace} {setLocale} />
       {/if}

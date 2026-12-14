@@ -242,3 +242,32 @@ dialog::backdrop { background: #14251baa; }
 @media (max-width: 340px) {
   .page:not(.models-page) { padding-inline: 12px; }
 }
+
+.note-actions, .note-actions label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 14px; }
+.note-actions { margin-bottom: 10px; }
+.note-actions .text-button { align-self: center; min-height: 42px; }
+.note-actions .secondary { flex: 1; padding: 6px; }
+.task-name { flex: 1; min-width: 0; text-align: start; color: inherit; background: transparent; border: none; padding: 6px 0; }
+.page .widget-layer { z-index: 20; }
+
+.task-grip { touch-action: none; user-select: none; cursor: grab; }
+.task:has(.task-grip) { gap: 2px; margin-inline-start: calc(var(--task-depth) * 8px); }
+.task:has(.task-grip) .plain-icon { width: 36px; }
+.task[data-drop='before'] { box-shadow: inset 0 3px var(--accent); }
+.task[data-drop='after'] { box-shadow: inset 0 -3px var(--accent); }
+.task[data-drop='inside'] { position: relative; outline: 2px solid var(--accent); border-radius: 6px; }
+.task[data-drop='inside']::after {
+  content: attr(data-child-label);
+  position: absolute;
+  right: 4px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--surface);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.due-badge { display: inline-block; border-radius: 5px; padding: 2px 6px; font-size: 12px; line-height: 1.45; font-weight: 600; }
+.due-badge[data-tone='soon'] { color: #783c00; background: #ffe3a6; font-weight: 750; }
+.due-badge[data-tone='overdue'] { color: #a11620; background: #ffdedf; font-weight: 800; }

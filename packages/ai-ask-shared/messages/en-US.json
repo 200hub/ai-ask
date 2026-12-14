@@ -634,8 +634,8 @@
         "low": "Low"
       },
       "viewAll": "View all {count} tasks",
-      "desktopHint": "Notes you create on your computer will appear here.",
-      "loginHint": "Sign in with your desktop account to read notes and check off tasks.",
+      "desktopHint": "Create a note or sync from desktop.",
+      "loginHint": "Create offline or sign in to sync.",
       "connect": "Sign in to sync",
       "changed": "This list changed. Check it and try again.",
       "widgetError": "Could not refresh home widgets. Reopen the app to retry.",
@@ -646,7 +646,16 @@
       "deleteChildren": "Its subtasks will also be deleted.",
       "required": "Enter a task name.",
       "contentTooLong": "Shorten the note before saving.",
-      "legacy": "This list has additional content. Edit it on your computer first."
+      "legacy": "This list has additional content. Edit it on your computer first.",
+      "up": "Move up",
+      "down": "Move down",
+      "confirmDelete": "Delete the entire note?",
+      "pin": "Add widget",
+      "pinHelp": "After adding, try dragging to the leftmost feed if supported.",
+      "pinFallback": "Long press the home screen and choose AI Ask in Widgets. Feed support varies.",
+      "reminder": "Due at 09:00 · Notifications",
+      "enabled": "Notifications enabled. Tasks added after 9 AM for today are included as soon as possible.",
+      "permission": "Allow AI Ask notifications in system settings."
     },
     "colors": {
       "sunny": "Sunny",
