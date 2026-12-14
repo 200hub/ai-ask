@@ -25,6 +25,7 @@ public class WidgetTasksService extends RemoteViewsService {
         private final int widget;
         private JSONArray rows;
         private JSONArray order;
+        private WidgetLettering style;
         private long version;
         private Context localized;
         private long today;
@@ -44,8 +45,11 @@ public class WidgetTasksService extends RemoteViewsService {
 
         @Override public void onCreate() { onDataSetChanged(); }
         @Override public void onDestroy() { rows = null; order = null; }
-        @Override public int getCount() { return rows == null ? 0 : rows.length(); }
-        @Override public int getViewTypeCount() { return 1; }
+        @Override public int getCount() {
+            if (rows == null) return 0;
+            return order == null ? rows.length() : order.length();
+        }
+        @Override public int getViewTypeCount() { return 2; }
         @Override public RemoteViews getLoadingView() { return null; }
         @Override public long getItemId(int position) { return position; }
         @Override public boolean hasStableIds() { return false; }
@@ -56,10 +60,11 @@ public class WidgetTasksService extends RemoteViewsService {
             Calendar now = Calendar.getInstance();
             today = ordinal(now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH));
             JSONObject note = NoteWidgetProvider.selected(context, widget);
+            style = note != null && note.optBoolean("transparent") ? new WidgetLettering(note) : null;
             rows = note == null ? null : note.optJSONArray("tasks");
             version = note == null ? -1 : note.optLong("version");
             int mode = NoteWidgetProvider.sort(context, widget);
-            order = mode == 0 || note == null ? null : note.optJSONArray(mode == 1 ? "priority" : "deadline");
+            order = note == null ? null : note.optJSONArray(mode == 0 ? "manual" : mode == 1 ? "priority" : "deadline");
         }
 
         @Override
@@ -67,7 +72,12 @@ public class WidgetTasksService extends RemoteViewsService {
             int index = order == null ? position : order.optInt(position, -1);
             JSONObject task = rows == null ? null : rows.optJSONObject(index);
             if (task == null) return null;
-            RemoteViews row = new RemoteViews(context.getPackageName(), R.layout.widget_task);
+            RemoteViews row = new RemoteViews(context.getPackageName(),
+                style != null ? R.layout.widget_task_transparent : R.layout.widget_task);
+            if (style != null) {
+                int padding = Math.round(6 * context.getResources().getDisplayMetrics().density);
+                row.setViewPadding(R.id.task_check, padding, 0, padding, 0);
+            }
             boolean done = task.optBoolean("completed");
             String priority = task.optString("priority");
             String date = task.optString("deadline");
@@ -82,14 +92,26 @@ public class WidgetTasksService extends RemoteViewsService {
             }
             int indent = Math.min(4, task.optInt("depth")) * 9;
             row.setViewPadding(R.id.task_row, Math.round(indent * context.getResources().getDisplayMetrics().density), 0, 0, 0);
-            row.setImageViewResource(R.id.task_check, done ? R.drawable.widget_checked : R.drawable.widget_check);
-            row.setTextViewText(R.id.task_text, task.optString("text"));
-            row.setTextColor(R.id.task_text, done ? 0xFF60716B : 0xFF142F29);
-            row.setInt(R.id.task_text, "setPaintFlags", Paint.ANTI_ALIAS_FLAG | (done ? Paint.STRIKE_THRU_TEXT_FLAG : 0));
+            if (style != null) row.setImageViewBitmap(R.id.task_check, style.checkbox(done));
+            else row.setImageViewResource(R.id.task_check, done ? R.drawable.widget_checked : R.drawable.widget_check);
+            int flags = done ? Paint.STRIKE_THRU_TEXT_FLAG : 0;
             String marker = task.optString("marker");
-            row.setViewVisibility(R.id.task_info, marker.isEmpty() && date.isEmpty() ? View.GONE : View.VISIBLE);
-            row.setTextViewText(R.id.task_info, marker.isEmpty() || date.isEmpty() ? marker + date : marker + " · " + date);
-            row.setTextColor(R.id.task_info, infoColor);
+            String info = marker.isEmpty() || date.isEmpty() ? marker + date : marker + " · " + date;
+            row.setViewVisibility(R.id.task_info_slot, info.isEmpty() ? View.GONE : View.VISIBLE);
+            if (style != null) {
+                style.draw(row, R.id.task_text_slot, task.optString("text"), 14, 2, flags, style.ink);
+                if (!info.isEmpty()) {
+                    int accent = style.outline == android.graphics.Color.WHITE ? 0xFF9D2600 : 0xFFFFD18B;
+                    style.draw(row, R.id.task_info_slot, info, 11, 0, Paint.FAKE_BOLD_TEXT_FLAG,
+                        infoColor == 0xFF52635B ? style.ink : accent);
+                }
+            } else {
+                row.setTextViewText(R.id.task_text, task.optString("text"));
+                row.setTextColor(R.id.task_text, done ? 0xFF60716B : 0xFF142F29);
+                row.setInt(R.id.task_text, "setPaintFlags", Paint.ANTI_ALIAS_FLAG | flags);
+                row.setTextViewText(R.id.task_info, info);
+                row.setTextColor(R.id.task_info, infoColor);
+            }
             Intent edit = new Intent().putExtra("index", index).putExtra("version", version);
             row.setOnClickFillInIntent(R.id.task_body, edit);
             row.setOnClickFillInIntent(R.id.task_check, new Intent(edit).putExtra("toggle", true));

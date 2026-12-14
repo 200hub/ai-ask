@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:padding="1dp" android:clipToPadding="false">
+    <TextView android:id="@+id/edge_top" style="@style/WidgetLetter"
+        android:importantForAccessibility="no" android:translationY="-0.85dp" />
+    <TextView android:id="@+id/edge_bottom" style="@style/WidgetLetter"
+        android:importantForAccessibility="no" android:translationY="0.85dp" />
+    <TextView android:id="@+id/edge_left" style="@style/WidgetLetter"
+        android:importantForAccessibility="no" android:translationX="-0.85dp" />
+    <TextView android:id="@+id/edge_right" style="@style/WidgetLetter"
+        android:importantForAccessibility="no" android:translationX="0.85dp" />
+    <TextView android:id="@+id/lettering" style="@style/WidgetLetter" />
+</FrameLayout>

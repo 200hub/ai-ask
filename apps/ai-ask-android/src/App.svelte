@@ -9,6 +9,7 @@
   import ModelPlatforms from '$lib/ModelPlatforms.svelte'
   import { NoteWidgets } from '$lib/native'
   import NotesPage from '$lib/NotesPage.svelte'
+  import { widgetPreferences } from '$lib/widgetPreferences.svelte'
   import WidgetTask from '$lib/WidgetTask.svelte'
   import { Workspace } from '$lib/workspace.svelte'
   import { App as NativeApp } from '@capacitor/app'
@@ -127,7 +128,7 @@
     if (!workspace.ready || !capacitor.isNative())
       return
     const owner = accountScope ?? ''
-    const notes = notePreviews(widgetNotes)
+    const notes = notePreviews(widgetNotes, widgetPreferences.hideCompleted, widgetPreferences.styles)
     void NoteWidgets.publish({ owner, notes, locale: i18n.locale.get() }).then(() => {
       widgetError = false
     }, () => {

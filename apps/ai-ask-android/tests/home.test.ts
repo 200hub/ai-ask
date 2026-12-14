@@ -2,6 +2,7 @@ import { BUILT_IN_AI_PLATFORMS } from 'ai-ask-shared/platforms'
 import { expect, it } from 'vitest'
 import { modelOrder, notePreviews, recentModels, taskContent, toggleContent } from '../src/lib/home'
 import { saveLocalNote } from '../src/lib/library'
+import { readWidgetStyle, resolveWidgetStyle } from '../src/lib/widgetStyle'
 
 const todo = saveLocalNote({
   kind: 'todo',
@@ -59,6 +60,37 @@ it('only sends live, bounded note previews to the launcher without any sync fiel
   expect(previews.find(row => row.id === ordinary.id)?.text).toBe('北京站\n上午')
   expect(JSON.stringify(previews)).not.toContain('private-id')
   expect(notePreviews([{ ...ordinary, content: '字'.repeat(10000) }])[0].text.length).toBeLessThan(1000)
+})
+
+it('keeps widget indices and progress when completed branches are hidden in every sort mode', () => {
+  const note = { ...todo, title: '旅行', color: 'sky' as const, content: '- [x] 订票\n- [x] 行李\n  - [ ] 雨伞\n  - [x] 背包' }
+  const [preview] = notePreviews([note], true, new Map([[note.id, readWidgetStyle(null)]]))
+  expect(preview).toMatchObject({
+    title: '旅行',
+    color: 'sky',
+    transparent: true,
+    text: '☑ 行李\n  ☐ 雨伞',
+    progress: '3/4',
+    manual: [1, 2],
+    priority: [1, 2],
+    deadline: [1, 2],
+  })
+  expect(preview.tasks?.[2].text).toBe('雨伞')
+  expect(notePreviews([note])[0]).toMatchObject({ transparent: false, manual: [0, 1, 2, 3] })
+  expect(notePreviews([{ ...note, content: '- [x] 完成' }], true)[0].manual).toEqual([])
+  expect(notePreviews([ordinary], true, new Map([[note.id, readWidgetStyle(null)]]))[0].transparent).toBe(false)
+})
+
+it('resolves contrasting outlines and isolates local widget styles', () => {
+  const defaults = readWidgetStyle(null)
+  expect(readWidgetStyle('bad')).toEqual(defaults)
+  expect(readWidgetStyle('{"ink":"other","outline":"pink","border":5}')).toEqual(defaults)
+  expect(resolveWidgetStyle(defaults)).toEqual({ ink: '#ffffff', outline: 'black', border: 'none' })
+  const dark = readWidgetStyle('{"ink":"black","outline":"auto","border":"white"}')
+  expect(resolveWidgetStyle(dark).outline).toBe('white')
+  const preview = notePreviews([ordinary, todo], false, new Map([[ordinary.id, { ...dark, outline: 'none' }]]))
+  expect(preview.find(row => row.id === ordinary.id)?.widgetStyle).toEqual({ ink: '#101828', outline: 'none', border: 'white' })
+  expect(preview.find(row => row.id === todo.id)?.widgetStyle).toBeUndefined()
 })
 
 it('moves sibling subtrees without losing task dates or crossing parent boundaries', () => {

@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -74,10 +75,14 @@ public class NoteWidgetProvider extends AppWidgetProvider {
         return token != null && token.equals(intent.getStringExtra("binding"));
     }
 
-    static void publish(Context context, String owner, String locale, String notes) {
+    // 进程首次发布时重绘已有组件，避免升级或启动器重启后一直沿用缓存视图。
+    private static boolean published;
+
+    static synchronized void publish(Context context, String owner, String locale, String notes) {
         SharedPreferences preferences = store(context);
-        if (owner.equals(owner(context)) && locale.equals(preferences.getString("locale", null))
+        if (published && owner.equals(owner(context)) && locale.equals(preferences.getString("locale", null))
             && notes.equals(preferences.getString("notes", null))) return;
+        published = false;
         // 在插件工作线程原子替换一份摘要，组件本身不存副本，也不持有同步凭据。
         boolean written = preferences.edit().putString("owner", owner).putString("locale", locale)
             .putString("notes", notes).commit();
@@ -85,6 +90,7 @@ public class NoteWidgetProvider extends AppWidgetProvider {
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, NoteWidgetProvider.class));
         refresh(context, manager, ids);
         if (!written) throw new IllegalStateException("Widget snapshot not persisted");
+        published = true;
     }
 
     static boolean select(Context context, int widget, String owner, String id) {
@@ -134,13 +140,15 @@ public class NoteWidgetProvider extends AppWidgetProvider {
     }
 
     @SuppressWarnings("deprecation")
-    private static void refresh(Context context, AppWidgetManager manager, int[] ids) {
+    private static synchronized void refresh(Context context, AppWidgetManager manager, int[] ids) {
         if (ids.length == 0) return;
         context = localized(context);
         JSONArray notes = notes(context);
         for (int id : ids) {
             JSONObject note = find(notes, selectedId(context, id));
-            RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.note_widget);
+            boolean transparent = note != null && note.optBoolean("transparent");
+            RemoteViews views = new RemoteViews(context.getPackageName(),
+                transparent ? R.layout.note_widget_transparent : R.layout.note_widget);
             String title = context.getString(R.string.widget_name);
             String text = context.getString(R.string.widget_missing);
             String progress = "";
@@ -151,15 +159,29 @@ public class NoteWidgetProvider extends AppWidgetProvider {
                 if (text.isEmpty()) text = context.getString(R.string.widget_blank);
                 progress = note.optString("progress");
             }
-            if (Build.VERSION.SDK_INT >= 31) {
-                // 启动器可能复用旧视图，移除正文时也要覆盖上一张便签的颜色。
-                views.setColorStateList(R.id.note_widget, "setBackgroundTintList",
-                    ColorStateList.valueOf(note == null ? 0xFFE9F0F3 : tint(note.optString("color"))));
+            // 每次都覆盖旧背景，切回不透明或重新绑定时不能沿用启动器缓存。
+            int paper = note == null ? 0xFFE9F0F3 : tint(note.optString("color"));
+            if (transparent) {
+                paper = Color.TRANSPARENT;
+                WidgetLettering style = new WidgetLettering(note);
+                views.setInt(R.id.widget_frame, "setBackgroundResource", style.border);
+                style.draw(views, R.id.widget_title_slot, title, 15, 1, Paint.FAKE_BOLD_TEXT_FLAG, style.ink);
+                if (!note.has("tasks")) style.draw(views, R.id.widget_content_slot, text, 14, 0, 0, style.ink);
+                if (!progress.isEmpty()) style.draw(views, R.id.widget_progress_slot, progress, 11, 1,
+                    Paint.FAKE_BOLD_TEXT_FLAG, style.ink);
+                if (note.has("tasks")) style.controls(views);
             }
-            views.setTextViewText(R.id.widget_title, title);
-            views.setTextViewText(R.id.widget_content, text);
-            views.setTextViewText(R.id.widget_progress, progress);
-            views.setViewVisibility(R.id.widget_progress, progress.isEmpty() ? View.GONE : View.VISIBLE);
+            if (Build.VERSION.SDK_INT >= 31) {
+                views.setColorStateList(R.id.note_widget, "setBackgroundTintList", ColorStateList.valueOf(paper));
+            } else {
+                views.setInt(R.id.note_widget, "setBackgroundColor", paper);
+            }
+            if (!transparent) {
+                views.setTextViewText(R.id.widget_title, title);
+                views.setTextViewText(R.id.widget_content, text);
+                views.setTextViewText(R.id.widget_progress, progress);
+            }
+            views.setViewVisibility(R.id.widget_progress_slot, progress.isEmpty() ? View.GONE : View.VISIBLE);
             String binding = store(context).getString("binding." + id, null);
             if (binding == null) {
                 binding = UUID.randomUUID().toString();
@@ -168,7 +190,7 @@ public class NoteWidgetProvider extends AppWidgetProvider {
             boolean todo = note != null && note.has("tasks");
             views.setViewVisibility(R.id.widget_add, todo ? View.VISIBLE : View.GONE);
             views.setViewVisibility(R.id.widget_sort, todo ? View.VISIBLE : View.GONE);
-            views.setViewVisibility(R.id.widget_content, todo ? View.GONE : View.VISIBLE);
+            views.setViewVisibility(R.id.widget_content_slot, todo ? View.GONE : View.VISIBLE);
             views.setViewVisibility(R.id.widget_tasks, todo ? View.VISIBLE : View.GONE);
             views.setOnClickPendingIntent(R.id.note_widget, action(context, id, "open", binding));
             if (todo) {

@@ -1,10 +1,12 @@
 import type { AIPlatform } from 'ai-ask-shared/platforms'
 import type { DesktopNoteTodo, TodoPlacement } from 'ai-ask-shared/todo'
 import type { LocalNote } from './library'
+import type { WidgetStyle } from './widgetStyle'
 import { NOTE_SYNC_LIMITS } from 'ai-ask-contract'
 import { i18n } from 'ai-ask-shared/i18n'
 import { getDesktopNoteTodoDepth, getDesktopNoteTodoSiblingIndex, getDesktopNoteTodoSubtreeEnd, getVisibleDesktopNoteTodos, moveDesktopNoteTodo, parseDesktopNoteTodos, removeDesktopNoteTodo, serializeDesktopNoteTodos } from 'ai-ask-shared/todo'
 import { AppError } from './cloud'
+import { resolveWidgetStyle } from './widgetStyle'
 
 /**
  * 仅记录本机最近使用的平台编号，忽略损坏的偏好。
@@ -138,15 +140,20 @@ export function plainPreview(content: string): string {
 /**
  * 只给启动器当前可见的摘要，排除墓碑、归属、共同版本与同步字段。
  * @param notes - 当前工作区便签
+ * @param hideCompleted - 隐藏已完成分支，保留未完成项的祖先
+ * @param styles - 本机启用透明背景的便签及文字设置
  * @returns 桌面组件选择器和预览共用的数据
  * @example notePreviews(workspace.library.notes)
  */
-export function notePreviews(notes: LocalNote[]) {
+export function notePreviews(notes: LocalNote[], hideCompleted = false, styles?: ReadonlyMap<string, WidgetStyle>) {
   return notes.filter(note => note.deleted_at === null).sort((a, b) => b.updated_at - a.updated_at).map((note) => {
+    const style = styles?.get(note.id)
     const kind = note.bounds.kind ?? 'markdown'
     const tasks = kind === 'todo' ? parseDesktopNoteTodos(note.content) : null
-    const text = tasks
-      ? tasks.slice(0, 20).map(item => '  '.repeat(getDesktopNoteTodoDepth(item)) + (item.completed ? '☑ ' : '☐ ') + item.text.slice(0, 160)).join('\n').slice(0, 640)
+    // 排序和过滤只改变行索引，组件勾选和到期提醒仍使用完整任务数组。
+    const manual = tasks && getVisibleDesktopNoteTodos(tasks, { sort: 'manual', hideCompleted })
+    const text = manual
+      ? manual.slice(0, 20).map(({ item }) => '  '.repeat(getDesktopNoteTodoDepth(item)) + (item.completed ? '☑ ' : '☐ ') + item.text.slice(0, 160)).join('\n').slice(0, 640)
       : plainPreview(note.content)
     return {
       id: note.id,
@@ -154,6 +161,9 @@ export function notePreviews(notes: LocalNote[]) {
       kind,
       title: note.title.slice(0, 120),
       color: note.color,
+      transparent: Boolean(style),
+      widgetStyle: style && resolveWidgetStyle(style),
+      manual: manual?.map(row => row.index),
       text,
       progress: tasks ? [tasks.filter(item => item.completed).length, tasks.length].join('/') : '',
       tasks: tasks?.map(task => ({
@@ -161,8 +171,8 @@ export function notePreviews(notes: LocalNote[]) {
         text: task.text.slice(0, 160),
         marker: task.priority && i18n.t(`desktopNotes.todo.priorities.${task.priority}`),
       })),
-      priority: tasks && getVisibleDesktopNoteTodos(tasks, { sort: 'priority', hideCompleted: false }).map(row => row.index),
-      deadline: tasks && getVisibleDesktopNoteTodos(tasks, { sort: 'deadline', hideCompleted: false }).map(row => row.index),
+      priority: tasks && getVisibleDesktopNoteTodos(tasks, { sort: 'priority', hideCompleted }).map(row => row.index),
+      deadline: tasks && getVisibleDesktopNoteTodos(tasks, { sort: 'deadline', hideCompleted }).map(row => row.index),
     }
   })
 }
