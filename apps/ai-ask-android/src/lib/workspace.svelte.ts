@@ -102,7 +102,7 @@ export class Workspace {
    * @example await workspace.toggleTask(note, 0, workspace.scope)
    */
   async toggleTask(opened: LocalNote, index: number, scope: string | null): Promise<void> {
-    return this.changeTask(opened, { action: 'toggle', index }, scope)
+    await this.changeTask(opened, { action: 'toggle', index }, scope)
   }
 
   /**
@@ -113,7 +113,8 @@ export class Workspace {
    * @throws 归属或内容变更时保留原数据
    * @example await workspace.changeTask(note, { action: 'delete', index: 0 }, workspace.scope)
    */
-  async changeTask(opened: LocalNote, change: TaskChange, scope: string | null): Promise<void> {
+  async changeTask(opened: LocalNote, change: TaskChange, scope: string | null): Promise<LocalNote> {
+    let saved!: LocalNote
     await this.commit((device) => {
       this.verifyScope(device, scope)
       return updateLibrary(device, (library) => {
@@ -127,21 +128,26 @@ export class Workspace {
           updated_at: Math.max(Date.now(), current.updated_at + 1),
           dirty: true,
         }
+        saved = updated
         return { ...library, notes: library.notes.map(note => note === current ? updated : note) }
       })
     })
     this.scheduleSync(true)
+    return saved
   }
 
-  async saveNote(draft: NoteDraft, scope: string | null, original?: LocalNote): Promise<void> {
+  async saveNote(draft: NoteDraft, scope: string | null, original?: LocalNote): Promise<string> {
+    let savedId = ''
     await this.commit((device) => {
       this.verifyScope(device, scope)
       return updateLibrary(device, (library) => {
         const note = saveEditorDraft(library, draft, device.account?.userId ?? '', original)
+        savedId = note.id
         return { ...library, notes: [note, ...library.notes.filter(item => item.id !== note.id)] }
       })
     })
     this.scheduleSync(true)
+    return savedId
   }
 
   async deleteNote(original: LocalNote, scope: string | null): Promise<void> {

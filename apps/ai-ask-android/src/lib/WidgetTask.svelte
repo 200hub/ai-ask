@@ -5,10 +5,11 @@
   import type { Workspace } from './workspace.svelte'
   import { CalendarDays, Check, ChevronDown, Trash2, X } from '@lucide/svelte'
   import { i18n } from 'ai-ask-shared/i18n'
-  import { getDesktopNoteTodoDepth, parseDesktopNoteTodos } from 'ai-ask-shared/todo'
+  import { getDesktopNoteTodoDepth, getDesktopNoteTodoSubtreeEnd, parseDesktopNoteTodos } from 'ai-ask-shared/todo'
   import { DESKTOP_NOTE_TODO_PRIORITIES } from 'ai-ask-shared/todo-constants'
   import { onMount, untrack } from 'svelte'
   import { errorText } from './cloud'
+  import { NoteWidgets } from './native'
 
   const { request, workspace, close }: { request: WidgetTarget, workspace: Workspace, close: () => void } = $props()
   const t = i18n.t
@@ -16,11 +17,13 @@
   const note = untrack((): LocalNote | undefined => workspace.library.notes.find(item => item.id === target.id && item.deleted_at === null))
   const scope = target.owner || null
   const items = parseDesktopNoteTodos(note?.content ?? '')
-  const adding = target.action === 'add'
-  const item = adding ? undefined : items[target.index]
+  let adding = $state(target.action === 'add')
+  let current = note
+  let after: number | undefined
+  const item = target.action === 'add' ? undefined : items[target.index]
   const child = items[target.index + 1]
   const hasChildren = item && child && getDesktopNoteTodoDepth(child) > getDesktopNoteTodoDepth(item)
-  const valid = note?.bounds.kind === 'todo' && note.updated_at === target.version && (adding || item)
+  const valid = note?.bounds.kind === 'todo' && note.updated_at === target.version && (target.action === 'add' || item)
   let text = $state(item?.text ?? '')
   let priority = $state<DesktopNoteTodoPriority | undefined>(item?.priority)
   let deadline = $state(item?.deadline ?? '')
@@ -46,22 +49,39 @@
       close()
   }
 
-  async function save() {
-    if (!note || busy || !valid)
+  async function save(continueEditing = false) {
+    if (!current || busy || !valid || (continueEditing && !text.trim()))
       return
     busy = true
     error = ''
     const index = target.index
     const fields = { text, priority, deadline: deadline || undefined }
     try {
-      if (direct)
-        await workspace.toggleTask(note, index, scope)
-      else if (confirming)
-        await workspace.changeTask(note, { action: 'delete', index }, scope)
-      else if (adding)
-        await workspace.changeTask(note, { action: 'add', ...fields }, scope)
-      else
-        await workspace.changeTask(note, { action: 'edit', index, ...fields }, scope)
+      if (direct) {
+        await workspace.toggleTask(current, index, scope)
+      }
+      else if (confirming) {
+        await workspace.changeTask(current, { action: 'delete', index }, scope)
+      }
+      else {
+        const before = current
+        current = await workspace.changeTask(before, adding
+          ? { action: 'add', after, ...fields }
+          : { action: 'edit', index, ...fields }, scope)
+        if (deadline && (adding || deadline !== item?.deadline))
+          void NoteWidgets.reminders().catch(() => {})
+        if (continueEditing) {
+          // 连续输入只继承层级，以下次保存时仍能校验的实际写入版本为准。
+          const previous = parseDesktopNoteTodos(before.content)
+          after = !adding ? index : after === undefined ? previous.length : getDesktopNoteTodoSubtreeEnd(previous, after)
+          adding = true
+          text = ''
+          priority = undefined
+          deadline = ''
+          input?.focus()
+          return
+        }
+      }
       close()
     }
     catch (cause) {
@@ -77,7 +97,7 @@
   {#if !direct || error}
     <form class='widget-sheet' onsubmit={(event) => {
       event.preventDefault()
-      void save()
+      void save(!confirming && document.activeElement === input)
     }}>
       <div class='sheet-title'>
         <div>
@@ -97,7 +117,16 @@
           <button type='submit' class='danger' disabled={busy}>{t('android.notes.delete')}</button>
         </div>
       {:else}
-        <input class='task-input' bind:this={input} bind:value={text} required autocomplete='off' aria-label={t('android.notes.task')} placeholder={t('android.notes.task')} />
+        <input enterkeyhint='next' onkeydown={(event) => {
+          if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229)
+            return
+          event.preventDefault()
+          if (!event.repeat)
+            void save(true)
+        }} onbeforeinput={(event) => {
+          if (busy)
+            event.preventDefault()
+        }} class='task-input' bind:this={input} bind:value={text} required autocomplete='off' aria-label={t('android.notes.task')} placeholder={t('android.notes.task')} />
         <fieldset class='priorities'>
           <legend>{t('desktopNotes.todo.priority')}</legend>
           {#each [undefined, ...DESKTOP_NOTE_TODO_PRIORITIES] as level (level)}
@@ -123,7 +152,7 @@
           {:else}
             <button type='button' class='text-button' onclick={back}>{t('android.cancel')}</button>
           {/if}
-          <button type='submit' class='primary' disabled={busy || !text.trim()}><Check size={18} />{t(busy ? 'android.saving' : 'android.save')}</button>
+          <button type='button' onclick={() => save()} class='primary' disabled={busy || !text.trim()}><Check size={18} />{t(busy ? 'android.saving' : 'android.save')}</button>
         </div>
       {/if}
     </form>

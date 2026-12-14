@@ -60,3 +60,29 @@ it('only sends live, bounded note previews to the launcher without any sync fiel
   expect(JSON.stringify(previews)).not.toContain('private-id')
   expect(notePreviews([{ ...ordinary, content: '字'.repeat(10000) }])[0].text.length).toBeLessThan(1000)
 })
+
+it('moves sibling subtrees without losing task dates or crossing parent boundaries', () => {
+  const first = todo.content.split('\r\n备注')[0].replaceAll('\r\n', '\n')
+  const note = { ...todo, content: `${first}\n- [ ] 车票` }
+  const content = taskContent(note, { action: 'move', index: 0, direction: 'next' })
+  expect(content).toBe(`- [ ] 车票\n${first}`)
+  expect(taskContent({ ...note, content }, { action: 'move', index: 1, direction: 'previous' })).toBe(note.content)
+  expect(() => taskContent(note, { action: 'move', index: 1, direction: 'next' })).toThrow()
+})
+
+it('inserts the next sibling after descendants without inheriting completion or metadata', () => {
+  const first = todo.content.split('\r\n备注')[0].replaceAll('\r\n', '\n')
+  const note = { ...todo, content: `${first}\n- [ ] 下一组` }
+  expect(taskContent(note, { action: 'add', after: 0, text: '同级' })).toBe(`${first}\n- [ ] 同级\n- [ ] 下一组`)
+  expect(taskContent(note, { action: 'add', after: 1, text: '同级' })).toBe(`${first}\n  - [ ] 同级\n- [ ] 下一组`)
+  expect(() => taskContent(note, { action: 'add', after: 5, text: '同级' })).toThrow()
+})
+
+it('moves a branch to another parent, promotes it and rejects cyclic drops', () => {
+  const note = { ...todo, content: '- [ ] A\n  - [ ] B\n    - [x] C\n- [ ] D' }
+  const content = taskContent(note, { action: 'drop', index: 1, target: 3, placement: 'inside' })
+  expect(content).toBe('- [ ] A\n- [ ] D\n  - [ ] B\n    - [x] C')
+  expect(taskContent({ ...note, content }, { action: 'drop', index: 2, target: 1, placement: 'after' }))
+    .toBe('- [ ] A\n- [ ] D\n- [ ] B\n  - [x] C')
+  expect(() => taskContent(note, { action: 'drop', index: 0, target: 2, placement: 'inside' })).toThrow()
+})

@@ -1,9 +1,9 @@
 import type { AIPlatform } from 'ai-ask-shared/platforms'
-import type { DesktopNoteTodo } from 'ai-ask-shared/todo'
+import type { DesktopNoteTodo, TodoPlacement } from 'ai-ask-shared/todo'
 import type { LocalNote } from './library'
 import { NOTE_SYNC_LIMITS } from 'ai-ask-contract'
 import { i18n } from 'ai-ask-shared/i18n'
-import { getDesktopNoteTodoDepth, getVisibleDesktopNoteTodos, parseDesktopNoteTodos, removeDesktopNoteTodo, serializeDesktopNoteTodos } from 'ai-ask-shared/todo'
+import { getDesktopNoteTodoDepth, getDesktopNoteTodoSiblingIndex, getDesktopNoteTodoSubtreeEnd, getVisibleDesktopNoteTodos, moveDesktopNoteTodo, parseDesktopNoteTodos, removeDesktopNoteTodo, serializeDesktopNoteTodos } from 'ai-ask-shared/todo'
 import { AppError } from './cloud'
 
 /**
@@ -58,8 +58,10 @@ export function toggleContent(note: LocalNote, index: number): string {
 /** 组件只操作便签内的任务，序号永远使用原始清单位置。 @example { action: 'delete', index: 0 } */
 export type TaskChange
   = | { action: 'toggle', index: number }
+    | { action: 'drop', index: number, target: number, placement: TodoPlacement }
+    | { action: 'move', index: number, direction: 'previous' | 'next' }
     | { action: 'delete', index: number }
-    | ({ action: 'add' } & Pick<DesktopNoteTodo, 'text' | 'priority' | 'deadline'>)
+    | ({ action: 'add', after?: number } & Pick<DesktopNoteTodo, 'text' | 'priority' | 'deadline'>)
     | ({ action: 'edit', index: number } & Pick<DesktopNoteTodo, 'text' | 'priority' | 'deadline'>)
 
 /**
@@ -78,16 +80,39 @@ export function taskContent(note: LocalNote, change: TaskChange): string {
     throw new AppError('android.notes.changed')
   if (serializeDesktopNoteTodos(items) !== note.content.replaceAll('\r\n', '\n').trimEnd())
     throw new AppError('android.notes.legacy')
+  if (change.action === 'drop') {
+    const indexed = items.map((item, id) => ({ ...item, id }))
+    const moved = moveDesktopNoteTodo(indexed, change.index, change.target, change.placement)
+    if (moved === indexed)
+      throw new AppError('android.notes.changed')
+    const content = serializeDesktopNoteTodos(moved)
+    if (content.length > NOTE_SYNC_LIMITS.MAX_CONTENT_LENGTH)
+      throw new AppError('android.notes.contentTooLong')
+    return content
+  }
+  if (change.action === 'move') {
+    const target = getDesktopNoteTodoSiblingIndex(items, change.index, change.direction)
+    if (target === null)
+      throw new AppError('android.notes.changed')
+    return serializeDesktopNoteTodos(moveDesktopNoteTodo(items.map((item, id) => ({ ...item, id })), change.index, target, change.direction === 'previous' ? 'before' : 'after'))
+  }
   if (change.action === 'delete')
     return serializeDesktopNoteTodos(removeDesktopNoteTodo(items, change.index))
   const text = change.text.trim().replace(/[\r\n]+/g, ' ')
   if (!text)
     throw new AppError('android.notes.required')
   const fields = { text, priority: change.priority, deadline: change.deadline }
-  if (change.action === 'add')
-    items.push({ ...fields, completed: false })
-  else
+  if (change.action === 'add') {
+    const after = change.after
+    if (after !== undefined && !items[after])
+      throw new AppError('android.notes.changed')
+    const depth = after === undefined ? 0 : getDesktopNoteTodoDepth(items[after])
+    const position = after === undefined ? items.length : getDesktopNoteTodoSubtreeEnd(items, after)
+    items.splice(position, 0, { ...fields, depth, completed: false })
+  }
+  else {
     items[change.index] = { ...items[change.index], ...fields }
+  }
   const content = serializeDesktopNoteTodos(items)
   if (content.length > NOTE_SYNC_LIMITS.MAX_CONTENT_LENGTH)
     throw new AppError('android.notes.contentTooLong')
