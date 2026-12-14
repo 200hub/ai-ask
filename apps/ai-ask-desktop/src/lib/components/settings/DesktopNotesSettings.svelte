@@ -4,7 +4,7 @@
   import { appState } from '$lib/stores/app.svelte'
   import { configStore } from '$lib/stores/config.svelte'
   import { desktopNotesStore } from '$lib/stores/desktop-notes.svelte'
-  import { isCloudSyncAvailable, normalizeCloudServerUrl, resetPassword } from '$lib/utils/cloud-auth'
+  import { isCloudSyncAvailable, resetPassword } from '$lib/utils/cloud-auth'
   import {
     DESKTOP_NOTE_COLOR_PRESETS,
     HAI_SYNC,
@@ -25,15 +25,12 @@
   let emailInput = $state<HTMLInputElement>()
   let authPassword = $state('')
   let authStatus = $state('')
-  let serverUrl = $state(configStore.config.desktopNotesServerUrl)
 
   const activeNotes = $derived(desktopNotesStore.activeNotes)
   const session = $derived(desktopNotesStore.session)
   const lastSyncedAt = $derived(configStore.config.desktopNotesLastSyncedAt)
-  // 发布版默认使用内置的 Supabase 项目，也支持自建 Hai 服务。
-  const syncAvailable = $derived(isCloudSyncAvailable() && serverUrl.trim() === configStore.config.desktopNotesServerUrl)
-  const usesSupabaseDefault = Boolean(HAI_SYNC.SUPABASE_URL)
-  const recoveryEmail = $derived(syncAvailable && recoveryContact(serverUrl.trim()))
+  const syncAvailable = isCloudSyncAvailable()
+  const recoveryEmail = syncAvailable && recoveryContact(HAI_SYNC.DEFAULT_SERVER_URL)
 
   onMount(() => {
     void desktopNotesStore.refreshSession()
@@ -160,33 +157,6 @@
     catch (error) {
       logger.error('Failed to delete desktop note', { noteId, error })
       appState.setError(t('errors.saveFailed'))
-    }
-  }
-
-  async function handleSaveServer() {
-    isBusy = true
-    try {
-      let normalized: string
-      try {
-        normalized = serverUrl.trim() ? normalizeCloudServerUrl(serverUrl) : ''
-      }
-      catch {
-        authStatus = t('desktopNotes.sync.invalidServerUrl')
-        return
-      }
-      if (normalized !== configStore.config.desktopNotesServerUrl) {
-        await desktopNotesStore.changeSyncServer(normalized)
-        await desktopNotesStore.refreshSession()
-      }
-      serverUrl = normalized
-      authStatus = ''
-    }
-    catch (error) {
-      logger.error('Failed to save cloud server address', error)
-      appState.setError(t('errors.saveFailed'))
-    }
-    finally {
-      isBusy = false
     }
   }
 
@@ -374,13 +344,6 @@
 
   <div class='setting-group'>
     <h3 class='group-title' bind:this={syncSection} tabindex='-1'>{t('desktopNotes.sync.title')}</h3>
-    <div class='setting-item stacked'>
-      <label class='label-text' for='sync-server-url'>{t(usesSupabaseDefault ? 'desktopNotes.sync.cloudServerUrl' : 'desktopNotes.sync.serverUrl')}</label>
-      <span class='label-description'>{t(usesSupabaseDefault ? 'desktopNotes.sync.cloudServerDescription' : 'desktopNotes.sync.serverDescription')}</span>
-      <input id='sync-server-url' class='auth-input' type='url' bind:value={serverUrl} disabled={isBusy} placeholder={HAI_SYNC.SUPABASE_URL || t('desktopNotes.sync.serverPlaceholder')} />
-      <button class='btn-secondary' type='button' onclick={handleSaveServer} disabled={isBusy}>{t('common.save')}</button>
-    </div>
-
     <div class='setting-item'>
       <div class='setting-label'>
         <span class='label-text'>{t('desktopNotes.sync.enabled')}</span>

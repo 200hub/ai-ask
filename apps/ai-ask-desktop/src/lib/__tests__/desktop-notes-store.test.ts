@@ -18,7 +18,6 @@ const mockSubscribeToChanges = vi.fn()
 const mockStopChanges = vi.fn()
 const mockConfig = {
   desktopNotesSyncEnabled: true,
-  desktopNotesServerUrl: 'https://sync.test',
   desktopNotesEnabled: false,
 }
 
@@ -54,7 +53,7 @@ vi.mock('$lib/stores/config.svelte', () => ({
 
 vi.mock('$lib/utils/cloud-auth', () => ({
   isCloudSyncAvailable: () => mockIsCloudSyncAvailable(),
-  normalizeCloudServerUrl: (url: string) => url.replace(/\/+$/, ''),
+  normalizeCloudServerUrl: () => 'https://sync.test',
   getSessionInfo: () => mockGetSessionInfo(),
   onAuthStateChange: vi.fn(),
   signOut: (...args: unknown[]) => mockCloudSignOut(...args),
@@ -117,7 +116,6 @@ beforeEach(async () => {
   mockSubscribeToChanges.mockReset().mockReturnValue(mockStopChanges)
   mockStopChanges.mockReset()
   mockConfig.desktopNotesSyncEnabled = true
-  mockConfig.desktopNotesServerUrl = 'https://sync.test'
   mockConfig.desktopNotesEnabled = false
   mockSetDesktopNotesLastSyncedAt.mockReset()
 

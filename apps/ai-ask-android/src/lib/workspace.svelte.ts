@@ -6,7 +6,7 @@ import { platformConfigUrlSchema } from 'ai-ask-contract'
 import { mergeNoteFields } from 'ai-ask-shared/note-sync'
 import { mergePlatformConfigRows, recordPlatformConfigChanges } from 'ai-ask-shared/platform-config-sync'
 import { watchSyncChanges } from 'ai-ask-shared/sync-watch'
-import { AppError, CloudService, errorText, getData, validateSettings } from './cloud'
+import { AppError, CloudService, errorText, getData } from './cloud'
 import { taskContent } from './home'
 import { accountKey, attachAccount, baseBeforeEdit, currentLibrary, emptyLibrary, mergeSyncedNotes, sameNoteDraft, saveConflictCopy, saveLocalNote, updateLibrary } from './library'
 import { NoteWidgets } from './native'
@@ -62,8 +62,12 @@ export class Workspace {
     getData(await capacitor.init())
     this.cloud ??= new CloudService()
     const stored = await readDevice()
+    // 本机保存的服务信息只用于隔离账号，不能决定凭据的发送地址。
+    const sameService = stored?.server === defaultSettings.server && stored.provider === defaultSettings.provider
     if (stored)
-      this.data = stored
+      this.data = { ...stored, ...defaultSettings, account: sameService ? stored.account : null }
+    if (!this.data.account && await this.cloud.hasCredentials())
+      await this.cloud.clearCredentials()
 
     if (this.data.account) {
       if (!this.data.server || !await this.cloud.hasCredentials())
@@ -212,23 +216,12 @@ export class Workspace {
     }])
   }
 
-  async changeServer(settings: SyncSettings): Promise<void> {
-    const next = validateSettings(settings)
-    await this.queueCloud(async (cloud) => {
-      if (next.server === this.data.server && next.provider === this.data.provider && next.publicKey === this.data.publicKey)
-        return
-      await cloud.signOut(this.syncSettings)
-      await this.commit(device => ({ ...device, ...next, account: null }))
-      this.syncError = ''
-    })
-  }
-
   async authenticate(email: string, password: string, register: boolean): Promise<void> {
     await this.queueCloud(async (cloud) => {
       if (this.data.account)
         throw new AppError('android.sync.accountChanged')
       if (await cloud.hasCredentials())
-        await cloud.signOut(this.syncSettings)
+        await cloud.clearCredentials()
       const account = await cloud.authenticate(this.syncSettings, email, password, register)
       try {
         await this.commit(device => attachAccount(device, account))

@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => {
     createClient: vi.fn(),
     createAuthActions: vi.fn(),
     invoke: vi.fn(),
-    config: { desktopNotesServerUrl: 'https://sync.example.test/api/v1' },
+    build: { DEFAULT_SERVER_URL: 'https://sync.example.test/api/v1' },
   }
 })
 
@@ -33,7 +33,19 @@ vi.mock('@h-ai/api-client', () => ({ apiClient: {
 } }))
 vi.mock('ai-ask-contract', () => ({ syncContract: {} }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }))
-vi.mock('$lib/stores/config.svelte', () => ({ configStore: { config: mocks.config } }))
+vi.mock('$lib/stores/config.svelte', () => ({ configStore: { config: { desktopNotesServerUrl: 'https://ignored.example.test' } } }))
+vi.mock('$lib/utils/constants', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('$lib/utils/constants')>()
+  return {
+    ...actual,
+    HAI_SYNC: {
+      ...actual.HAI_SYNC,
+      get DEFAULT_SERVER_URL() {
+        return mocks.build.DEFAULT_SERVER_URL
+      },
+    },
+  }
+})
 
 interface Tokens {
   accessToken?: string
@@ -47,7 +59,7 @@ let vault: Map<string, Tokens>
 beforeEach(async () => {
   vi.resetModules()
   vi.clearAllMocks()
-  mocks.config.desktopNotesServerUrl = 'https://sync.example.test/api/v1'
+  mocks.build.DEFAULT_SERVER_URL = 'https://sync.example.test/api/v1'
   vault = new Map()
   mocks.invoke.mockReset().mockImplementation(async (command: string, input: { serverUrl: string, tokens?: Tokens }) => {
     if (command === 'read_cloud_tokens') {
@@ -75,7 +87,7 @@ beforeEach(async () => {
 
 describe('native cloud credentials', () => {
   it('serializes simultaneous token updates without losing either token', async () => {
-    const storage = cloud.createNativeTokenStorage(mocks.config.desktopNotesServerUrl)
+    const storage = cloud.createNativeTokenStorage(mocks.build.DEFAULT_SERVER_URL)
     await Promise.all([
       storage.setAccessToken('access-a'),
       storage.setRefreshToken('refresh-a'),
@@ -104,8 +116,8 @@ describe('native cloud credentials', () => {
   })
 
   it('waits for writes from another adapter for the same backend before reading', async () => {
-    const first = cloud.createNativeTokenStorage(mocks.config.desktopNotesServerUrl)
-    const second = cloud.createNativeTokenStorage(mocks.config.desktopNotesServerUrl)
+    const first = cloud.createNativeTokenStorage(mocks.build.DEFAULT_SERVER_URL)
+    const second = cloud.createNativeTokenStorage(mocks.build.DEFAULT_SERVER_URL)
     const pending = first.setAccessToken('latest-access')
     const read = second.getAccessToken()
     await pending
@@ -113,7 +125,7 @@ describe('native cloud credentials', () => {
   })
 
   it('preserves read and write failures and allows a later retry', async () => {
-    const storage = cloud.createNativeTokenStorage(mocks.config.desktopNotesServerUrl)
+    const storage = cloud.createNativeTokenStorage(mocks.build.DEFAULT_SERVER_URL)
     mocks.invoke.mockRejectedValueOnce(new Error('Credential vault locked'))
     await expect(storage.getAccessToken()).rejects.toThrow('Credential vault locked')
     mocks.invoke.mockRejectedValueOnce(new Error('Credential vault unavailable'))
@@ -123,7 +135,7 @@ describe('native cloud credentials', () => {
   })
 
   it('reports failed native credential deletion', async () => {
-    const storage = cloud.createNativeTokenStorage(mocks.config.desktopNotesServerUrl)
+    const storage = cloud.createNativeTokenStorage(mocks.build.DEFAULT_SERVER_URL)
     mocks.invoke.mockRejectedValueOnce(new Error('Credential delete failed'))
     await expect(storage.clear()).rejects.toThrow('Credential delete failed')
   })
@@ -164,7 +176,7 @@ describe('hai typed authentication', () => {
     expect(first.client).toBe(client)
     expect(mocks.createClient).toHaveBeenCalledTimes(1)
     expect(client.init).toHaveBeenCalledWith(expect.objectContaining({
-      baseUrl: mocks.config.desktopNotesServerUrl,
+      baseUrl: mocks.build.DEFAULT_SERVER_URL,
       auth: expect.objectContaining({ terminalType: 'desktop', storage: expect.any(Object) }),
     }))
   })
@@ -173,10 +185,10 @@ describe('hai typed authentication', () => {
     await cloud.getCloudClient()
     const next = mocks.makeClient()
     mocks.createClient.mockReturnValueOnce(next)
-    mocks.config.desktopNotesServerUrl = 'https://another.example.test/api/v1'
+    mocks.build.DEFAULT_SERVER_URL = 'https://another.example.test/api/v1'
     expect((await cloud.getCloudClient()).client).toBe(next)
     expect(client.close).toHaveBeenCalledOnce()
-    expect(next.init).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: mocks.config.desktopNotesServerUrl }))
+    expect(next.init).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: mocks.build.DEFAULT_SERVER_URL }))
   })
 
   it('retries a failed client initialization', async () => {
@@ -204,7 +216,7 @@ describe('hai typed authentication', () => {
     expect(Object.is(second.client, proxy)).toBe(true)
     expect(thenAccess).not.toHaveBeenCalled()
 
-    mocks.config.desktopNotesServerUrl = 'https://next.example.test/api/v1'
+    mocks.build.DEFAULT_SERVER_URL = 'https://next.example.test/api/v1'
     const next = mocks.makeClient()
     mocks.createClient.mockReturnValueOnce(next)
     expect((await cloud.getCloudClient()).client).toBe(next)
@@ -222,7 +234,7 @@ describe('hai typed authentication', () => {
 
   it('rejects an identity response when the configured backend changes during currentUser', async () => {
     client.iam.auth.currentUser.mockImplementationOnce(async () => {
-      mocks.config.desktopNotesServerUrl = 'https://another.example.test/api/v1'
+      mocks.build.DEFAULT_SERVER_URL = 'https://another.example.test/api/v1'
       return { success: true, data: mocks.user }
     })
     await expect(cloud.getCloudConnection()).rejects.toThrow('Cloud service changed during the request')
@@ -232,7 +244,7 @@ describe('hai typed authentication', () => {
 
   it('rejects an endpoint switch during credential reading before querying another backend', async () => {
     mocks.invoke.mockImplementationOnce(async () => {
-      mocks.config.desktopNotesServerUrl = 'https://another.example.test/api/v1'
+      mocks.build.DEFAULT_SERVER_URL = 'https://another.example.test/api/v1'
       return { accessToken: 'first-server-access' }
     })
     await expect(cloud.getSessionInfo()).rejects.toThrow('Cloud service changed during the request')
@@ -248,7 +260,7 @@ describe('hai typed authentication', () => {
   })
 
   it('resolves the saved identity through currentUser and preserves service failures', async () => {
-    vault.set(mocks.config.desktopNotesServerUrl, { refreshToken: 'saved-refresh' })
+    vault.set(mocks.build.DEFAULT_SERVER_URL, { refreshToken: 'saved-refresh' })
     expect(await cloud.getSessionInfo()).toEqual({ authenticated: true, email: mocks.user.email, userId: mocks.user.id })
     client.iam.auth.currentUser.mockResolvedValueOnce({ success: false, error: { message: 'Service offline' } })
     await expect(cloud.getSessionInfo()).rejects.toThrow('Service offline')
@@ -285,7 +297,7 @@ describe('hai typed authentication', () => {
       observer.mockClear()
       const persistenceError = new Error(`${operation} refresh token write failed`)
       mocks.actions[operation].mockImplementationOnce(async () => {
-        vault.set(mocks.config.desktopNotesServerUrl, { accessToken: 'partial-access' })
+        vault.set(mocks.build.DEFAULT_SERVER_URL, { accessToken: 'partial-access' })
         throw persistenceError
       })
       let beginCleanup!: () => void
@@ -299,7 +311,7 @@ describe('hai typed authentication', () => {
       client.auth.clear.mockImplementationOnce(async () => {
         beginCleanup()
         await cleanupAllowed
-        vault.delete(mocks.config.desktopNotesServerUrl)
+        vault.delete(mocks.build.DEFAULT_SERVER_URL)
       })
       let settled = false
       const authentication = operation === 'login'
@@ -317,11 +329,11 @@ describe('hai typed authentication', () => {
       )
       await cleanupStarted
       expect(settled).toBe(false)
-      expect(vault.get(mocks.config.desktopNotesServerUrl)?.accessToken).toBe('partial-access')
+      expect(vault.get(mocks.build.DEFAULT_SERVER_URL)?.accessToken).toBe('partial-access')
       expect(observer).not.toHaveBeenCalled()
       finishCleanup()
       expect(await outcome).toBe(persistenceError)
-      expect(vault.has(mocks.config.desktopNotesServerUrl)).toBe(false)
+      expect(vault.has(mocks.build.DEFAULT_SERVER_URL)).toBe(false)
       expect(observer).toHaveBeenCalledExactlyOnceWith('SIGNED_OUT', null)
     }
     expect(client.auth.clear).toHaveBeenCalledTimes(2)

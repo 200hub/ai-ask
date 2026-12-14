@@ -36,7 +36,6 @@ vi.mock('$lib/stores/config.svelte', () => ({
   configStore: {
     config: {
       desktopNotesSyncEnabled: false,
-      desktopNotesServerUrl: 'https://sync.test',
       desktopNotesLastSyncedAt: null,
     },
     setDesktopNotesLastSyncedAt: (...args: unknown[]) => mockSetDesktopNotesLastSyncedAt(...args),
@@ -45,7 +44,7 @@ vi.mock('$lib/stores/config.svelte', () => ({
 
 vi.mock('$lib/utils/cloud-auth', () => ({
   isCloudSyncAvailable: () => false,
-  normalizeCloudServerUrl: (url: string) => url.replace(/\/+$/, ''),
+  normalizeCloudServerUrl: () => 'https://sync.test',
   getSessionInfo: vi.fn().mockResolvedValue({ authenticated: false, email: null, userId: null }),
   onAuthStateChange: vi.fn(),
   signOut: vi.fn().mockResolvedValue(undefined),

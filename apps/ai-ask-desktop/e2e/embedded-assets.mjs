@@ -145,7 +145,6 @@ async function main() {
       selectionToolbarEnabled: false,
       desktopNotesEnabled: true,
       desktopNotesSyncEnabled: false,
-      desktopNotesServerUrl: '',
       globalHotkey: 'Control+Alt+Shift+F9',
       translationHotkey: 'Control+Alt+Shift+F11',
       selectionToolbarHotkey: 'Control+Alt+Shift+F8',

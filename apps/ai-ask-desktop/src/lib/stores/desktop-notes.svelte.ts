@@ -27,7 +27,7 @@ import {
   signUpWithEmail,
 } from '$lib/utils/cloud-auth'
 
-import { DESKTOP_NOTES } from '$lib/utils/constants'
+import { DESKTOP_NOTES, HAI_SYNC } from '$lib/utils/constants'
 import {
   createDefaultDesktopNoteBounds,
   desktopNoteBoundsEqual,
@@ -161,7 +161,7 @@ class DesktopNotesStore {
     if (!this.session.authenticated || !this.session.userId) {
       throw new Error('Not authenticated')
     }
-    return `${normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl)}#${this.session.userId}`
+    return `${normalizeCloudServerUrl(HAI_SYNC.DEFAULT_SERVER_URL)}#${this.session.userId}`
   }
 
   private async claimUnownedNotes(ownerId: string) {
@@ -679,26 +679,6 @@ class DesktopNotesStore {
     finally {
       this.signingOut = false
     }
-  }
-
-  /** 将旧实例请求排空后再保存地址，保证请求始终使用同一个后端。 */
-  async changeSyncServer(serverUrl: string) {
-    const normalized = serverUrl.trim() ? normalizeCloudServerUrl(serverUrl) : ''
-    const changing = this.syncQueue.then(async () => {
-      if (this.session.authenticated) {
-        await this.claimUnownedNotes(this.getSyncOwnerId())
-      }
-      if (isCloudSyncAvailable())
-        await cloudSignOut({ allowOffline: true })
-      this.stopChanges()
-      this.session = { authenticated: false, email: null, userId: null }
-      this.clearAutoSyncTimer()
-      this.platformSyncFailed = false
-      await this.platformStore?.releaseSyncProfile()
-      await configStore.update({ desktopNotesServerUrl: normalized, desktopNotesLastSyncedAt: null, desktopNotesSyncEnabled: false })
-    })
-    this.syncQueue = changing.then(() => {}, () => {})
-    await changing
   }
 
   // ==================== 同步 ====================

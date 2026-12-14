@@ -226,7 +226,6 @@ async function seedConfig(selectionPlatformId = 'chatgpt') {
       selectionToolbarUseFloatingWindow: true,
       selectionToolbarDefaultPlatformId: selectionPlatformId,
       desktopNotesEnabled: false,
-      desktopNotesServerUrl: '',
       globalHotkey: occupied,
       translationHotkey: translation,
       selectionToolbarHotkey: 'Control+Alt+Shift+F8',

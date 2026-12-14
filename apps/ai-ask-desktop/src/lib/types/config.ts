@@ -1,6 +1,5 @@
 import {
   AVAILABLE_SHORTCUTS,
-  HAI_SYNC,
   SELECTION_TOOLBAR_SHORTCUTS,
   TRANSLATION_SHORTCUTS,
 } from '../utils/constants'
@@ -46,7 +45,6 @@ export interface AppConfig {
   // 桌面便签设置
   desktopNotesEnabled: boolean
   desktopNotesSyncEnabled: boolean
-  desktopNotesServerUrl: string
   desktopNotesLastSyncedAt: number | null
 
   // 代理设置
@@ -108,7 +106,6 @@ export const DEFAULT_CONFIG: AppConfig = {
   preloadDefaultPlatforms: true, // 默认启用预加载
   desktopNotesEnabled: false,
   desktopNotesSyncEnabled: false,
-  desktopNotesServerUrl: HAI_SYNC.DEFAULT_SERVER_URL,
   desktopNotesLastSyncedAt: null,
   proxy: { type: 'system' },
   windowSize: {

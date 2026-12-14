@@ -280,14 +280,17 @@ export async function getConfig(): Promise<AppConfig> {
       throw new TypeError('Application configuration storage is invalid')
 
     // 合并默认配置（防止新增配置项时出现undefined）
-    const merged: AppConfig = { ...DEFAULT_CONFIG, ...config }
-    if (HAI_SYNC.SUPABASE_URL && (typeof merged.desktopNotesServerUrl !== 'string' || !merged.desktopNotesServerUrl.trim()))
-      merged.desktopNotesServerUrl = DEFAULT_CONFIG.desktopNotesServerUrl
     const rawConfig: Record<string, unknown> = { ...config }
-
+    const previousServer = rawConfig.desktopNotesServerUrl
+    delete rawConfig.desktopNotesServerUrl
+    const merged: AppConfig = { ...DEFAULT_CONFIG, ...rawConfig }
     merged.proxy = normalizeProxyConfig(config?.proxy ?? merged.proxy)
 
-    let needsSave = false
+    let needsSave = previousServer !== undefined
+    if (previousServer && previousServer !== HAI_SYNC.DEFAULT_SERVER_URL) {
+      merged.desktopNotesSyncEnabled = false
+      merged.desktopNotesLastSyncedAt = null
+    }
     for (const { kind } of GLOBAL_SHORTCUT_SETTINGS) {
       if (typeof merged[kind] !== 'string') {
         merged[kind] = DEFAULT_CONFIG[kind]

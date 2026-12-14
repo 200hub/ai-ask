@@ -77,7 +77,7 @@ function createClient() {
   return apiClient.create(syncContract)
 }
 
-/** 同一客户端独占安全凭据。切换地址前必须等待清除完成。 */
+/** 凭据只供当前内置服务使用。 */
 export class CloudService {
   private readonly storage = capacitor.isNative() ? capacitor.createTokenStorage() : apiClient.tokenStorage.memory()
   private connection?: { server: string, client: ReturnType<typeof createClient> }
@@ -109,6 +109,10 @@ export class CloudService {
     }
     // 保留普通对象，避免 typed client 的动态代理被 Promise 当成 thenable。
     return this.connection
+  }
+
+  async clearCredentials(): Promise<void> {
+    await this.storage.clear()
   }
 
   async hasCredentials(): Promise<boolean> {

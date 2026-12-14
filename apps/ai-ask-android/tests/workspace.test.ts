@@ -5,6 +5,11 @@ import { attachAccount, emptyLibrary, saveLocalNote } from '../src/lib/library'
 import { readDevice, writeDevice } from '../src/lib/persistence'
 import { Workspace } from '../src/lib/workspace.svelte'
 
+vi.hoisted(() => {
+  vi.stubEnv('PUBLIC_SUPABASE_URL', '')
+  vi.stubEnv('PUBLIC_API_BASE', 'https://sync.example.test')
+})
+
 vi.mock('@h-ai/capacitor', () => ({
   capacitor: { init: async () => ({ success: true }), isNative: () => false },
 }))
@@ -19,6 +24,18 @@ beforeEach(() => {
   vi.restoreAllMocks()
   vi.mocked(readDevice).mockResolvedValue(attachAccount({ ...local, local: { ...emptyLibrary, notes: [original] } }, account))
   vi.spyOn(CloudService.prototype, 'hasCredentials').mockResolvedValue(true)
+})
+
+it('ignores a saved custom endpoint and clears its credentials without sending them', async () => {
+  vi.mocked(readDevice).mockResolvedValue(attachAccount({ ...local, server: 'https://old.example.test' }, account))
+  const clear = vi.spyOn(CloudService.prototype, 'clearCredentials').mockResolvedValue(undefined)
+  const logout = vi.spyOn(CloudService.prototype, 'signOut')
+  const workspace = new Workspace()
+  await workspace.initialize()
+  expect(workspace.server).toBe(local.server)
+  expect(workspace.account).toBeNull()
+  expect(clear).toHaveBeenCalledOnce()
+  expect(logout).not.toHaveBeenCalled()
 })
 
 it('saves a tap immediately, queues sync and rejects stale or foreign taps', async () => {

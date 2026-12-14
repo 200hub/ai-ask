@@ -1,6 +1,5 @@
 import type { TokenStorage } from '@h-ai/api-client'
 import type { HaiResult } from '@h-ai/core'
-import { configStore } from '$lib/stores/config.svelte'
 import { apiClient } from '@h-ai/api-client'
 import { invoke } from '@tauri-apps/api/core'
 import { syncContract } from 'ai-ask-contract'
@@ -39,7 +38,7 @@ function supabaseClient(url: string): SupabaseSync | undefined {
 async function getSupabaseUser(supabase: SupabaseSync, url: string) {
   try {
     const user = await supabase.currentUser()
-    if (normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl) !== url)
+    if (normalizeCloudServerUrl(HAI_SYNC.DEFAULT_SERVER_URL) !== url)
       throw new Error('Cloud service changed during the request')
     return user
   }
@@ -100,7 +99,7 @@ export function normalizeCloudServerUrl(value: string): string {
 
 export function isCloudSyncAvailable(): boolean {
   try {
-    normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl)
+    normalizeCloudServerUrl(HAI_SYNC.DEFAULT_SERVER_URL)
     return true
   }
   catch {
@@ -109,7 +108,7 @@ export function isCloudSyncAvailable(): boolean {
 }
 
 export function getCloudWatcher(userId: string) {
-  const client = supabaseClient(normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl))
+  const client = supabaseClient(normalizeCloudServerUrl(HAI_SYNC.DEFAULT_SERVER_URL))
   return client && ((change: () => void, state: (connected: boolean) => void) => client.watchChanges(userId, change, state))
 }
 
@@ -119,7 +118,7 @@ function notify(session: AuthSession) {
 }
 
 export async function getCloudClient(expectedServerUrl?: string): Promise<CloudClientHandle> {
-  const url = normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl)
+  const url = normalizeCloudServerUrl(HAI_SYNC.DEFAULT_SERVER_URL)
   if (expectedServerUrl !== undefined && expectedServerUrl !== url)
     throw new Error('Cloud service changed during the request')
   if (currentClient?.url === url)
@@ -162,7 +161,7 @@ export async function getSessionInfo(): Promise<CloudSessionInfo> {
   const empty = { authenticated: false, email: null, userId: null }
   if (!isCloudSyncAvailable())
     return empty
-  const url = normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl)
+  const url = normalizeCloudServerUrl(HAI_SYNC.DEFAULT_SERVER_URL)
   const storage = createNativeTokenStorage(url)
   if (!await storage.getAccessToken() && !await storage.getRefreshToken())
     return empty
@@ -175,14 +174,14 @@ export async function getSessionInfo(): Promise<CloudSessionInfo> {
   const result = await client.iam.auth.currentUser()
   if (!result.success)
     throw new Error(result.error.message)
-  if (normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl) !== url)
+  if (normalizeCloudServerUrl(HAI_SYNC.DEFAULT_SERVER_URL) !== url)
     throw new Error('Cloud service changed during the request')
   return { authenticated: true, email: result.data.email ?? null, userId: result.data.id }
 }
 
 /** 整次同步使用同一个客户端，绑定身份与后端地址。 */
 export async function getCloudConnection() {
-  const url = normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl)
+  const url = normalizeCloudServerUrl(HAI_SYNC.DEFAULT_SERVER_URL)
   const supabase = supabaseClient(url)
   if (supabase) {
     const user = await getSupabaseUser(supabase, url)
@@ -192,7 +191,7 @@ export async function getCloudConnection() {
   const user = await client.iam.auth.currentUser()
   if (!user.success)
     throw new Error(user.error.message)
-  if (normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl) !== url)
+  if (normalizeCloudServerUrl(HAI_SYNC.DEFAULT_SERVER_URL) !== url)
     throw new Error('Cloud service changed during the request')
   return { client, userId: user.data.id }
 }
@@ -232,7 +231,7 @@ export async function signUpWithEmail(email: string, password: string): Promise<
 }
 
 async function authenticate(email: string, password: string, register: boolean): Promise<CloudSessionInfo> {
-  const url = normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl)
+  const url = normalizeCloudServerUrl(HAI_SYNC.DEFAULT_SERVER_URL)
   const supabase = supabaseClient(url)
   if (supabase) {
     try {
@@ -254,7 +253,7 @@ async function authenticate(email: string, password: string, register: boolean):
 }
 
 export async function signOut(options?: { allowOffline?: boolean }): Promise<void> {
-  const url = normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl)
+  const url = normalizeCloudServerUrl(HAI_SYNC.DEFAULT_SERVER_URL)
   const supabase = supabaseClient(url)
   if (supabase) {
     const failure = await supabase.signOut()
@@ -294,7 +293,7 @@ export function onAuthStateChange(callback: (event: string, session: AuthSession
 }
 
 export async function resetPassword(email: string): Promise<void> {
-  const url = normalizeCloudServerUrl(configStore.config.desktopNotesServerUrl)
+  const url = normalizeCloudServerUrl(HAI_SYNC.DEFAULT_SERVER_URL)
   const supabase = supabaseClient(url)
   if (supabase)
     return supabase.resetPassword(email)
