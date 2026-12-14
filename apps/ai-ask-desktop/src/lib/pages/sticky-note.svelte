@@ -95,6 +95,9 @@
   }
 
   function handleNoteMouseLeave() {
+    // 鼠标跨出窗口不等于键盘输入结束，尤其是中文候选窗和多屏输入。
+    if (document.activeElement?.matches('.todo-editor[data-editing="true"] textarea, .todo-editor[data-editing="true"] input.todo-text'))
+      return
     if (!isExiting && !closing && !closeDialog?.open) {
       todoEditor?.finishEditing()
     }

@@ -101,7 +101,8 @@ export function getDesktopNoteTodoDepth(item: { depth?: number }): number {
   return Number.isInteger(depth) ? Math.max(0, Math.min(DESKTOP_NOTE_TODO_MAX_DEPTH, depth)) : 0
 }
 
-function subtreeEnd(items: readonly { depth?: number }[], index: number): number {
+/** 获取指定任务及其所有子任务之后的插入位置。 */
+export function getDesktopNoteTodoSubtreeEnd(items: readonly { depth?: number }[], index: number): number {
   const depth = getDesktopNoteTodoDepth(items[index])
   let end = index + 1
   while (end < items.length && getDesktopNoteTodoDepth(items[end]) > depth) {
@@ -136,7 +137,7 @@ export function getDesktopNoteTodoSiblingIndex(
   }
   const depth = getDesktopNoteTodoDepth(items[index])
   if (direction === 'next') {
-    const next = subtreeEnd(items, index)
+    const next = getDesktopNoteTodoSubtreeEnd(items, index)
     return items[next] && getDesktopNoteTodoDepth(items[next]) === depth ? next : null
   }
   for (let previous = index - 1; previous >= 0; previous -= 1) {
@@ -166,7 +167,7 @@ export function insertDesktopNoteTodos<T extends DesktopNoteTodo, U extends Desk
   if (!canInsertDesktopNoteSubtask(items, parentIndex)) {
     return items
   }
-  const end = subtreeEnd(items, parentIndex)
+  const end = getDesktopNoteTodoSubtreeEnd(items, parentIndex)
   const childDepth = getDesktopNoteTodoDepth(items[parentIndex]) + 1
   const children = additions.map(item => ({
     ...item,
@@ -176,7 +177,7 @@ export function insertDesktopNoteTodos<T extends DesktopNoteTodo, U extends Desk
 }
 
 export function removeDesktopNoteTodo<T extends DesktopNoteTodo>(items: T[], index: number): T[] {
-  return items[index] ? [...items.slice(0, index), ...items.slice(subtreeEnd(items, index))] : items
+  return items[index] ? [...items.slice(0, index), ...items.slice(getDesktopNoteTodoSubtreeEnd(items, index))] : items
 }
 
 export function moveDesktopNoteTodo<T extends DesktopNoteTodo & { id: string | number }>(
@@ -193,8 +194,8 @@ export function moveDesktopNoteTodo<T extends DesktopNoteTodo & { id: string | n
     return items
   }
 
-  const end = subtreeEnd(items, from)
-  const boundary = placement === 'before' ? target : subtreeEnd(items, target)
+  const end = getDesktopNoteTodoSubtreeEnd(items, from)
+  const boundary = placement === 'before' ? target : getDesktopNoteTodoSubtreeEnd(items, target)
   const insertion = boundary - (from < target ? end - from : 0)
   if (insertion === from) {
     return items

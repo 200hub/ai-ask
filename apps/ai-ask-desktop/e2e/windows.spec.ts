@@ -1158,6 +1158,8 @@ test('native Hai authentication and two-device synchronization use the operating
     await todo!.locator('.view-edit-shortcut').press('F2')
     const newTodoInput = todo!.getByRole('textbox', { name: '新待办事项，每行一条，回车添加' })
     await newTodoInput.fill(uploadedTodoContent)
+    await newTodoInput.press('Enter')
+    await todo!.getByRole('button', { name: '完成编辑' }).click()
     await todo!.locator('.note-header').hover()
     await todo!.mouse.move(-1, 10)
     const todoId = noteIdFromUrl(todo!)!
@@ -1409,8 +1411,8 @@ test('native Todo sorts, hides completed tasks and persists manual ordering', as
       from: point(source!.x + source!.width / 2, source!.y + source!.height / 2),
       to: point(target!.x + target!.width / 2, target!.y + target!.height / 4),
     })
-    await todo.locator('.note-header').hover()
-    await todo.mouse.move(-1, 10)
+    if (await todo.locator('.todo-editor').getAttribute('data-editing') === 'true')
+      await todo.getByRole('button', { name: '完成编辑' }).press('Enter')
     await invoke(todo, 'plugin:window|set_always_on_top', { label, value: false })
     await expect(todo.locator('span.todo-text')).toHaveText([third, first, second])
     await probe.close()
@@ -1603,7 +1605,7 @@ test('native Todo view keeps controls out of the list and preserves nested tasks
   }
 })
 
-test('native Todo saves root and child drafts when the pointer leaves the note', async () => {
+test('native Todo keeps focused drafts on pointer leave and adds siblings on Enter', async () => {
   const testInfo = test.info()
   await seedExitNotes()
   const app = await openApp(testInfo)
@@ -1619,12 +1621,27 @@ test('native Todo saves root and child drafts when the pointer leaves the note',
     await todo.locator('.note-header').hover()
     await expect(view).toHaveAttribute('data-editing', 'true')
     await todo.mouse.move(-1, 10)
+    await expect(view).toHaveAttribute('data-editing', 'true')
+    await expect(todo.locator('.todo-editor > textarea')).toBeFocused()
+    await todo.getByRole('button', { name: '完成编辑' }).click()
     await expect(view).toHaveAttribute('data-editing', 'false')
     await expect(todo.locator('.todo-items .todo-text')).toHaveText(['已编辑任务', '待保存的子任务', '待保存的新任务'])
     await expect.poll(async () => {
       const config = JSON.parse(await readFile(resolve(dataDirectory!, 'config.json'), 'utf8'))
       return config.desktop_notes.find((note: { id: string }) => note.id === 'exit-todo').content
     }).toBe('- [ ] 已编辑任务\n  - [ ] 待保存的子任务\n- [ ] 待保存的新任务')
+    await todo.locator('.view-edit-shortcut').press('F2')
+    const fields = todo.locator('input.todo-text')
+    await fields.nth(1).press('Enter')
+    const sibling = todo.locator('li textarea')
+    await expect(sibling).toBeFocused()
+    await sibling.fill('同级甲')
+    await sibling.press('Enter')
+    await expect(sibling).toBeFocused()
+    await sibling.fill('同级乙')
+    await sibling.press('Enter')
+    await expect.poll(() => fields.evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value))).toEqual(['已编辑任务', '待保存的子任务', '同级甲', '同级乙', '待保存的新任务'])
+    await expect(todo.locator('li[data-task-depth="1"]')).toHaveCount(3)
   }
   finally {
     await app.close()

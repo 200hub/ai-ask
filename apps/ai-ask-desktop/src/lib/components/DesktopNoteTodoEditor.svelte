@@ -10,8 +10,10 @@
   import { ArrowDownWideNarrow, CalendarDays, Check, Flag, GripVertical, ListPlus, X } from '@lucide/svelte'
   import {
     canInsertDesktopNoteSubtask,
+    getDesktopNoteTodoDepth,
     getDesktopNoteTodoParentIndex,
     getDesktopNoteTodoSiblingIndex,
+    getDesktopNoteTodoSubtreeEnd,
     getVisibleDesktopNoteTodos,
     insertDesktopNoteTodos,
     moveDesktopNoteTodo,
@@ -47,6 +49,7 @@
   let quick = $state<{ index: number, original: DesktopNoteTodo, text: string }>()
   let quickInput = $state<HTMLInputElement>()
   let addChildTo = $state<number | null>(null)
+  let sibling = $state(false)
   let childParent: DesktopNoteTodo | undefined
   let viewEditButton = $state<HTMLButtonElement>()
   let newItemInput = $state<HTMLTextAreaElement>()
@@ -148,8 +151,18 @@
     return value.split('\n').length
   }
 
+  // 同级任务放在整棵子树之后，连续回车时把插入点移到刚写入的最后一项。
+  function insertDraft<T extends DesktopNoteTodo>(additions: T[], anchor?: number) {
+    if (!sibling || anchor === undefined || !items[anchor] || !additions.length)
+      return insertDesktopNoteTodos(items, additions, anchor)
+    const end = getDesktopNoteTodoSubtreeEnd(items, anchor)
+    const base = getDesktopNoteTodoDepth(items[anchor])
+    const rows = additions.map(item => ({ ...item, depth: getDesktopNoteTodoDepth({ depth: base + getDesktopNoteTodoDepth(item) }) }))
+    return [...items.slice(0, end), ...rows, ...items.slice(end)]
+  }
+
   function handleAddKeydown(event: KeyboardEvent, parentIndex?: number) {
-    if (event.isComposing) {
+    if (event.isComposing || event.keyCode === 229) {
       return
     }
     if (event.key === 'Escape' && parentIndex !== undefined) {
@@ -164,7 +177,8 @@
     }
     event.preventDefault()
     const additions = parseDesktopNoteTodoDraft(parentIndex === undefined ? draft : childDraft)
-    const nextItems = insertDesktopNoteTodos(items, additions, parentIndex === undefined ? undefined : draftParentIndex())
+    const anchor = parentIndex === undefined ? undefined : draftParentIndex()
+    const nextItems = insertDraft(additions, anchor)
     if (nextItems === items) {
       return
     }
@@ -174,6 +188,12 @@
     }
     else {
       childDraft = ''
+      if (sibling && anchor !== undefined) {
+        const lastRoot = additions.map(getDesktopNoteTodoDepth).lastIndexOf(0)
+        addChildTo = getDesktopNoteTodoSubtreeEnd(items, anchor) + Math.max(0, lastRoot)
+        childParent = nextItems[addChildTo]
+        void tick().then(() => childInput?.focus())
+      }
     }
   }
 
@@ -194,7 +214,7 @@
     addChildTo = null
     childParent = undefined
     childDraft = ''
-    return insertDesktopNoteTodos(items, additions, parent)
+    return insertDraft(additions, parent)
   }
 
   /** 结束编辑或关闭窗口时，将未按回车提交的草稿写入待办列表。 */
@@ -209,12 +229,13 @@
       onChange(serializeDesktopNoteTodos(nextItems))
   }
 
-  async function openChildInput(index: number) {
-    const wasOpen = addChildTo === index
+  async function openChildInput(index: number, sameLevel = false) {
+    const wasOpen = !sameLevel && !sibling && addChildTo === index
     const next = takeChildDraft()
     if (next !== items)
       onChange(serializeDesktopNoteTodos(next))
     expanded = null
+    sibling = sameLevel
     if (!wasOpen) {
       addChildTo = next.findIndex(item => item.id === index)
       childParent = next[addChildTo]
@@ -470,6 +491,13 @@
                 title={item.text}
                 data-task-index={index}
                 value={item.text}
+                onkeydown={(event) => {
+                  if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || event.shiftKey)
+                    return
+                  event.preventDefault()
+                  if (!event.repeat)
+                    void openChildInput(index, true)
+                }}
                 oninput={event => updateItem(index, { text: event.currentTarget.value })}
               />
               <div class='row-actions'>
@@ -479,7 +507,7 @@
                     type='button'
                     aria-label={t('desktopNotes.todo.addChild')}
                     title={t('desktopNotes.todo.addChild')}
-                    aria-expanded={addChildTo === index}
+                    aria-expanded={!sibling && addChildTo === index}
                     data-add-child={index}
                     onclick={() => openChildInput(index)}
                   ><ListPlus aria-hidden='true' /></button>
@@ -606,10 +634,10 @@
             </div>
             {#if addChildTo === index}
               <textarea
-                class='todo-text todo-add child-add'
-                aria-label={t('desktopNotes.todo.childPlaceholder')}
+                class='todo-text todo-add' class:child-add={!sibling}
+                aria-label={t(sibling ? 'desktopNotes.todo.placeholder' : 'desktopNotes.todo.childPlaceholder')}
                 title={t('desktopNotes.todo.addHint')}
-                placeholder={t('desktopNotes.todo.addChild')}
+                placeholder={t(sibling ? 'desktopNotes.todo.addTask' : 'desktopNotes.todo.addChild')}
                 rows={draftRows(childDraft)}
                 bind:this={childInput}
                 bind:value={childDraft}
