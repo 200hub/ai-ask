@@ -2400,6 +2400,58 @@ test('native update confirmation aligns the close button and actions and preserv
   }
 })
 
+test('native chat stays visible when a slow first load completes after switching views', async () => {
+  await seedConfig()
+  const app = await openApp(test.info())
+  let finish!: () => void
+  const gate = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  try {
+    let started = false
+    await app.context.route(/^https:\/\/(?:chat\.openai\.com|chatgpt\.com)\//, async (route) => {
+      started = true
+      await gate
+      await route.fulfill({ contentType: 'text/html', body: chatPage })
+    })
+    const chat = app.main.getByRole('button', { name: 'ChatGPT', exact: true })
+    await chat.press('Enter')
+    await expect.poll(() => started).toBe(true)
+    await openSettings(app.main)
+    await chat.press('Enter')
+    await expect(app.main.locator('.chat-container')).toBeVisible()
+    finish()
+    const page = await findWindow(app.context, 'ai-chat-chatgpt')
+    await expect(page.getByRole('textbox', { name: 'Message' })).toBeVisible()
+    await expect(app.main.locator('.chat-container .loading-spinner')).toBeHidden()
+    await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('visible')
+  }
+  finally {
+    finish()
+    await app.close()
+  }
+})
+
+test('native chat reload recreates a missing model webview and restores its visibility', async () => {
+  await seedConfig()
+  const app = await openApp(test.info())
+  try {
+    await app.context.route(/^https:\/\/(?:chat\.openai\.com|chatgpt\.com)\//, route => route.fulfill({ contentType: 'text/html', body: chatPage }))
+    await app.main.getByRole('button', { name: 'ChatGPT', exact: true }).press('Enter')
+    const first = await findWindow(app.context, 'ai-chat-chatgpt')
+    await expect.poll(() => first.evaluate(() => document.visibilityState)).toBe('visible')
+    await invoke(app.main, 'close_child_webview', { payload: { id: 'ai-chat-chatgpt' } })
+    await expect.poll(() => first.isClosed()).toBe(true)
+    await app.main.getByRole('button', { name: '刷新', exact: true }).press('Enter')
+    const second = await findWindow(app.context, 'ai-chat-chatgpt')
+    await expect(second.getByRole('textbox', { name: 'Message' })).toBeVisible()
+    await expect.poll(() => second.evaluate(() => document.visibilityState)).toBe('visible')
+  }
+  finally {
+    await app.close()
+  }
+})
+
 test('native remote providers cannot access desktop IPC or load local URLs', async () => {
   const testInfo = test.info()
   await seedConfig()

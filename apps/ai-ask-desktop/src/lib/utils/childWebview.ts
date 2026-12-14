@@ -154,8 +154,6 @@ export class ChildWebviewProxy {
   #lastBounds: ChildWebviewBounds | null = null
   /** 当前可见性状态 */
   #isVisible = false
-  /** WebView 标签（与 id 相同） */
-  #label: string
 
   /**
    * 创建子 WebView 代理实例
@@ -168,26 +166,7 @@ export class ChildWebviewProxy {
     private readonly id: string,
     private readonly url: string,
     private readonly proxyUrl: string | null,
-  ) {
-    this.#label = id
-  }
-
-  /**
-   * Check if this child webview exists (has been created)
-   * @returns Promise resolving to true if webview exists, false otherwise
-   */
-  async exists(): Promise<boolean> {
-    try {
-      const result = await invoke<boolean>('check_child_webview_exists', {
-        payload: { id: this.id },
-      })
-      return result
-    }
-    catch (error) {
-      logger.warn('Failed to check webview existence', { id: this.id, error })
-      return false
-    }
-  }
+  ) {}
 
   async ensure(bounds?: ChildWebviewBounds) {
     try {
@@ -247,7 +226,7 @@ export class ChildWebviewProxy {
   }
 
   async waitForLoadFinished(timeoutMs: number = TIMING.CHILD_WEBVIEW_READY_TIMEOUT_MS): Promise<boolean> {
-    return waitForChildWebviewReady(this.#label, timeoutMs)
+    return waitForChildWebviewReady(this.id, timeoutMs)
   }
 
   async hide() {

@@ -7,9 +7,10 @@
   import UpdateBanner from '$lib/components/common/UpdateBanner.svelte'
   import { i18n } from '$lib/i18n'
   import { appState } from '$lib/stores/app.svelte'
+  import { EVENTS } from '$lib/utils/constants'
   import { desktopUpdate } from '$lib/utils/desktop-update.svelte'
   import { logger } from '$lib/utils/logger'
-  import { Maximize2, Minimize2, Minus, X } from '@lucide/svelte'
+  import { Maximize2, Minimize2, Minus, RefreshCw, X } from '@lucide/svelte'
   import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
   import { onDestroy, onMount } from 'svelte'
 
@@ -26,7 +27,7 @@
    */
   function dispatchHideWebviews(): void {
     window.dispatchEvent(
-      new CustomEvent('hideAllWebviews', {
+      new CustomEvent(EVENTS.HIDE_ALL_WEBVIEWS, {
         detail: { markForRestore: true },
       }),
     )
@@ -141,6 +142,17 @@
   </div>
 
   <div class='header-right'>
+    {#if appState.currentView === 'chat' && appState.selectedPlatform}
+      <button
+        class='icon-btn'
+        type='button'
+        aria-label={t('header.refresh')}
+        title={t('header.refresh')}
+        onclick={() => window.dispatchEvent(new Event(EVENTS.REFRESH_CHAT))}
+      >
+        <RefreshCw size={15} />
+      </button>
+    {/if}
     <UpdateBanner />
     <!-- 最小化按钮 -->
     <button

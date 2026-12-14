@@ -4,6 +4,7 @@
 import type { ViewType } from '../types/config'
 import type { AIPlatform } from '../types/platform'
 
+import { TIMING } from '$lib/utils/constants'
 import { logger } from '$lib/utils/logger'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 
@@ -82,7 +83,7 @@ class AppState {
     if (this.selectedPlatform) {
       this.currentView = 'chat'
     }
- else {
+    else {
       this.currentView = 'welcome'
     }
   }
@@ -113,7 +114,7 @@ class AppState {
       // 5秒后自动清除错误
       setTimeout(() => {
         this.error = null
-      }, 5000)
+      }, TIMING.ERROR_AUTO_CLEAR_MS)
     }
   }
 

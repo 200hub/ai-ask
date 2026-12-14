@@ -152,22 +152,8 @@ export const TIMING = {
   PLATFORM_PRELOAD_DELAY_MS: 1000,
   /** 错误消息自动清除时间 */
   ERROR_AUTO_CLEAR_MS: 5000,
-  /** WebView 最小显示加载动画的时长（毫秒） */
-  MIN_WEBVIEW_LOADING_MS: 800,
-  /** WebView 复用场景下的最小加载动画时长（毫秒），用于加速已存在窗口的切换体验 */
-  MIN_WEBVIEW_LOADING_WARM_MS: 120,
-  /** WebView 聚焦后额外的就绪等待时间（毫秒） */
-  WEBVIEW_READY_EXTRA_DELAY_MS: 200,
   /** 等待子 WebView 加载完成的最长时间（毫秒） - 用于新创建的 WebView */
   CHILD_WEBVIEW_READY_TIMEOUT_MS: 8000,
-} as const
-
-/**
- * 网络相关常量
- */
-export const NETWORK = {
-  /** 代理测试目标 URL */
-  PROXY_TEST_URL: 'https://www.google.com',
 } as const
 
 /**
@@ -178,10 +164,7 @@ export const EVENTS = {
   HIDE_ALL_WEBVIEWS: 'hideAllWebviews',
   /** 恢复 webviews 事件 */
   RESTORE_WEBVIEWS: 'restoreWebviews',
-  /** 打开设置事件 */
-  OPEN_SETTINGS: 'open-settings',
-  /** 翻译快捷键触发事件 */
-  TRANSLATION_HOTKEY_TRIGGERED: 'translation-hotkey-triggered',
+  REFRESH_CHAT: 'refreshWebview',
   /** 确保翻译可见事件 */
   ENSURE_TRANSLATION_VISIBLE: 'ensureTranslationVisible',
   /** 注入结果（通过特殊导航传回） */

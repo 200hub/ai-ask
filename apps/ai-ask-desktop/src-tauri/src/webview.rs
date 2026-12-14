@@ -632,10 +632,11 @@ pub(crate) async fn show_child_webview(
         .lock()
         .map_err(|err| format!("failed to lock webview map: {err}"))?;
 
-    if let Some(entry) = webviews.get(&payload.id) {
-        entry.webview.show().map_err(|err| err.to_string())?;
-        log::debug!("Child webview shown: {}", payload.id);
-    }
+    let entry = webviews
+        .get(&payload.id)
+        .ok_or_else(|| "Child webview not found".to_string())?;
+    entry.webview.show().map_err(|err| err.to_string())?;
+    log::debug!("Child webview shown: {}", payload.id);
 
     Ok(())
 }

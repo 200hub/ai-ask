@@ -1,716 +1,157 @@
 <script lang='ts'>
-  /**
-   * AI对话组件 - 子 Webview 管理器
-   *
-   * 核心功能:
-   * 1. 管理多个 AI 平台的子 webview 实例
-   * 2. 处理子 webview 的创建、定位、显示/隐藏
-   * 3. 同步主窗口和子 webview 的状态（位置、尺寸）
-   * 4. 响应窗口事件和用户交互
-   */
-  import type { AIPlatform } from '$lib/types/platform'
+  import LoadingSpinner from '$lib/components/common/LoadingSpinner.svelte'
   import { i18n } from '$lib/i18n'
   import { appState } from '$lib/stores/app.svelte'
   import { configStore } from '$lib/stores/config.svelte'
-  import { calculateChildWebviewBounds, ChildWebviewProxy } from '$lib/utils/childWebview'
-  import { TIMING } from '$lib/utils/constants'
+  import { ChatWebviews } from '$lib/utils/chat-webviews'
+  import { calculateChildWebviewBounds } from '$lib/utils/childWebview'
+  import { EVENTS } from '$lib/utils/constants'
   import { logger } from '$lib/utils/logger'
   import { createProxySignature, resolveProxyUrl } from '$lib/utils/proxy'
   import { WebviewReflowScheduler, WebviewWindowEventManager } from '$lib/utils/webview-events'
   import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
-  import { onDestroy, onMount } from 'svelte'
-  import { SvelteMap } from 'svelte/reactivity'
+  import { onMount, untrack } from 'svelte'
 
-  type ManagedWebview = ChildWebviewProxy
   const t = i18n.t
-
-  // ========== 核心状态变量 ==========
-
-  /** 主窗口实例 */
   const mainWindow = getCurrentWebviewWindow()
+  const events = new WebviewWindowEventManager('AIChatPage')
+  const reflow = new WebviewReflowScheduler()
+  const views = new ChatWebviews(() => calculateChildWebviewBounds(mainWindow))
+  let signature = createProxySignature(configStore.config.proxy)
+  let suspended = false
+  let generation = 0
+  let failed = $state(false)
 
-  /** 窗口事件管理器 */
-  const eventManager = new WebviewWindowEventManager('AIChatPage')
+  function hide() {
+    generation++
+    appState.setWebviewLoading(false)
+    void views.deactivate().catch(error => logger.warn('Failed to hide chat webview', error))
+  }
 
-  /** 重排调度器 */
-  const reflowScheduler = new WebviewReflowScheduler()
+  async function show(reload = false) {
+    const platform = appState.selectedPlatform
+    if (suspended || !platform || appState.currentView !== 'chat')
+      return
 
-  /** 子 webview 映射表: platformId -> 子 webview 代理 */
-  const webviewWindows = new SvelteMap<string, ManagedWebview>()
-
-  /** 当前激活的平台ID */
-  let activePlatformId = $state<string | null>(null)
-
-  /** 主窗口是否获得焦点 */
-  let isMainWindowFocused = $state(true)
-
-  /** 当前代理配置签名，用于监听变更 */
-  let proxySignature = $state(createProxySignature(configStore.config.proxy))
-
-  /** 平台切换序列号，用于识别并取消过期的异步操作 */
-  let platformSwitchSequence = 0
-
-  /** 标记是否需要在恢复主窗口时恢复 WebView */
-  let shouldRestoreWebviews = false
-
-  // ========== 响应式状态监听 ==========
-
-    /** 监听代理配置变化，必要时重建 WebView */
-  $effect(() => {
-    const signature = createProxySignature(configStore.config.proxy)
-    if (signature !== proxySignature) {
-      proxySignature = signature
-      void handleProxyConfigChange()
+    const request = ++generation
+    failed = false
+    appState.setWebviewLoading(true)
+    try {
+      await views.activate(platform, resolveProxyUrl(configStore.config.proxy), reload)
     }
-  })
+    catch (error) {
+      if (request === generation) {
+        failed = true
+        logger.error('Failed to show chat webview', error)
+      }
+    }
+    finally {
+      if (request === generation)
+        appState.setWebviewLoading(false)
+    }
+  }
 
-  /** 监听选中平台变化，自动切换显示对应的WebView */
+  // 只订阅平台、页面和代理。创建窗口或加载完成不应再次发起切换。
   $effect(() => {
     const platform = appState.selectedPlatform
-    const currentView = appState.currentView
-
-    // 递增序列号，使所有正在进行的异步操作失效
-    platformSwitchSequence++
-
-    if (!platform) {
-      activePlatformId = null
-      appState.setWebviewLoading(false)
-      void hideAllWebviews()
-      return
-    }
-
-    activePlatformId = platform.id
-
-    if (currentView !== 'chat') {
-      appState.setWebviewLoading(false)
-      void hideAllWebviews()
-      return
-    }
-
-    void showPlatformWebview(platform, platformSwitchSequence)
+    const active = appState.currentView === 'chat' && platform?.id && platform.url
+    const next = createProxySignature(configStore.config.proxy)
+    untrack(() => {
+      if (next !== signature) {
+        signature = next
+        void views.closeAll()
+      }
+      if (active)
+        void show()
+      else
+        hide()
+    })
   })
 
-  // ========== WebView 管理核心方法 ==========
+  function suspend() {
+    suspended = true
+    hide()
+  }
 
-  async function handleProxyConfigChange() {
-    if (webviewWindows.size === 0) {
+  function restore() {
+    if (suspended) {
+      suspended = false
+      void show()
+    }
+  }
+
+  function resize(size?: { width: number, height: number }) {
+    if (size && (!size.width || !size.height)) {
+      suspend()
       return
     }
-
-    const closeTasks: Promise<void>[] = []
-
-    for (const [id, webview] of webviewWindows.entries()) {
-      closeTasks.push(
-        webview
-          .close()
-          .catch((error) => {
-            logger.error('Failed to close AI platform WebView', { id, error })
-          }),
-      )
-    }
-
-    await Promise.all(closeTasks)
-
-    webviewWindows.clear()
-    shouldRestoreWebviews = false
-
-    // 递增序列号，触发重新显示当前平台
-    platformSwitchSequence++
-
-    if (appState.currentView === 'chat' && appState.selectedPlatform) {
-      await showPlatformWebview(appState.selectedPlatform, platformSwitchSequence)
-    }
+    if (size && suspended)
+      restore()
+    reflow.schedule({}, () => {
+      void views.resize().catch(error => logger.warn('Failed to resize chat webview', error))
+    })
   }
 
-  /**
-   * 显示指定平台的子 webview
-   *
-   * 工作流程:
-   * 1. 隐藏其他平台的子 webview
-   * 2. 获取或创建目标平台的子 webview
-   * 3. 调整位置和尺寸
-   * 4. 显示并获取焦点
-   *
-   * @param platform - 要显示的AI平台配置
-   * @param expectedSequence - 预期的切换序列号，用于检测并放弃过期的操作
-   */
-  async function showPlatformWebview(platform: AIPlatform, expectedSequence: number) {
-    try {
-      if (appState.currentView !== 'chat') {
-        return
-      }
-
-      appState.setWebviewLoading(true)
-      const start = Date.now()
-
-      // 检查序列号：如果有更新的请求，立即放弃当前操作
-      if (platformSwitchSequence !== expectedSequence) {
-        logger.debug('Platform switch cancelled (newer request arrived)', {
-          platform: platform.name,
-          expectedSequence,
-          currentSequence: platformSwitchSequence,
-        })
-        return
-      }
-
-      // 1. 隐藏其他平台的WebView
-      await hideOtherWebviews(platform.id)
-
-      if (appState.currentView !== 'chat') {
-        return
-      }
-
-      // 再次检查序列号
-      if (platformSwitchSequence !== expectedSequence) {
-        logger.debug('Platform switch cancelled after hiding others', { platform: platform.name })
-        return
-      }
-
-      // 2. 获取或创建目标WebView
-      let webview = webviewWindows.get(platform.id)
-      // 记录当前是否已经存在该平台对应的 WebView：
-            // - true：之前已经创建过子窗口，本次只是切换回该平台（暖启动）
-            // - false：首次创建该平台 WebView（冷启动）
-            // - wasPreloaded：预加载的 WebView 被复用（已加载完成，无需等待）
-      let hadExistingWebview = Boolean(webview)
-      let wasPreloaded = false
-
-      if (!webview) {
-        const result = await createWebviewForPlatform(platform)
-        webview = result.webview
-        wasPreloaded = result.wasPreloaded
-
-        // 预加载的 WebView 也算是"已存在"的（用于后续的加载时间判断）
-        if (wasPreloaded) {
-          hadExistingWebview = true
-        }
-
-        // 检查序列号：创建过程中可能有新请求
-        if (platformSwitchSequence !== expectedSequence) {
-          logger.debug('Platform switch cancelled after creation', { platform: platform.name })
-          await webview.hide()
-          return
-        }
-
-        webviewWindows.set(platform.id, webview)
-
-        // 等待页面真正加载完成再显示，避免用户看到空白页
-        // 如果是预加载的 WebView，页面已经加载完成，无需等待
-        if (!wasPreloaded) {
-          await webview.waitForLoadFinished()
-        }
-
-        if (appState.currentView !== 'chat') {
-          await webview.hide().catch(() => {})
-          return
-        }
-
-        // 再次检查序列号
-        if (platformSwitchSequence !== expectedSequence) {
-          logger.debug('Platform switch cancelled after load finished', { platform: platform.name })
-          await webview.hide()
-          return
-        }
-      }
-      else if (webview.isVisible() && !shouldRestoreWebviews) {
-        await webview.setFocus()
-        scheduleWebviewReflow({ shouldEnsureActiveFront: true })
-        // WebView 本身已经在前台且不需要恢复流程：
-                // 这种情况相当于直接把现有窗口“拉前台”，只需要很短的暖启动等待，
-                // 避免用户看到加载动画长时间停留。
-        {
-          const elapsed = Date.now() - start
-          const waitMs = Math.max(TIMING.MIN_WEBVIEW_LOADING_WARM_MS - elapsed, 0)
-          if (waitMs > 0)
-            await new Promise(r => setTimeout(r, waitMs))
-        }
-
-        // 最终检查序列号
-        if (platformSwitchSequence === expectedSequence) {
-          appState.setWebviewLoading(false)
-        }
-        return
-      }
-      else {
-        // 已存在的 webview，更新位置
-        const bounds = await calculateChildWebviewBounds(mainWindow)
-        await webview.updateBounds(bounds)
-
-        if (appState.currentView !== 'chat') {
-          return
-        }
-
-        // 检查序列号
-        if (platformSwitchSequence !== expectedSequence) {
-          logger.debug('Platform switch cancelled after bounds update', { platform: platform.name })
-          return
-        }
-      }
-
-      // 3. 显示窗口并获取焦点
-      await webview.show()
-
-      if (appState.currentView !== 'chat') {
-        await webview.hide().catch(() => {})
-        return
-      }
-
-      // 检查序列号
-      if (platformSwitchSequence !== expectedSequence) {
-        logger.debug('Platform switch cancelled after show', { platform: platform.name })
-        await webview.hide()
-        return
-      }
-
-      await webview.setFocus()
-      // 聚焦后再稍作等待，避免页面首帧尚未渲染导致的闪烁
-      await new Promise(r => setTimeout(r, TIMING.WEBVIEW_READY_EXTRA_DELAY_MS))
-      shouldRestoreWebviews = false
-
-      // 根据冷/暖启动动态调整最小加载时长：
-            // - 冷启动：第一次创建 WebView，使用较长的 MIN_WEBVIEW_LOADING_MS，保证有清晰的加载过渡；
-            // - 暖启动：复用已经打开过的 WebView，只需很短的 MIN_WEBVIEW_LOADING_WARM_MS，提升切换速度。
-            // elapsed 是从开始切换到现在的耗时，如果已经等得够久，就不再额外等待。
-      {
-        const elapsed = Date.now() - start
-        const minLoadingMs = hadExistingWebview
-          ? TIMING.MIN_WEBVIEW_LOADING_WARM_MS
-          : TIMING.MIN_WEBVIEW_LOADING_MS
-        const waitMs = Math.max(minLoadingMs - elapsed, 0)
-        if (waitMs > 0)
-          await new Promise(r => setTimeout(r, waitMs))
-      }
-
-      // 最终检查序列号后才关闭加载状态
-      if (platformSwitchSequence === expectedSequence) {
-        appState.setWebviewLoading(false)
-      }
-      else {
-        logger.debug('Platform switch completed but cancelled (newer request)', {
-          platform: platform.name,
-          expectedSequence,
-          currentSequence: platformSwitchSequence,
-        })
-      }
-    }
-    catch (error) {
-      logger.error('Failed to show AI platform WebView', { platform: platform.name, error })
-
-      // 只有在序列号匹配时才显示错误
-      if (platformSwitchSequence === expectedSequence && appState.currentView === 'chat') {
-        appState.setError(t('chat.loadError'))
-        appState.setWebviewLoading(false)
-      }
-    }
-  }
-
-  /**
-   * 隐藏除指定平台外的所有子 webview
-   *
-   * @param excludePlatformId - 需要保持显示的平台ID
-   */
-  async function hideOtherWebviews(excludePlatformId: string) {
-    const hidePromises: Promise<void>[] = []
-
-    for (const [id, webview] of webviewWindows.entries()) {
-      if (id !== excludePlatformId) {
-        hidePromises.push(
-          (async () => {
-            try {
-              await webview.hide()
-            }
-            catch (error) {
-              logger.error('Failed to hide WebView', { id, error })
-            }
-          })(),
-        )
-      }
-    }
-
-    await Promise.all(hidePromises)
-  }
-
-  /**
-   * createWebviewForPlatform 的返回结果
-   */
-  interface CreateWebviewResult {
-    webview: ManagedWebview
-    /** 是否复用了已预加载的 WebView（已加载完成，无需等待） */
-    wasPreloaded: boolean
-  }
-
-  /**
-   * 为指定平台获取或创建子 webview
-   *
-   * 如果该平台已被预加载（WebView 已存在于 Rust 端），则复用现有的 WebView；
-   * 否则创建新的 WebView。
-   */
-  async function createWebviewForPlatform(platform: AIPlatform): Promise<CreateWebviewResult> {
-    const bounds = await calculateChildWebviewBounds(mainWindow)
-    const proxyUrl = resolveProxyUrl(configStore.config.proxy)
-    const webviewId = `ai-chat-${platform.id}`
-    const webview = new ChildWebviewProxy(webviewId, platform.url, proxyUrl)
-
-    // 检查是否已被预加载（WebView 已存在于 Rust 端）
-    const alreadyExists = await webview.exists()
-    if (alreadyExists) {
-      logger.info('Reusing preloaded WebView', { platformId: platform.id, webviewId })
-      // 只需更新位置，不需要重新创建
-      await webview.updateBounds(bounds)
-      return { webview, wasPreloaded: true }
+  function onHide(event: Event) {
+    if ((event as CustomEvent).detail?.markForRestore === false) {
+      suspended = false
+      hide()
     }
     else {
-      // 新创建 WebView
-      await webview.ensure(bounds)
-      return { webview, wasPreloaded: false }
+      suspend()
     }
   }
 
-  // ========== 子 webview 定位和布局管理 ==========
-
-  /**
-   * 批量调整所有子 webview 的位置和状态
-   */
-  async function positionAllWebviews({ shouldEnsureActiveFront = false } = {}): Promise<void> {
-    if (webviewWindows.size === 0) {
-      return
-    }
-
-    const bounds = await calculateChildWebviewBounds(mainWindow)
-    const activeWebview = activePlatformId ? webviewWindows.get(activePlatformId) : null
-    const positionTasks: Promise<void>[] = []
-
-    // 并行处理所有 WebView 的定位
-    for (const webview of webviewWindows.values()) {
-      const isCurrentlyActive = webview === activeWebview
-
-      positionTasks.push(
-        (async () => {
-          // 调整位置
-          await webview.updateBounds(bounds)
-
-          // 如果需要确保激活窗口在前台且当前窗口是激活的
-          if (shouldEnsureActiveFront && isCurrentlyActive && isMainWindowFocused) {
-            try {
-              await webview.show()
-              await webview.setFocus()
-            }
-            catch (error) {
-              logger.error('Failed to activate WebView', error)
-            }
-          }
-        })(),
-      )
-    }
-
-    await Promise.all(positionTasks)
+  function reload() {
+    suspended = false
+    void show(true)
   }
-
-  /**
-   * 调度子 webview 重排操作（支持防抖）
-   */
-  function scheduleWebviewReflow(options: { shouldEnsureActiveFront?: boolean, immediate?: boolean } = {}) {
-    reflowScheduler.schedule(options, (shouldEnsureActiveFront) => {
-      positionAllWebviews({ shouldEnsureActiveFront }).catch((error) => {
-        logger.error('WebView batch reflow failed', error)
-      })
-    })
-  }
-
-  // ========== 子 webview 生命周期管理 ==========
-
-  /**
-   * 隐藏所有子 webview
-   */
-  async function hideAllWebviews({ markForRestore = false } = {}) {
-    shouldRestoreWebviews = markForRestore
-
-    const hideTasks = Array.from(webviewWindows.values()).map(webview =>
-      webview.hide().catch((error) => {
-        logger.error('Failed to hide WebView', error)
-      }),
-    )
-
-    await Promise.all(hideTasks)
-  }
-
-  /**
-   * 关闭所有子 webview 并清理资源
-   */
-  async function closeAllWebviews() {
-    const closeTasks = Array.from(webviewWindows.values()).map(webview =>
-      webview.close().catch((error) => {
-        logger.error('Failed to close WebView', error)
-      }),
-    )
-
-    await Promise.all(closeTasks)
-
-    webviewWindows.clear()
-    shouldRestoreWebviews = false
-  }
-
-  // ========== 公共接口方法 ==========
-
-    /**
-     * 刷新当前激活平台的子 webview
-     *
-     * @exposed 供父组件调用
-     */
-  export async function reloadCurrentPlatform() {
-    if (!activePlatformId || !appState.selectedPlatform) {
-      logger.warn('No active platform to reload')
-      return
-    }
-
-    const currentWebview = webviewWindows.get(activePlatformId)
-    if (!currentWebview) {
-      logger.warn('Platform WebView not found', { platformId: activePlatformId })
-      return
-    }
-
-    try {
-      await currentWebview.close()
-      webviewWindows.delete(activePlatformId)
-
-      // 递增序列号并重新显示平台
-      platformSwitchSequence++
-      await showPlatformWebview(appState.selectedPlatform, platformSwitchSequence)
-    }
-    catch (error) {
-      logger.error('Failed to reload platform', { platform: appState.selectedPlatform.name, error })
-      appState.setError(t('chat.loadError'))
-    }
-  }
-
-  // ========== 事件处理器 ==========
-
-    /**
-     * 处理来自 Header 组件的刷新事件
-     * 只有当刷新事件的平台ID匹配当前激活平台时才执行刷新
-     */
-  function handleRefreshEvent(event: Event) {
-    const customEvent = event as CustomEvent<{ platformId?: string }>
-    if (customEvent.detail?.platformId === activePlatformId) {
-      void reloadCurrentPlatform()
-    }
-  }
-
-  /** 处理隐藏所有子 webview 的事件 */
-  function handleHideAllWebviewsEvent(event: Event) {
-    const customEvent = event as CustomEvent<{ markForRestore?: boolean }>
-    const markForRestore = customEvent.detail?.markForRestore ?? true
-    void hideAllWebviews({ markForRestore })
-  }
-
-  function handleMainWindowResize(size?: { width: number, height: number }) {
-    if (size && (size.width === 0 || size.height === 0)) {
-      void hideAllWebviews({ markForRestore: true })
-      return
-    }
-
-    scheduleWebviewReflow({ shouldEnsureActiveFront: false, immediate: false })
-  }
-
-  function handleMainWindowMove() {
-    scheduleWebviewReflow({ shouldEnsureActiveFront: false, immediate: false })
-  }
-
-  async function restoreActiveWebview() {
-    if (!shouldRestoreWebviews) {
-      return
-    }
-
-    if (appState.currentView !== 'chat') {
-      shouldRestoreWebviews = false
-      return
-    }
-
-    if (!appState.selectedPlatform) {
-      shouldRestoreWebviews = false
-      return
-    }
-
-    shouldRestoreWebviews = false
-
-    try {
-      const platform = appState.selectedPlatform
-      const existing = webviewWindows.get(platform.id)
-
-      if (existing) {
-        const bounds = await calculateChildWebviewBounds(mainWindow)
-        await existing.updateBounds(bounds)
-        await existing.show()
-        await existing.setFocus()
-      }
-      else {
-        // 递增序列号并显示平台
-        platformSwitchSequence++
-        await showPlatformWebview(platform, platformSwitchSequence)
-      }
-
-      scheduleWebviewReflow({ shouldEnsureActiveFront: true })
-    }
-    catch (error) {
-      logger.error('Failed to restore WebView', error)
-    }
-  }
-
-  // ========== 组件生命周期 ==========
 
   onMount(() => {
-    // DOM 事件监听器配置
-    const domEventHandlers = [
-      { event: 'refreshWebview', handler: handleRefreshEvent as (e: Event) => void },
-      { event: 'hideAllWebviews', handler: handleHideAllWebviewsEvent as (e: Event) => void },
-      { event: 'resize', handler: () => handleMainWindowResize() },
-    ]
-
-    // 注册 DOM 事件监听器
-    domEventHandlers.forEach(({ event, handler }) => {
-      window.addEventListener(event, handler)
+    const onResize = () => resize()
+    window.addEventListener(EVENTS.REFRESH_CHAT, reload)
+    window.addEventListener(EVENTS.HIDE_ALL_WEBVIEWS, onHide)
+    window.addEventListener('resize', onResize)
+    void events.register(mainWindow, {
+      onResize: resize,
+      onMove: onResize,
+      onFocus: restore,
+      onClose: () => views.closeAll(),
+      onHideWebviews: suspend,
+      onMinimizedOrHidden: suspend,
+      onRestoredOrShown: restore,
+      onRestoreWebviews: restore,
     })
-
-    // 注册 Tauri 窗口事件监听器
-    void eventManager.register(mainWindow, {
-      onResize: handleMainWindowResize,
-      onMove: handleMainWindowMove,
-      onFocus: () => { isMainWindowFocused = true },
-      onBlur: () => { isMainWindowFocused = false },
-      onClose: closeAllWebviews,
-      onHideWebviews: () => { void hideAllWebviews({ markForRestore: true }) },
-      onMinimizedOrHidden: () => { void hideAllWebviews({ markForRestore: true }) },
-      onRestoredOrShown: () => { void restoreActiveWebview() },
-      onRestoreWebviews: () => { void restoreActiveWebview() },
-    }).then((focused) => {
-      isMainWindowFocused = focused
-    })
-
-    // 初始化 WebView 布局
-    scheduleWebviewReflow({ shouldEnsureActiveFront: true })
-
-    // 清理函数
     return () => {
-      // 清理 DOM 事件监听器
-      domEventHandlers.forEach(({ event, handler }) => {
-        window.removeEventListener(event, handler)
-      })
-
-      // 清理 Tauri 窗口事件监听器
-      eventManager.dispose()
+      generation++
+      window.removeEventListener(EVENTS.REFRESH_CHAT, reload)
+      window.removeEventListener(EVENTS.HIDE_ALL_WEBVIEWS, onHide)
+      window.removeEventListener('resize', onResize)
+      events.dispose()
+      void views.closeAll()
     }
-  })
-
-  onDestroy(async () => {
-    await closeAllWebviews()
   })
 </script>
 
 <div class='chat-container'>
-  {#if appState.selectedPlatform}
-    <!-- Webview 在独立窗口中，这里只显示加载状态 -->
-    {#if appState.webviewLoading}
-      <div class='loading-overlay'>
-        <div class='loading-spinner'>
-          <svg class='spinner' viewBox='0 0 50 50'>
-            <circle
-              class='path'
-              cx='25'
-              cy='25'
-              r='20'
-              fill='none'
-              stroke-width='4'
-            ></circle>
-          </svg>
-          <p class='loading-text'>{t('chat.loading')}</p>
-        </div>
-      </div>
-    {/if}
-  {:else}
-    <div class='no-platform'>
-      <p>{t('chat.selectPlatform')}</p>
-    </div>
+  {#if !appState.selectedPlatform}
+    <p>{t('chat.selectPlatform')}</p>
+  {:else if appState.webviewLoading}
+    <LoadingSpinner size='large' message={t('chat.loading')} />
+  {:else if failed}
+    <p role='alert'>{t('chat.loadErrorMessage')}</p>
+    <button type='button' class='btn-secondary' onclick={reload}>{t('chat.reload')}</button>
   {/if}
 </div>
 
 <style>
-    .chat-container {
-        width: 100%;
-        height: 100%;
-        position: relative;
-        background-color: var(--bg-primary);
-        overflow: hidden;
-    }
-
-    .loading-overlay {
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background-color: var(--bg-primary);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 10;
-    }
-
-    .loading-spinner {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 1rem;
-    }
-
-    .spinner {
-        width: 50px;
-        height: 50px;
-        animation: rotate 2s linear infinite;
-    }
-
-    .path {
-        stroke: var(--accent-color);
-        stroke-linecap: round;
-        animation: dash 1.5s ease-in-out infinite;
-    }
-
-    @keyframes rotate {
-        100% {
-            transform: rotate(360deg);
-        }
-    }
-
-    @keyframes dash {
-        0% {
-            stroke-dasharray: 1, 150;
-            stroke-dashoffset: 0;
-        }
-        50% {
-            stroke-dasharray: 90, 150;
-            stroke-dashoffset: -35;
-        }
-        100% {
-            stroke-dasharray: 90, 150;
-            stroke-dashoffset: -124;
-        }
-    }
-
-    .loading-text {
-        font-size: 0.875rem;
-        color: var(--text-secondary);
-        margin: 0;
-    }
-
-    .no-platform {
-        width: 100%;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .no-platform p {
-        font-size: 1rem;
-        color: var(--text-secondary);
-    }
+  .chat-container {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 1rem;
+    background: var(--bg-primary);
+  }
 </style>
