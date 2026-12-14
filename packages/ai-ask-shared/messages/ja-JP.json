@@ -58,7 +58,6 @@
   },
   "header": {
     "refresh": "更新",
-    "openInBrowser": "ブラウザで開く",
     "minimize": "最小化",
     "maximize": "最大化",
     "restore": "元に戻す",
@@ -396,17 +395,9 @@
   },
   "chat": {
     "loading": "読み込み中...",
-    "loadError": "読み込み失敗",
     "loadErrorMessage": "ページを読み込めません。ネットワーク接続またはプロキシ設定を確認してください",
     "reload": "再読み込み",
-    "selectPlatform": "AIプラットフォームを選択してください",
-    "embedNotSupported": "アプリ内埋め込み非対応",
-    "embedNotSupportedMessage": "セキュリティポリシーの制限により、{platform} はアプリ内で直接表示できません。",
-    "embedNotSupportedReason": "なぜこうなるの?",
-    "embedNotSupportedDetail": "このプラットフォームは、ユーザーアカウントのセキュリティを保護するために X-Frame-Options または Content Security Policy の制限を設定しています。",
-    "openInBrowser": "ブラウザで {platform} を開く",
-    "retry": "再試行",
-    "openExternal": "ブラウザで開く"
+    "selectPlatform": "AIプラットフォームを選択してください"
   },
   "translation": {
     "title": "翻訳",
