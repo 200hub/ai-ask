@@ -14,7 +14,6 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -29,11 +28,6 @@ import org.json.JSONObject;
 public class NoteWidgetsPlugin extends Plugin {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = () -> notifyListeners("syncTick", new JSObject());
-    private final Runnable timeout = () -> {
-        handler.removeCallbacks(tick);
-        notifyListeners("syncStopped", new JSObject());
-    };
-
     /** 网页在后台才安排单次检查，前台和离线时取消。 */
     @PluginMethod
     public void scheduleCheck(PluginCall call) {
@@ -52,44 +46,9 @@ public class NoteWidgetsPlugin extends Plugin {
         });
     }
 
-    @PluginMethod
-    public void background(PluginCall call) {
-        Context context = getContext();
-        Intent service = new Intent(context, WidgetSyncService.class);
-        if (!call.getBoolean("enabled", false)) {
-            stopSync();
-            call.resolve();
-            return;
-        }
-        try {
-            if (WidgetSyncService.onTimeout != timeout) {
-                ContextCompat.startForegroundService(context, service);
-                WidgetSyncService.onTimeout = timeout;
-            }
-            if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                var prefs = context.getSharedPreferences("note-widgets", Context.MODE_PRIVATE);
-                if (!prefs.getBoolean("notificationAsked", false)) {
-                    prefs.edit().putBoolean("notificationAsked", true).apply();
-                    getActivity().runOnUiThread(() -> getActivity().requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 842));
-                }
-            }
-            call.resolve();
-        } catch (RuntimeException failure) {
-            stopSync();
-            call.reject("Cannot start widget sync service");
-        }
-    }
-
     @Override
     protected void handleOnDestroy() {
-        stopSync();
-    }
-
-    private void stopSync() {
         handler.removeCallbacks(tick);
-        if (WidgetSyncService.onTimeout != timeout) return;
-        WidgetSyncService.onTimeout = null;
-        getContext().stopService(new Intent(getContext(), WidgetSyncService.class));
     }
 
     @PluginMethod

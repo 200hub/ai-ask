@@ -29,14 +29,10 @@
   let notesPage = $state<NotesPage>()
   let noteId = $state('')
   let widgetError = $state(false)
-  let foreground = $state(!document.hidden)
-  let nativeActive = $state(true)
-  let background = $state(false)
   let taskRequest = $state.raw<WidgetTarget>()
   let taskSheet = $state<WidgetTask>()
   const accountScope = $derived(workspace.ready ? workspace.scope : null)
   const widgetNotes = $derived(workspace.library.notes)
-  const watchedScope = $derived((foreground && nativeActive) || background ? accountScope : null)
   let models: ModelPlatforms | undefined = $state()
 
   async function initialize() {
@@ -101,12 +97,8 @@
       else
         taskRequest = target
     })
-    const stopped = NoteWidgets.addListener('syncStopped', () => {
-      background = false
-    })
     return () => {
       void handle.then(listener => listener.remove())
-      void stopped.then(listener => listener.remove())
     }
   })
 
@@ -118,19 +110,6 @@
   $effect(() => {
     if (capacitor.isNative())
       void NoteWidgets.overlay({ visible: Boolean(taskRequest) })
-  })
-
-  $effect(() => {
-    if (!workspace.ready || !capacitor.isNative())
-      return
-    const enabled = Boolean(accountScope)
-    if (enabled && !nativeActive)
-      return
-    void NoteWidgets.background({ enabled }).then(() => {
-      background = enabled
-    }, () => {
-      background = false
-    })
   })
 
   async function closeTask() {
@@ -157,7 +136,8 @@
   })
 
   $effect(() => {
-    if (watchedScope) {
+    // 进程存活时沿用现有订阅，后台限频和回前台补拉统一由 watchSyncChanges 处理。
+    if (accountScope) {
       return untrack(() => {
         workspace.scheduleSync()
         return workspace.watchChanges()
@@ -167,19 +147,11 @@
 
   onMount(() => {
     void initialize()
-    const visibility = () => {
-      foreground = !document.hidden
-    }
-    document.addEventListener('visibilitychange', visibility)
     const handles: Promise<PluginListenerHandle>[] = []
     if (capacitor.isNative()) {
       handles.push(NativeApp.addListener('backButton', goBack))
-      handles.push(NativeApp.addListener('appStateChange', ({ isActive }) => {
-        nativeActive = isActive
-      }))
     }
     return () => {
-      document.removeEventListener('visibilitychange', visibility)
       void Promise.allSettled(handles.map(async handle => (await handle).remove()))
     }
   })
