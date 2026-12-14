@@ -1,0 +1,4 @@
+project_id = "ai-ask"
+
+[functions.send-email]
+verify_jwt = false

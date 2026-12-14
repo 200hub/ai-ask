@@ -90,7 +90,7 @@ export class SupabaseSync {
   private sessionQueue = Promise.resolve()
   private watchId = 0
 
-  constructor(url: string, publicKey: string, private readonly storage: TokenStorage) {
+  constructor(private readonly url: string, private readonly publicKey: string, private readonly storage: TokenStorage) {
     if (!isSupabasePublishableKey(publicKey))
       throw new SupabaseSyncError('invalid_public_key')
     this.client = createClient<SyncDatabase>(url, publicKey, {
@@ -146,12 +146,25 @@ export class SupabaseSync {
 
   authenticate(email: string, password: string, register: boolean) {
     return this.withSession(async () => {
+      // 防止服务配置错误时创建未经邮箱验证的账号。
+      if (register) {
+        const settings = await fetch(new URL('/auth/v1/settings', this.url), {
+          headers: { apikey: this.publicKey },
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        })
+        if (!settings.ok || (await settings.json()).mailer_autoconfirm !== false)
+          throw new SupabaseSyncError('confirmation_disabled')
+      }
       const credentials = { email, password }
       const { data, error } = await (register
         ? this.client.auth.signUp(credentials)
         : this.client.auth.signInWithPassword(credentials))
       checkError(error)
       const { user, session } = data
+      if (register && session) {
+        await this.client.auth.signOut({ scope: 'local' })
+        throw new SupabaseSyncError('confirmation_disabled')
+      }
       if (!user || !session)
         throw new SupabaseSyncError('email_not_confirmed', 'Confirm the email address and sign in')
       await this.persist(session)

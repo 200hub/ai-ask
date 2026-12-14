@@ -3,6 +3,21 @@ import { AuthClient } from '@supabase/auth-js'
 type RecoveryError = 'unavailable' | 'invalid' | 'policy'
 type RecoveryLink = { token_hash: string } | { access_token: string, refresh_token: string }
 
+/** 注册确认与重置使用独立的凭据类型。 */
+export function readSignupLink(url: URL) {
+  const hash = new URLSearchParams(url.hash.slice(1))
+  return hash.get('type') === 'signup' && !hash.has('error') ? hash.get('token_hash') || null : null
+}
+
+export async function confirmSignup(tokenHash: string) {
+  const client = authClient()
+  const { data, error } = await client.verifyOtp({ type: 'signup', token_hash: tokenHash })
+  if (error || !data.user)
+    return error && (!error.status || error.status === 429 || error.status >= 500) ? 'unavailable' as const : 'expired' as const
+  await client.signOut({ scope: 'local' }).catch(() => {})
+  return null
+}
+
 /** 只从片段中取恢复邮件的凭据；浏览器不会把片段发送到 GitHub Pages。 */
 export function readRecoveryLink(url: URL): RecoveryLink | null {
   const hash = new URLSearchParams(url.hash.slice(1))

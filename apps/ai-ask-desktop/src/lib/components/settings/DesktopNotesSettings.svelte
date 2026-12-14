@@ -11,7 +11,6 @@
   } from '$lib/utils/constants'
   import { logger } from '$lib/utils/logger'
   import { Cloud, CloudAlert, FilePlus2, ListPlus, RefreshCw } from '@lucide/svelte'
-  import { recoveryContact } from 'ai-ask-shared/supabase-config'
   import { passwordResetErrorKey, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
   import { parseDesktopNoteTodos } from 'ai-ask-shared/todo'
   import { onMount } from 'svelte'
@@ -30,7 +29,6 @@
   const session = $derived(desktopNotesStore.session)
   const lastSyncedAt = $derived(configStore.config.desktopNotesLastSyncedAt)
   const syncAvailable = isCloudSyncAvailable()
-  const recoveryEmail = syncAvailable && recoveryContact(HAI_SYNC.DEFAULT_SERVER_URL)
 
   onMount(() => {
     void desktopNotesStore.refreshSession()
@@ -202,7 +200,12 @@
       authPassword = ''
     }
     catch (error) {
-      authStatus = error instanceof Error ? error.message : String(error)
+      if (error instanceof SupabaseSyncError && error.code === 'confirmation_disabled')
+        authStatus = t('desktopNotes.auth.confirmationDisabled')
+      else if (error instanceof SupabaseSyncError && error.code === 'email_not_confirmed')
+        authStatus = t('android.sync.confirmEmail')
+      else
+        authStatus = error instanceof Error ? error.message : String(error)
       logger.error('Authentication failed', error)
     }
     finally {
@@ -456,15 +459,12 @@
             <button class='btn-primary' type='submit' disabled={isBusy || !syncAvailable}>
               {authMode === 'signup' ? t('desktopNotes.auth.signUp') : t('desktopNotes.auth.signIn')}
             </button>
-            {#if authMode === 'signin' && !recoveryEmail}
+            {#if authMode === 'signin'}
               <button class='btn-secondary' type='button' onclick={handleResetPassword} disabled={isBusy || !syncAvailable}>
                 {t('desktopNotes.auth.forgotPassword')}
               </button>
             {/if}
           </div>
-          {#if authMode === 'signin' && recoveryEmail}
-            <div class='auth-status'>{i18n.format('passwordRecovery.contactAdmin', { email: recoveryEmail })}</div>
-          {/if}
         </form>
       {/if}
 

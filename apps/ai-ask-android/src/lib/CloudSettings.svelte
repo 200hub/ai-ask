@@ -3,7 +3,6 @@
   import type { Workspace } from './workspace.svelte'
   import { Cloud, CloudAlert, CloudCheck, Globe2, LogOut, RefreshCw } from '@lucide/svelte'
   import { i18n, SUPPORTED_LOCALES } from 'ai-ask-shared/i18n'
-  import { recoveryContact } from 'ai-ask-shared/supabase-config'
   import { passwordResetErrorKey, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
   import { errorText } from './cloud'
   import { MOBILE } from './constants'
@@ -19,7 +18,6 @@
   let feedback = $state('')
   const pending = $derived(workspace.library.notes.filter(note => note.dirty).length
     + workspace.library.platformConfig.rows.filter(row => row.dirty).length)
-  const recoveryEmail = $derived(workspace.syncSettings.provider === 'supabase' && recoveryContact(workspace.server))
   const authLabel = $derived(register ? 'android.sync.register' : 'android.sync.login')
 
   async function run(action: () => Promise<void>, fallback = 'android.saveFailed') {
@@ -99,9 +97,7 @@
       <label>{t('android.sync.email')}<input type='email' required bind:this={emailInput} bind:value={email} autocomplete='username' autocapitalize='off' disabled={busy} /></label>
       <label>{t('android.sync.password')}<input type='password' required bind:value={password} minlength={register ? MOBILE.passwordMin : undefined} maxlength={MOBILE.passwordMax} autocomplete={register ? 'new-password' : 'current-password'} /></label>
       <button class='primary' disabled={busy || !workspace.server}>{t(authLabel)}</button>
-      {#if !register && recoveryEmail}
-        <p class='field-help'>{i18n.format('passwordRecovery.contactAdmin', { email: recoveryEmail })}</p>
-      {:else if !register}
+      {#if !register}
         <button type='button' class='text-button' onclick={requestReset} disabled={busy || !workspace.server}>{t('desktopNotes.auth.forgotPassword')}</button>
       {/if}
       <button type='button' class='text-button' disabled={busy} onclick={() => {

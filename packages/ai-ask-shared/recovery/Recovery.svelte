@@ -1,12 +1,10 @@
 <script lang='ts'>
   import type { passwordRecovery } from '../messages/zh-CN.json'
   import type { readRecoveryLink } from './recovery'
-  import { recoveryContact } from '../src/supabase-config'
-  import { createPasswordRecovery, requestRecoveryEmail } from './recovery'
+  import { confirmSignup, createPasswordRecovery, requestRecoveryEmail } from './recovery'
 
-  const { link, invalid, labels }: { link: ReturnType<typeof readRecoveryLink>, invalid: boolean, labels: typeof passwordRecovery } = $props()
+  const { signup, link, invalid, labels }: { signup: string | null, link: ReturnType<typeof readRecoveryLink>, invalid: boolean, labels: typeof passwordRecovery } = $props()
   const changePassword = $derived(link && createPasswordRecovery(link))
-  const recoveryEmail = recoveryContact(import.meta.env.PUBLIC_SUPABASE_URL)
   let password = $state('')
   let confirmation = $state('')
   let busy = $state(false)
@@ -14,6 +12,18 @@
   let error = $state<keyof typeof labels | null>(null)
   let email = $state('')
   let mailStatus = $state<keyof typeof labels | null>(null)
+
+  async function confirmEmail() {
+    if (busy || !signup || done)
+      return
+    busy = true
+    try {
+      error = await confirmSignup(signup)
+      done = !error
+    }
+    catch { error = 'unavailable' }
+    finally { busy = false }
+  }
 
   async function requestEmail(event: SubmitEvent) {
     event.preventDefault()
@@ -50,10 +60,14 @@
   }
 </script>
 
-<h1>{labels.title}</h1>
-{#if (!link || error === 'invalid') && recoveryEmail}
-  {#if invalid || error === 'invalid'}<p role='alert'>{labels.expired}</p>{/if}
-  <p>{labels.contactAdmin.replace('{email}', recoveryEmail)}</p>
+<h1>{signup ? labels.confirmEmail : labels.title}</h1>
+{#if signup}
+  {#if done}
+    <p role='status'>{labels.confirmed}</p>
+  {:else}
+    {#if error}<p role='alert'>{labels[error]}</p>{/if}
+    <button type='button' onclick={confirmEmail} disabled={busy || error === 'expired'}>{labels.confirmEmail}</button>
+  {/if}
 {:else if !link || error === 'invalid'}
   <form onsubmit={requestEmail}>
     {#if invalid || error === 'invalid'}<p role='alert'>{labels.invalid}</p>{/if}

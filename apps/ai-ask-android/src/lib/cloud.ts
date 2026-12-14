@@ -31,6 +31,8 @@ export function getData<T>(result: HaiResult<T>): T {
 export function errorText(error: unknown, fallback: string): string {
   if (error instanceof AppError)
     return i18n.t(error.key)
+  if (error instanceof SupabaseSyncError && error.code === 'confirmation_disabled')
+    return i18n.t('desktopNotes.auth.confirmationDisabled')
   if (error instanceof SupabaseSyncError && error.code === 'email_not_confirmed')
     return i18n.t('android.sync.confirmEmail')
   if (error instanceof ServiceError) {

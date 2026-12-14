@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { createPasswordRecovery, readRecoveryLink } from './recovery'
+import { confirmSignup, createPasswordRecovery, readRecoveryLink, readSignupLink } from './recovery'
 
 const auth = vi.hoisted(() => ({ verifyOtp: vi.fn(), updateUser: vi.fn(), signOut: vi.fn() }))
 vi.mock('@supabase/auth-js', () => ({
@@ -43,4 +43,19 @@ it('blocks password changes when the link has expired or the provider is rate li
   auth.verifyOtp.mockResolvedValueOnce({ data: {}, error: { status: 403, code: 'otp_expired' } })
   expect(await save('example password')).toBe('invalid')
   expect(auth.updateUser).not.toHaveBeenCalled()
+})
+
+it('confirms signup only on demand and never passes the signup token to password reset', async () => {
+  const page = 'https://example.test/reset-password/'
+  expect(readSignupLink(new URL(`${page}#type=recovery&token_hash=x`))).toBeNull()
+  expect(readSignupLink(new URL(`${page}?type=signup&token_hash=x`))).toBeNull()
+  expect(readSignupLink(new URL(`${page}#type=signup&token_hash=x`))).toBe('x')
+  expect(auth.verifyOtp).not.toHaveBeenCalled()
+  auth.verifyOtp.mockResolvedValueOnce({ data: { user: {} }, error: null })
+  expect(await confirmSignup('x')).toBeNull()
+  expect(auth.verifyOtp).toHaveBeenCalledExactlyOnceWith({ type: 'signup', token_hash: 'x' })
+  expect(auth.signOut).toHaveBeenCalledExactlyOnceWith({ scope: 'local' })
+  expect(auth.updateUser).not.toHaveBeenCalled()
+  auth.verifyOtp.mockResolvedValueOnce({ data: {}, error: { status: 403 } })
+  expect(await confirmSignup('x')).toBe('expired')
 })
