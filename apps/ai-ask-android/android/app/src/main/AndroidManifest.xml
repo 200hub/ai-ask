@@ -34,6 +34,14 @@
             android:permission="android.permission.BIND_REMOTEVIEWS"
             android:exported="false" />
         <receiver android:name=".PinNoteReceiver" android:exported="false" />
+        <receiver android:name=".DeadlineReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".NoteWidgetProvider"
             android:label="@string/widget_name"
             android:exported="false">
@@ -51,6 +59,7 @@
         </activity>
     </application>
 
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 让 WebView 能在连接变化时暂停和恢复同步。 -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

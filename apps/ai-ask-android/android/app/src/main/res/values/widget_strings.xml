@@ -16,4 +16,8 @@
         <item>Priority</item>
         <item>Due date</item>
     </string-array>
+    <string name="due_today">Tasks due today</string>
+    <string name="task_remaining">Days left: %1$d</string>
+    <string name="task_today">Due today</string>
+    <string name="task_overdue">Days overdue: %1$d</string>
 </resources>

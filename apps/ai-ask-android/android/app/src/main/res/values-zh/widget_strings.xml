@@ -16,4 +16,8 @@
         <item>优先级</item>
         <item>截止日期</item>
     </string-array>
+    <string name="due_today">今天到期的待办</string>
+    <string name="task_remaining">剩余 %1$d 天</string>
+    <string name="task_today">今天到期</string>
+    <string name="task_overdue">超期 %1$d 天</string>
 </resources>

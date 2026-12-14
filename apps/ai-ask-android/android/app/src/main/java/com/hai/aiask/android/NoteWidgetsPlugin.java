@@ -5,6 +5,8 @@ import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.net.Uri;
 import java.util.UUID;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import android.Manifest;
 import android.content.Intent;
 import android.content.Context;
@@ -21,7 +23,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import org.json.JSONObject;
 
 /** 数据流只从当前工作区流向桌面。点击时由应用按归属和编号重新查找。 */
-@CapacitorPlugin(name = "NoteWidgets")
+@CapacitorPlugin(name = "NoteWidgets", permissions = {
+    @Permission(alias = "notify", strings = {Manifest.permission.POST_NOTIFICATIONS})
+})
 public class NoteWidgetsPlugin extends Plugin {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = () -> notifyListeners("syncTick", new JSObject());
@@ -114,6 +118,23 @@ public class NoteWidgetsPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void reminders(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 33 && getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissionForAlias("notify", call, "notificationResult");
+        } else {
+            notificationResult(call);
+        }
+    }
+
+    @PermissionCallback
+    private void notificationResult(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("enabled", DeadlineReceiver.refresh(getContext()));
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void publish(PluginCall call) {
         String owner = call.getString("owner");
         if (owner == null || call.getArray("notes") == null) {
@@ -122,6 +143,7 @@ public class NoteWidgetsPlugin extends Plugin {
         }
         try {
             NoteWidgetProvider.publish(getContext(), owner, call.getString("locale", ""), call.getArray("notes").toString());
+            DeadlineReceiver.refresh(getContext());
             call.resolve();
         } catch (RuntimeException error) {
             call.reject("Cannot refresh widgets");

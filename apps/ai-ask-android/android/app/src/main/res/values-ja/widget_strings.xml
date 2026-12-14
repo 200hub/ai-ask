@@ -16,4 +16,8 @@
         <item>優先度</item>
         <item>期限</item>
     </string-array>
+    <string name="due_today">本日期限のタスク</string>
+    <string name="task_remaining">残り%1$d日</string>
+    <string name="task_today">本日期限</string>
+    <string name="task_overdue">%1$d日超過</string>
 </resources>

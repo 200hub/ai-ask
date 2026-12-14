@@ -16,4 +16,8 @@
         <item>우선순위</item>
         <item>마감일</item>
     </string-array>
+    <string name="due_today">오늘 마감인 작업</string>
+    <string name="task_remaining">%1$d일 남음</string>
+    <string name="task_today">오늘 마감</string>
+    <string name="task_overdue">%1$d일 초과</string>
 </resources>

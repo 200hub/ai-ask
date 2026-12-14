@@ -92,6 +92,7 @@ public class NoteWidgetProvider extends AppWidgetProvider {
         store(context).edit().putString("owner." + widget, owner).putString("id." + widget, id)
             .putString("binding." + widget, UUID.randomUUID().toString()).apply();
         refresh(context, AppWidgetManager.getInstance(context), new int[] { widget });
+        DeadlineReceiver.refresh(context);
         return true;
     }
 
