@@ -90,17 +90,23 @@
     handleContentChange((event.target as HTMLTextAreaElement).value)
   }
 
-  function handleEditorBlur() {
+  function finishTodoEditing() {
+    if (!isExiting && !closing && !closeDialog?.open) {
+      todoEditor?.finishEditing()
+    }
+  }
+
+  function handleWindowBlur() {
     mode = 'preview'
+    // 切到其他窗口后，WebView 仍可能把原输入框保留为 activeElement。
+    finishTodoEditing()
   }
 
   function handleNoteMouseLeave() {
     // 鼠标跨出窗口不等于键盘输入结束，尤其是中文候选窗和多屏输入。
     if (document.activeElement?.matches('.todo-editor[data-editing="true"] textarea, .todo-editor[data-editing="true"] input.todo-text'))
       return
-    if (!isExiting && !closing && !closeDialog?.open) {
-      todoEditor?.finishEditing()
-    }
+    finishTodoEditing()
   }
 
   async function handleColorChange(color: DesktopNoteColor) {
@@ -249,7 +255,7 @@
         void desktopNotesStore.init(true).catch(error => logger.warn('Failed to refresh sticky note', error))
     }))
     register(appWindow.listen(DESKTOP_NOTES.GEOMETRY_CAPTURE_EVENT, scheduleGeometrySync))
-    register(appWindow.listen('tauri://blur', handleEditorBlur))
+    register(appWindow.listen('tauri://blur', handleWindowBlur))
 
     return () => {
       disposed = true
@@ -348,7 +354,7 @@
           value={currentNote.content}
           placeholder={t('desktopNotes.contentPlaceholder')}
           oninput={handleContentInput}
-          onblur={handleEditorBlur}
+          onblur={() => { mode = 'preview' }}
         ></textarea>
       {:else}
         <div class='note-preview markdown-body'>

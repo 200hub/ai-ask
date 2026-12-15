@@ -1689,6 +1689,48 @@ test('native Todo keeps focused drafts on pointer leave and adds siblings on Ent
   }
 })
 
+test('native Todo saves unfinished drafts when the note window loses focus', async () => {
+  await seedExitNotes()
+  const app = await openApp(test.info())
+  try {
+    const label = 'desktop-note-exit-todo'
+    const todo = await findWindow(app.context, label)
+    const view = todo.locator('.todo-editor')
+    const draft = todo.locator('.todo-editor > textarea')
+    await expect(view).toBeVisible()
+    await invoke(app.main, 'plugin:webview|set_webview_focus', { label })
+    await todo.locator('.view-edit-shortcut').press('F2')
+    await todo.getByRole('button', { name: '添加子任务' }).press('Enter')
+    await todo.locator('li textarea').fill('子任务草稿')
+    await draft.fill('移出鼠标')
+    await draft.hover()
+    await todo.mouse.move(-1, 10)
+    await expect(draft).toBeFocused()
+    await todo.keyboard.insertText('后继续输入')
+    await expect(draft).toHaveValue('移出鼠标后继续输入')
+
+    // 切换原生窗口，不按回车或“完成编辑”，也不靠关闭窗口触发保存。
+    await invoke(app.main, 'plugin:webview|set_webview_focus', { label: 'main' })
+    await expect(view).toHaveAttribute('data-editing', 'false')
+    await expect(todo.locator('.todo-items .todo-text')).toHaveText(['退出前任务', '子任务草稿', '移出鼠标后继续输入'])
+    await expect.poll(async () => {
+      try {
+        const config = JSON.parse(await readFile(resolve(dataDirectory!, 'config.json'), 'utf8'))
+        return config.desktop_notes.find((note: { id: string }) => note.id === 'exit-todo').content
+      }
+      catch (error) {
+        // 原生存储正在写入时可能读到不完整的 JSON，等下一次轮询再校验。
+        if (error instanceof SyntaxError)
+          return null
+        throw error
+      }
+    }).toBe('- [ ] 退出前任务\n  - [ ] 子任务草稿\n- [ ] 移出鼠标后继续输入')
+  }
+  finally {
+    await app.close()
+  }
+})
+
 test('native Todo keeps each child draft with its parent when switching rows or filters', async () => {
   await seedExitNotes()
   const app = await openApp(test.info())
