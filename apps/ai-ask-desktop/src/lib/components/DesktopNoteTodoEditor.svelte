@@ -113,7 +113,7 @@
   }
 
   function handleQuickKey(event: KeyboardEvent) {
-    if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape'))
+    if (event.isComposing || event.keyCode === 229 || (event.key !== 'Enter' && event.key !== 'Escape'))
       return
     event.preventDefault()
     if (event.key === 'Escape')
