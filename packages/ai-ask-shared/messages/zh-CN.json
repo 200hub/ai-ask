@@ -656,7 +656,12 @@
       },
       "more": "更多操作",
       "transparentWidget": "桌面小组件背景透明",
-      "pinFallback": "请长按桌面，在小组件中选择 AI Ask。",
+      "pinFallback": "未收到桌面确认。如果组件还没出现，请检查「桌面快捷方式」权限，或长按桌面，从「小组件」中选择 AI Ask。",
+      "shortcutPermission": "桌面快捷方式权限",
+      "shortcutGuide": "请在 AI Ask 的权限管理中手动将「桌面快捷方式」设为「允许」。如果先打开了应用详情，请进入「权限管理」或「其他权限」。设置后返回这里继续添加。",
+      "continuePin": "已允许，继续添加",
+      "settingsFailed": "无法打开设置。请长按 AI Ask 图标，进入应用详情查看权限。",
+      "shortcutSettings": "打开权限设置",
       "reminder": "截止日 09:00 提醒",
       "enabled": "通知已开启。当天 9 点后新增的到期待办将尽快提醒。",
       "permission": "请在系统设置中允许 AI Ask 发送通知。"

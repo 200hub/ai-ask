@@ -656,7 +656,12 @@
       },
       "more": "More actions",
       "transparentWidget": "Transparent widget background",
-      "pinFallback": "Long press your home screen and choose AI Ask under Widgets.",
+      "pinFallback": "The launcher hasn’t confirmed the widget. If it’s missing, check the home screen shortcuts permission or long press the home screen and choose AI Ask under Widgets.",
+      "shortcutPermission": "Home screen shortcuts",
+      "shortcutGuide": "Allow Home screen shortcuts for AI Ask. If App info opens first, go to Permissions or Other permissions. Then return here to add the widget.",
+      "continuePin": "Continue adding",
+      "settingsFailed": "Couldn’t open settings. Long press the AI Ask icon and open App info to check permissions.",
+      "shortcutSettings": "Open permission settings",
       "reminder": "Due at 09:00 · Notifications",
       "enabled": "Notifications enabled. Tasks added after 9 AM for today are included as soon as possible.",
       "permission": "Allow AI Ask notifications in system settings."

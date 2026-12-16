@@ -13,8 +13,9 @@ public class PinNoteReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         int widget = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
         AppWidgetProviderInfo info = AppWidgetManager.getInstance(context).getAppWidgetInfo(widget);
-        if (info != null && new ComponentName(context, NoteWidgetProvider.class).equals(info.provider)) {
-            NoteWidgetProvider.select(context, widget, intent.getStringExtra("owner"), intent.getStringExtra("id"));
+        if (info != null && new ComponentName(context, NoteWidgetProvider.class).equals(info.provider)
+                && NoteWidgetProvider.select(context, widget, intent.getStringExtra("owner"), intent.getStringExtra("id"))) {
+            NoteWidgetsPlugin.confirmPin(intent.getData());
         }
     }
 }

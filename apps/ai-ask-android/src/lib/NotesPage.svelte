@@ -43,6 +43,16 @@
   let drop = $state<{ target: number, placement: TodoPlacement }>()
   let hint = $state('')
   let pinFailed = $state(false)
+  let shortcutGuide = $state<HTMLDialogElement>()
+  let xiaomi = $state(false)
+  let settingsFailed = $state(false)
+  const pinTarget = $derived(noteId ? { id: noteId, owner: workspace.scope ?? '' } : undefined)
+  let pinRequest = 0
+  onMount(() => {
+    void NoteWidgets.shortcutPermission().then((permission) => {
+      xiaomi = permission.xiaomi
+    }).catch(() => {})
+  })
   const orderKey = $derived(`noteOrder.${workspace.scope ?? ''}`)
   $effect(() => {
     const stored = localStorage.getItem(orderKey)
@@ -137,17 +147,39 @@
       void patch(editing.note, { title }, editing.owner)
   }
 
-  export async function pin() {
-    if (!selected)
-      return
-    const id = selected.id
-    const owner = workspace.scope
-    pinFailed = false
+  async function openShortcutSettings() {
+    settingsFailed = false
     try {
-      await NoteWidgets.pin({ owner: owner ?? '', id })
+      await NoteWidgets.shortcutSettings()
     }
     catch {
-      pinFailed = selected?.id === id && workspace.scope === owner
+      settingsFailed = true
+    }
+  }
+
+  export async function pin(manuallyChecked = false) {
+    const target = pinTarget
+    if (!target || !selected)
+      return
+    const requestId = ++pinRequest
+    const current = () => requestId === pinRequest && selected?.id === target.id && pinTarget === target
+    pinFailed = false
+    settingsFailed = false
+    try {
+      if (!manuallyChecked) {
+        const permission = await NoteWidgets.shortcutPermission()
+        if (!current())
+          return
+        if (permission.xiaomi && !permission.confirmed) {
+          shortcutGuide?.showModal()
+          return
+        }
+      }
+      await NoteWidgets.pin(target)
+    }
+    catch {
+      if (current())
+        pinFailed = true
     }
   }
 
@@ -162,11 +194,15 @@
   }
 
   $effect(() => {
-    // 从卡片直接跳转到另一张便签时不沿用旧操作提示。
-    if (noteId) {
+    // 账号或便签变化后，关闭上一次添加请求的引导。
+    if (pinTarget) {
+      const guide = shortcutGuide
       return () => {
         hint = ''
+        pinRequest++
         pinFailed = false
+        settingsFailed = false
+        guide?.close()
         paletteFor = ''
       }
     }
@@ -351,7 +387,13 @@
 {#if error}<p class='notice error' role='alert'>{error}</p>{/if}
 {#if selected}
   {@const todo = selected.bounds.kind === 'todo'}
-  {#if pinFailed}<p class='field-help' role='status'>{t('android.notes.pinFallback')}</p>{/if}
+  {#if pinFailed}
+    <div class='field-help' role='status'>
+      {t('android.notes.pinFallback')}
+      <button type='button' class='text-button' onclick={openShortcutSettings}>{t('android.notes.shortcutSettings')}</button>
+      {#if settingsFailed}{t('android.notes.settingsFailed')}{/if}
+    </div>
+  {/if}
   <div class='note-actions detail-tools'>
     <button type='button' class='plain-icon back' aria-label={t('android.tabs.notes')} onclick={() => { noteId = '' }}><ArrowLeft size={20} /></button>
     {#if todo}
@@ -366,6 +408,21 @@
       }}><Ellipsis size={22} /></button>
   </div>
   {#key selected.id}
+    <dialog class='note-options' bind:this={shortcutGuide} aria-label={t('android.notes.shortcutPermission')}>
+      <div class='note-actions'>
+        <h2>{t('android.notes.shortcutPermission')}</h2>
+        <button type='button' class='plain-icon' aria-label={t('common.close')} onclick={() => shortcutGuide?.close()}><X size={19} /></button>
+      </div>
+      <p class='field-help'>{t('android.notes.shortcutGuide')}</p>
+      {#if settingsFailed}<p class='field-help' role='alert'>{t('android.notes.settingsFailed')}</p>{/if}
+      <div class='note-actions option-footer'>
+        <button type='button' class='text-button' onclick={() => {
+          shortcutGuide?.close()
+          void pin(true)
+        }}>{t('android.notes.continuePin')}</button>
+        <button type='button' class='primary' onclick={openShortcutSettings}>{t('android.notes.shortcutSettings')}</button>
+      </div>
+    </dialog>
     <dialog class='note-options' bind:this={options} aria-label={t('android.notes.more')} onclose={() => { hint = '' }}>
       <div class='note-actions'>
         <h2>{t('android.notes.appearance.title')}</h2>
@@ -378,6 +435,10 @@
       </label>
       {#if widgetPreferences.styles.has(selected.id)}
         <WidgetAppearance id={selected.id} />
+      {/if}
+      {#if xiaomi}
+        <button type='button' class='text-button' onclick={openShortcutSettings}>{t('android.notes.shortcutPermission')}<ChevronRight size={16} /></button>
+        {#if settingsFailed}<p class='field-help' role='alert'>{t('android.notes.settingsFailed')}</p>{/if}
       {/if}
       {#if hint}<p class='field-help' role='status'>{hint}</p>{/if}
       <div class='note-actions option-footer'>

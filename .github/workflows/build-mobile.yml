@@ -134,6 +134,12 @@ jobs:
             echo '::error::Expected the non-debuggable Android release application ID and workspace version.'
             exit 1
           fi
+          for permission in com.android.launcher.permission.INSTALL_SHORTCUT android.permission.INSTALL_SHORTCUT; do
+            if [[ "$badging" != *"uses-permission: name='$permission'"* ]]; then
+              echo "::error::Missing home screen shortcut permission in the signed APK: $permission"
+              exit 1
+            fi
+          done
           {
             echo "version=$version"
             echo "path=$artifact"

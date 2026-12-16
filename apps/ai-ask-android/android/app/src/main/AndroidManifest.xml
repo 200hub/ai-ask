@@ -62,4 +62,7 @@
     <!-- 让 WebView 能在连接变化时暂停和恢复同步。 -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 兼容通过桌面快捷方式权限控制添加入口的启动器，固定组件仍由系统确认。 -->
+    <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
+    <uses-permission android:name="android.permission.INSTALL_SHORTCUT" />
 </manifest>

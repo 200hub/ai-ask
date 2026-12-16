@@ -5,6 +5,7 @@ import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.net.Uri;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import android.Manifest;
@@ -26,6 +27,8 @@ import org.json.JSONObject;
     @Permission(alias = "notify", strings = {Manifest.permission.POST_NOTIFICATIONS})
 })
 public class NoteWidgetsPlugin extends Plugin {
+    private static final int PIN_CONFIRMATION_MS = 10_000;
+    private static final ConcurrentHashMap<Uri, Runnable> pendingPins = new ConcurrentHashMap<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = () -> notifyListeners("syncTick", new JSObject());
     /** 网页在后台才安排单次检查，前台和离线时取消。 */
@@ -35,6 +38,20 @@ public class NoteWidgetsPlugin extends Plugin {
         handler.removeCallbacks(tick);
         if (delay > 0) handler.postDelayed(tick, delay);
         call.resolve();
+    }
+
+    @PluginMethod
+    public void shortcutPermission(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("xiaomi", ShortcutPermission.isXiaomi());
+        result.put("confirmed", ShortcutPermission.confirmed(getContext()));
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void shortcutSettings(PluginCall call) {
+        if (ShortcutPermission.open(getActivity())) call.resolve();
+        else call.reject("Application settings unavailable");
     }
 
     @PluginMethod
@@ -54,26 +71,41 @@ public class NoteWidgetsPlugin extends Plugin {
     @PluginMethod
     public void pin(PluginCall call) {
         Context context = getContext();
-        AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        if (Build.VERSION.SDK_INT >= 26 && manager.isRequestPinAppWidgetSupported()
-                && NoteWidgetProvider.owner(context).equals(call.getString("owner"))) {
+        Uri request = Uri.parse("aiask:pin/" + UUID.randomUUID());
+        PendingIntent result = null;
+        try {
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            if (Build.VERSION.SDK_INT < 26 || !manager.isRequestPinAppWidgetSupported()
+                    || !NoteWidgetProvider.owner(context).equals(call.getString("owner"))) {
+                call.reject("Widget pinning unavailable");
+                return;
+            }
             Intent callback = new Intent(context, PinNoteReceiver.class)
-                .setData(Uri.parse("aiask:pin/" + UUID.randomUUID()))
+                .setData(request)
                 .putExtra("owner", call.getString("owner")).putExtra("id", call.getString("id"));
             // 启动器需要补入 appWidgetId，限制为本应用的一次性显式广播。
-            PendingIntent result = PendingIntent.getBroadcast(context, 0, callback,
+            result = PendingIntent.getBroadcast(context, 0, callback,
                 PendingIntent.FLAG_ONE_SHOT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
-            try {
-                if (manager.requestPinAppWidget(new ComponentName(context, NoteWidgetProvider.class), null, result)) {
-                    call.resolve();
-                    return;
-                }
-            } catch (RuntimeException ignored) {
-                // 部分启动器只支持手工添加。
+            pendingPins.put(request, call::resolve);
+            if (manager.requestPinAppWidget(new ComponentName(context, NoteWidgetProvider.class), null, result)) {
+                // 受理不代表添加成功。超时只提示手动添加，迟到的确认仍可正常绑定。
+                handler.postDelayed(() -> {
+                    if (pendingPins.remove(request) != null) call.reject("Widget pinning not confirmed");
+                }, PIN_CONFIRMATION_MS);
+                return;
             }
-            result.cancel();
+        } catch (RuntimeException ignored) {
+            // 部分启动器在检查支持情况时就会拒绝访问。
         }
+        pendingPins.remove(request);
+        if (result != null) result.cancel();
         call.reject("Widget pinning unavailable");
+    }
+
+    static void confirmPin(Uri request) {
+        if (request == null) return;
+        Runnable confirm = pendingPins.remove(request);
+        if (confirm != null) confirm.run();
     }
 
     @PluginMethod
