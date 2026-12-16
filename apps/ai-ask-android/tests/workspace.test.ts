@@ -1,8 +1,10 @@
 import type { DeviceLibrary, Library } from '../src/lib/library'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { capacitor } from '@h-ai/capacitor'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CloudService } from '../src/lib/cloud'
 import { attachAccount, emptyLibrary, saveLocalNote } from '../src/lib/library'
 import { readDevice, writeDevice } from '../src/lib/persistence'
+import { hostWidgetSync, prepareWidgetAction, syncWidget } from '../src/lib/widgetSync'
 import { Workspace } from '../src/lib/workspace.svelte'
 
 vi.hoisted(() => {
@@ -26,6 +28,18 @@ beforeEach(() => {
   vi.mocked(readDevice).mockResolvedValue(attachAccount({ ...local, local: { ...emptyLibrary, notes: [original] } }, account))
   vi.spyOn(CloudService.prototype, 'hasCredentials').mockResolvedValue(true)
 })
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function stubWidgetLocks(mainRunning: boolean) {
+  type Run = (lock: object | null) => Promise<void>
+  const request = (_: string, options: Run | LockOptions, run: Run) => typeof options === 'function'
+    ? options({})
+    : run(mainRunning ? null : {})
+  vi.stubGlobal('navigator', { locks: { request } })
+}
 
 it('ignores a saved custom endpoint and clears its credentials without sending them', async () => {
   vi.mocked(readDevice).mockResolvedValue(attachAccount({ ...local, server: 'https://old.example.test' }, account))
@@ -77,6 +91,134 @@ it('refreshes a widget after an app toggle and adds an unchecked task without op
   await expect(widget.toggleTask(previous, 0, widget.scope)).rejects.toThrow('android.notes.changed')
   await widget.changeTask(widget.library.notes[0], { action: 'add', text: '桌面新增' }, widget.scope)
   expect(widget.library.notes[0].content).toBe('- [x] 原始任务\n- [ ] 桌面新增')
+  expect(CloudService.prototype.hasCredentials).not.toHaveBeenCalled()
+})
+
+it('waits for a cold widget refresh to commit the latest Todo and does not start automatic sync', async () => {
+  const widget = new Workspace()
+  await widget.initialize(true)
+  const remote = { ...original, content: '- [ ] 最新任务', updated_at: original.updated_at + 1 }
+  let release!: () => void
+  const wait = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const request = vi.spyOn(CloudService.prototype, 'synchronize').mockImplementation(async () => {
+    await wait
+    return { notes: [remote], platforms: [], platformError: '' }
+  })
+  const ready = vi.fn()
+  const pending = widget.syncForWidget(widget.scope!).then(ready)
+  await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())
+  expect(ready).not.toHaveBeenCalled()
+  expect(widget.library.notes[0].content).toBe(original.content)
+  release()
+  await pending
+  expect(ready).toHaveBeenCalledOnce()
+  expect(widget.library.notes[0].content).toBe(remote.content)
+  expect(writeDevice).toHaveBeenCalledOnce()
+  widget.scheduleSync()
+  expect(request).toHaveBeenCalledOnce()
+})
+
+it('does not allow widget edits after a failed sync, a missing credential or an account change', async () => {
+  const widget = new Workspace()
+  await widget.initialize(true)
+  const owner = widget.scope!
+  const request = vi.spyOn(CloudService.prototype, 'synchronize').mockRejectedValue(new Error('offline'))
+  await expect(widget.syncForWidget('other')).rejects.toThrow('android.sync.accountChanged')
+  expect(request).not.toHaveBeenCalled()
+  await expect(widget.syncForWidget(owner)).rejects.toThrow('android.notes.widgetSyncFailed')
+  expect(widget.library.notes[0].content).toBe(original.content)
+  expect(writeDevice).not.toHaveBeenCalled()
+  vi.mocked(CloudService.prototype.hasCredentials).mockResolvedValue(false)
+  await expect(widget.syncForWidget(owner)).rejects.toThrow('android.sync.sessionExpired')
+  expect(request).toHaveBeenCalledOnce()
+  expect(widget.account).toBeNull()
+  expect(vi.mocked(writeDevice).mock.calls.at(-1)![0].accounts[owner].notes).toEqual([original])
+})
+
+it('waits for a fresh request behind an in-flight sync and rejects a failed local commit', async () => {
+  const workspace = new Workspace()
+  await workspace.initialize()
+  let release!: () => void
+  const wait = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const send = vi.spyOn(CloudService.prototype, 'synchronize').mockImplementation(async () => {
+    await wait
+    return { notes: [original], platforms: [], platformError: '' }
+  })
+  const first = workspace.sync()
+  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+  const refresh = workspace.syncForWidget(workspace.scope!)
+  expect(send).toHaveBeenCalledOnce()
+  release()
+  await Promise.all([first, refresh])
+  expect(send).toHaveBeenCalledTimes(2)
+  vi.mocked(writeDevice).mockRejectedValueOnce(new Error('disk full'))
+  await expect(workspace.syncForWidget(workspace.scope!)).rejects.toThrow('android.notes.widgetSyncFailed')
+})
+
+it('requests sync from the running app and re-reads committed data before editing', async () => {
+  stubWidgetLocks(true)
+  const main = new Workspace()
+  const widget = new Workspace()
+  await main.initialize()
+  await widget.initialize(true)
+  vi.spyOn(capacitor, 'isNative').mockReturnValue(true)
+  const sync = vi.spyOn(main, 'syncForWidget')
+  const standalone = vi.spyOn(widget, 'syncForWidget')
+  const remote = { ...original, content: '- [ ] 最新任务', updated_at: original.updated_at + 1 }
+  const send = vi.spyOn(CloudService.prototype, 'synchronize')
+    .mockResolvedValueOnce({ notes: [remote], platforms: [], platformError: '' })
+    .mockRejectedValueOnce(new Error('offline'))
+  vi.mocked(writeDevice).mockImplementationOnce(async (data) => {
+    vi.mocked(readDevice).mockResolvedValue(data)
+  })
+  const stop = hostWidgetSync(main, async () => {})
+  try {
+    const target = { owner: widget.scope!, action: 'add', id: original.id, index: 0, version: original.updated_at } as const
+    await expect(prepareWidgetAction(widget, target)).resolves.toMatchObject({ version: remote.updated_at })
+    expect(widget.library.notes[0].content).toBe(remote.content)
+    await syncWidget(widget, target.owner, true)
+    expect(send).toHaveBeenCalledOnce()
+    await expect(prepareWidgetAction(widget, target)).rejects.toThrow('android.notes.widgetSyncFailed')
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(sync).toHaveBeenCalledTimes(3)
+    expect(standalone).not.toHaveBeenCalled()
+  }
+  finally {
+    stop?.()
+  }
+})
+
+it.each(['edit', 'toggle', 'add', 'refresh'] as const)('checks the latest list before widget %s', async (action) => {
+  stubWidgetLocks(false)
+  const widget = new Workspace()
+  await widget.initialize(true)
+  const remote = { ...original, content: '- [ ] 新插入的任务\n- [ ] 原始任务', updated_at: original.updated_at + 1 }
+  const send = vi.spyOn(CloudService.prototype, 'synchronize').mockResolvedValue({ notes: [remote], platforms: [], platformError: '' })
+  const target = { owner: widget.scope!, action, id: original.id, index: 0, version: original.updated_at }
+  const result = prepareWidgetAction(widget, target)
+  if (action === 'add')
+    await expect(result).resolves.toMatchObject({ action, version: remote.updated_at })
+  else if (action === 'refresh')
+    await expect(result).resolves.toEqual(target)
+  else
+    await expect(result).rejects.toThrow('android.notes.changed')
+  expect(send).toHaveBeenCalledOnce()
+  expect(widget.library.notes[0].content).toBe(remote.content)
+  expect(widget.library.notes[0].dirty).toBe(false)
+})
+
+it('keeps unlinked widget notes editable offline without a login or network request', async () => {
+  vi.mocked(readDevice).mockResolvedValue({ ...local, local: { ...emptyLibrary, notes: [original] } })
+  const widget = new Workspace()
+  await widget.initialize(true)
+  const send = vi.spyOn(CloudService.prototype, 'synchronize')
+  const target = { owner: '', action: 'edit', id: original.id, index: 0, version: original.updated_at } as const
+  await expect(prepareWidgetAction(widget, target)).resolves.toEqual(target)
+  expect(send).not.toHaveBeenCalled()
   expect(CloudService.prototype.hasCredentials).not.toHaveBeenCalled()
 })
 

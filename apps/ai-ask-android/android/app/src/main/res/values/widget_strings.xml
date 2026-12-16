@@ -10,6 +10,8 @@
     <string name="widget_add">Add task</string>
     <string name="widget_toggle">Toggle completion</string>
     <string name="widget_sort">Sort tasks</string>
+    <string name="widget_refresh">Refresh note</string>
+    <string name="widget_refreshed">Note refreshed</string>
     <string-array name="widget_sort_modes">
         <item>Original order</item>
         <item>Priority</item>

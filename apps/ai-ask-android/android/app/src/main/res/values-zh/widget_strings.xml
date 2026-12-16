@@ -10,6 +10,8 @@
     <string name="widget_add">新增待办</string>
     <string name="widget_toggle">切换完成状态</string>
     <string name="widget_sort">排序方式</string>
+    <string name="widget_refresh">刷新便签</string>
+    <string name="widget_refreshed">便签已刷新</string>
     <string-array name="widget_sort_modes">
         <item>原顺序</item>
         <item>优先级</item>

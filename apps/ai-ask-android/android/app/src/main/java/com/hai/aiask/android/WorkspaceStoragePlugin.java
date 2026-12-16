@@ -90,11 +90,14 @@ public final class WorkspaceStoragePlugin extends Plugin {
     }
 
     static void publishWidgets(Context context, String revision, String owner, String locale,
-            String notes) throws Exception {
+            String notes, boolean force) throws Exception {
         synchronized (LOCK) {
             // 旧窗口迟到的预览不能盖掉其他窗口刚刚提交的结果。
-            if (!current(directory(context)).equals(revision)) return;
-            NoteWidgetProvider.publish(context, owner, locale, notes);
+            if (!current(directory(context)).equals(revision)) {
+                if (force) throw new IOException("Workspace changed during refresh");
+                return;
+            }
+            NoteWidgetProvider.publish(context, owner, locale, notes, force);
         }
     }
 

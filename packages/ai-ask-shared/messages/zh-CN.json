@@ -627,6 +627,7 @@
       "connect": "登录同步",
       "changed": "待办已更新，请核对后重试。",
       "widgetError": "桌面小组件更新失败，请重新打开应用。",
+      "widgetSyncFailed": "便签同步失败，请检查网络后重试。",
       "addTask": "新增待办",
       "task": "任务名称",
       "confirmTask": "删除这条待办？",

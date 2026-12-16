@@ -15,9 +15,9 @@ export async function loadLanguage() {
   document.documentElement.lang = locale
 }
 
-export function publishWidgets(workspace: Workspace) {
+export function publishWidgets(workspace: Workspace, force = false) {
   const notes = notePreviews(workspace.library.notes, widgetPreferences.hideCompleted, widgetPreferences.styles)
-  return NoteWidgets.publish({ revision: deviceRevision(), owner: workspace.scope ?? '', notes, locale: i18n.locale.get() })
+  return NoteWidgets.publish({ revision: deviceRevision(), owner: workspace.scope ?? '', notes, locale: i18n.locale.get(), force })
 }
 
 export function watchWorkspace(workspace: Workspace, failed: () => void) {

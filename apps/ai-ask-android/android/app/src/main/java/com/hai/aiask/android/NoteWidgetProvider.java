@@ -78,10 +78,16 @@ public class NoteWidgetProvider extends AppWidgetProvider {
     // 进程首次发布时重绘已有组件，避免升级或启动器重启后一直沿用缓存视图。
     private static boolean published;
 
-    static synchronized void publish(Context context, String owner, String locale, String notes) {
+    static synchronized void publish(Context context, String owner, String locale, String notes, boolean force) {
         SharedPreferences preferences = store(context);
         if (published && owner.equals(owner(context)) && locale.equals(preferences.getString("locale", null))
-            && notes.equals(preferences.getString("notes", null))) return;
+            && notes.equals(preferences.getString("notes", null))) {
+            if (force) {
+                AppWidgetManager manager = AppWidgetManager.getInstance(context);
+                refresh(context, manager, manager.getAppWidgetIds(new ComponentName(context, NoteWidgetProvider.class)));
+            }
+            return;
+        }
         published = false;
         // 在插件工作线程原子替换一份摘要，组件本身不存副本，也不持有同步凭据。
         boolean written = preferences.edit().putString("owner", owner).putString("locale", locale)
@@ -163,8 +169,8 @@ public class NoteWidgetProvider extends AppWidgetProvider {
                 progress = note.optString("progress");
             }
             // 透明布局不加载底纸，避免依赖启动器是否支持给已有背景着透明色。
-            if (transparent) {
-                WidgetLettering style = new WidgetLettering(note);
+            WidgetLettering style = transparent ? new WidgetLettering(note) : null;
+            if (style != null) {
                 views.setInt(R.id.widget_frame, "setBackgroundResource",
                     style.border == 0 ? android.R.color.transparent : style.border);
                 style.draw(views, R.id.widget_title_slot, title, 15, 1, Paint.FAKE_BOLD_TEXT_FLAG, style.ink);
@@ -190,6 +196,12 @@ public class NoteWidgetProvider extends AppWidgetProvider {
                 store(context).edit().putString("binding." + id, binding).apply();
             }
             boolean todo = note != null && note.has("tasks");
+            views.setViewVisibility(R.id.widget_refresh, note == null ? View.GONE : View.VISIBLE);
+            if (note != null) {
+                views.setImageViewBitmap(R.id.widget_refresh, WidgetLettering.refreshIcon(style));
+                views.setContentDescription(R.id.widget_refresh, context.getString(R.string.widget_refresh));
+                views.setOnClickPendingIntent(R.id.widget_refresh, action(context, id, "refresh", binding));
+            }
             views.setViewVisibility(R.id.widget_add, todo ? View.VISIBLE : View.GONE);
             views.setViewVisibility(R.id.widget_sort, todo ? View.VISIBLE : View.GONE);
             views.setViewVisibility(R.id.widget_content_slot, todo ? View.GONE : View.VISIBLE);

@@ -3,6 +3,7 @@ import type { TaskChange } from './home'
 import type { DeviceLibrary, Library, LocalNote, NoteDraft, SyncSettings } from './library'
 import { capacitor } from '@h-ai/capacitor'
 import { platformConfigUrlSchema } from 'ai-ask-contract'
+import { i18n } from 'ai-ask-shared/i18n'
 import { mergeNoteFields } from 'ai-ask-shared/note-sync'
 import { mergePlatformConfigRows, recordPlatformConfigChanges } from 'ai-ask-shared/platform-config-sync'
 import { watchSyncChanges } from 'ai-ask-shared/sync-watch'
@@ -68,7 +69,7 @@ export class Workspace {
   async initialize(widgetOnly = false): Promise<void> {
     getData(await capacitor.init())
     await this.loadDevice()
-    // 任务窗只处理已绑定的本机数据，账号和网络同步由主程序管理。
+    // 任务窗先核对本机归属。只有主程序未运行且用户触发同步时才临时使用凭据。
     if (widgetOnly) {
       this.ready = true
       return
@@ -77,13 +78,17 @@ export class Workspace {
     if (!this.data.account && await this.cloud.hasCredentials())
       await this.cloud.clearCredentials()
 
-    if (this.data.account) {
-      if (!this.data.server || !await this.cloud.hasCredentials()) {
-        await this.commit(device => ({ ...device, account: null }))
-        this.syncError = errorText(new AppError('android.sync.sessionExpired'), 'android.sync.syncFailed')
-      }
-    }
+    if (this.data.account && (!this.data.server || !await this.cloud.hasCredentials()))
+      await this.expireSession(this.scope)
     this.ready = true
+  }
+
+  private async expireSession(scope: string | null) {
+    await this.commit((device) => {
+      this.verifyScope(device, scope)
+      return { ...device, account: null }
+    })
+    this.syncError = i18n.t('android.sync.sessionExpired')
   }
 
   private queueWrite(action: () => Promise<void>): Promise<void> {
@@ -96,6 +101,37 @@ export class Workspace {
   async refreshFromDevice() {
     await this.queueWrite(() => this.loadDevice())
     this.scheduleSync(true)
+  }
+
+  /**
+   * 在持有账号会话的窗口中完成一次组件同步。只读本机的任务窗不保留云端会话。
+   * @param owner - 组件绑定的非空账号归属
+   * @param uploadOnly - 保存后仅补传尚未同步的便签
+   * @throws 同步失败或账号切换时拒绝进入编辑
+   * @example await workspace.syncForWidget(target.owner)
+   */
+  async syncForWidget(owner: string, uploadOnly = false) {
+    if (!owner || !this.ready || this.scope !== owner)
+      throw new AppError('android.sync.accountChanged')
+    const refresh = async (cloud: CloudService) => {
+      // 排在登录、退出和在途同步之后，按点击后的本机快照重新核对归属。
+      await this.queueWrite(() => this.loadDevice())
+      this.verifyScope(this.data, owner)
+      // 主程序收到组件保存通知时可能已经完成上传。手动刷新与编辑前仍要重新拉取。
+      if (uploadOnly && !this.library.notes.some(note => note.dirty))
+        return
+      if (!await cloud.hasCredentials()) {
+        await this.expireSession(owner)
+        throw new AppError('android.sync.sessionExpired')
+      }
+      const synced = await this.synchronize(cloud)
+      if (!this.account)
+        throw new AppError('android.sync.sessionExpired')
+      this.verifyScope(this.data, owner)
+      if (!synced)
+        throw new AppError('android.notes.widgetSyncFailed')
+    }
+    return this.cloud ? this.queueCloud(refresh) : refresh(new CloudService())
   }
 
   private commit(change: (device: DeviceLibrary) => DeviceLibrary): Promise<void> {
@@ -316,41 +352,46 @@ export class Workspace {
     return watchSyncChanges(changed => this.scheduleSync(changed), this.cloud.watcher(this.syncSettings, this.account.userId), capacitor.isNative() ? wake : undefined)
   }
 
+  /** 仅在已核对账号且便签合并落盘后返回成功。平台配置的独立错误保留在同步页。 */
+  private async synchronize(cloud: CloudService) {
+    const account = this.data.account
+    if (!account)
+      return false
+    const scope = this.scope
+    const snapshot = this.library
+    this.syncing = true
+    try {
+      const result = await cloud.synchronize(this.syncSettings, account, snapshot)
+      await this.commit((device) => {
+        this.verifyScope(device, scope)
+        return updateLibrary(device, library => ({
+          notes: mergeSyncedNotes(library.notes, result.notes, account.userId, snapshot.notes),
+          platformConfig: result.platforms ? mergePlatformConfigRows(library.platformConfig, result.platforms, snapshot.platformConfig.rows) : library.platformConfig,
+          syncedAt: Date.now(),
+        }))
+      })
+      this.syncError = result.platformError
+      return true
+    }
+    catch (error) {
+      this.syncError = errorText(error, 'android.sync.syncFailed')
+      // 刷新令牌明确失效时，框架已清除凭据。离线失败继续保留当前账号资料。
+      if (!await cloud.hasCredentials().catch(() => true))
+        await this.expireSession(scope).catch(() => {})
+      return false
+    }
+    finally {
+      this.syncing = false
+    }
+  }
+
   /** 同一时间仅运行一次云同步。失败保留脏记录，下次启动或联网时再次发送。 */
   sync(): Promise<void> {
     if (this.syncJob)
       return this.syncJob
     this.syncJob = this.queueCloud(async (cloud) => {
       this.syncAfterWrite = false
-      const account = this.data.account
-      if (!account)
-        return
-      const scope = this.scope
-      const snapshot = this.library
-      this.syncing = true
-      try {
-        const result = await cloud.synchronize(this.syncSettings, account, snapshot)
-        await this.commit((device) => {
-          this.verifyScope(device, scope)
-          return updateLibrary(device, library => ({
-            notes: mergeSyncedNotes(library.notes, result.notes, account.userId, snapshot.notes),
-            platformConfig: result.platforms ? mergePlatformConfigRows(library.platformConfig, result.platforms, snapshot.platformConfig.rows) : library.platformConfig,
-            syncedAt: Date.now(),
-          }))
-        })
-        this.syncError = result.platformError
-      }
-      catch (error) {
-        this.syncError = errorText(error, 'android.sync.syncFailed')
-        // 刷新令牌明确失效时，框架已清除凭据。离线失败继续保留当前账号资料。
-        if (!await cloud.hasCredentials().catch(() => true)) {
-          await this.commit(device => ({ ...device, account: null })).catch(() => {})
-          this.syncError = errorText(new AppError('android.sync.sessionExpired'), 'android.sync.syncFailed')
-        }
-      }
-      finally {
-        this.syncing = false
-      }
+      await this.synchronize(cloud)
     }).finally(() => {
       this.syncJob = undefined
       if (this.syncAfterWrite && this.canAutoSync())

@@ -627,6 +627,7 @@
       "connect": "Sign in to sync",
       "changed": "This list changed. Check it and try again.",
       "widgetError": "Could not refresh home widgets. Reopen the app to retry.",
+      "widgetSyncFailed": "Couldn't sync this note. Check your connection and try again.",
       "addTask": "Add task",
       "task": "Task name",
       "confirmTask": "Delete this task?",

@@ -71,7 +71,21 @@ final class WidgetLettering {
         views.setImageViewBitmap(R.id.widget_add, icon(add));
     }
 
+    static Bitmap refreshIcon(WidgetLettering style) {
+        Path refresh = new Path();
+        refresh.addArc(4, 4, 20, 20, 0, 320);
+        refresh.lineTo(19, 7);
+        refresh.moveTo(19, 2);
+        refresh.lineTo(19, 7);
+        refresh.lineTo(14, 7);
+        return style == null ? icon(refresh, 0xFF245245, Color.TRANSPARENT) : style.icon(refresh);
+    }
+
     private Bitmap icon(Path path) {
+        return icon(path, ink, outline);
+    }
+
+    private static Bitmap icon(Path path, int ink, int outline) {
         Bitmap image = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(image);
         canvas.scale(3, 3);

@@ -15,6 +15,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.widget.Toast;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -60,8 +61,15 @@ public class NoteWidgetsPlugin extends Plugin {
             call.reject("Not a widget task window");
             return;
         }
+        boolean refreshed = call.getBoolean("refreshed", false);
         call.resolve();
-        activity.runOnUiThread(activity::finishAndRemoveTask);
+        activity.runOnUiThread(() -> {
+            if (refreshed) {
+                Toast.makeText(activity, NoteWidgetProvider.localized(activity).getString(R.string.widget_refreshed),
+                    Toast.LENGTH_SHORT).show();
+            }
+            activity.finishAndRemoveTask();
+        });
     }
 
     @Override
@@ -135,7 +143,7 @@ public class NoteWidgetsPlugin extends Plugin {
         }
         try {
             WorkspaceStoragePlugin.publishWidgets(getContext(), call.getString("revision"), owner,
-                call.getString("locale", ""), call.getArray("notes").toString());
+                call.getString("locale", ""), call.getArray("notes").toString(), call.getBoolean("force", false));
             DeadlineReceiver.refresh(getContext());
             call.resolve();
         } catch (Exception error) {
@@ -151,11 +159,15 @@ public class NoteWidgetsPlugin extends Plugin {
         String command = intent.getStringExtra("command");
         boolean row = "row".equals(command);
         if (!NoteWidgetProvider.accepts(getContext(), widget, intent)
-                || (editor ? !row && !"add".equals(command) : !"open".equals(command))) {
+                || (editor ? !row && !"add".equals(command) && !"refresh".equals(command) : !"open".equals(command))) {
             if (editor) getActivity().finish();
             return;
         }
         JSONObject note = NoteWidgetProvider.selected(getContext(), widget);
+        if (editor && note == null) {
+            getActivity().finish();
+            return;
+        }
         long version = row ? intent.getLongExtra("version", -1) : note == null ? -1 : note.optLong("version");
         JSObject target = new JSObject();
         target.put("action", row ? (intent.getBooleanExtra("toggle", false) ? "toggle" : "edit") : command);

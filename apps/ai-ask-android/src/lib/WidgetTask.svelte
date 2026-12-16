@@ -11,7 +11,7 @@
   import { errorText } from './cloud'
   import { NoteWidgets } from './native'
 
-  const { request, workspace, close }: { request: WidgetTarget, workspace: Workspace, close: () => void } = $props()
+  const { request, workspace, close }: { request: WidgetTarget, workspace: Workspace, close: () => void | Promise<void> } = $props()
   const t = i18n.t
   const target = untrack(() => request)
   const note = untrack((): LocalNote | undefined => workspace.library.notes.find(item => item.id === target.id && item.deleted_at === null))
@@ -47,7 +47,7 @@
     if (confirming)
       confirming = false
     else
-      close()
+      void close()
   }
 
   async function save(continueEditing = false) {
@@ -83,7 +83,7 @@
           return
         }
       }
-      close()
+      await close()
     }
     catch (cause) {
       error = errorText(cause, 'android.saveFailed')

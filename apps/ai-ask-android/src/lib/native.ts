@@ -17,8 +17,8 @@ export interface WidgetTarget {
   id: string
   /** 组件中实际展示的版本。 */
   version: number
-  /** 显示详情或操作单个任务。 */
-  action: 'open' | 'edit' | 'add' | 'toggle'
+  /** 显示详情、刷新组件或操作单个任务。 */
+  action: 'open' | 'refresh' | 'edit' | 'add' | 'toggle'
   /** 未排序的任务位置。 */
   index: number
   /** 组件中用户点击的原始勾选状态。 */
@@ -29,12 +29,12 @@ export interface WidgetTarget {
 export const NoteWidgets = registerPlugin<{
   pin: (options: { owner: string, id: string }) => Promise<void>
   reminders: () => Promise<{ enabled: boolean }>
-  publish: (snapshot: { revision: string, owner: string, locale: string, notes: ReturnType<typeof notePreviews> }) => Promise<void>
+  publish: (snapshot: { revision: string, owner: string, locale: string, notes: ReturnType<typeof notePreviews>, force?: boolean }) => Promise<void>
   addListener: <T extends 'openNote' | 'syncTick'>(event: T, handle: T extends 'openNote' ? (target: WidgetTarget) => void : () => void) => Promise<PluginListenerHandle>
   scheduleCheck: (options: { delayMs: number }) => Promise<void>
   shortcutPermission: () => Promise<{ xiaomi: boolean, confirmed: boolean }>
   shortcutSettings: () => Promise<void>
-  closeTask: () => Promise<void>
+  closeTask: (options?: { refreshed: boolean }) => Promise<void>
 }>('NoteWidgets')
 
 /** 独立网页视图的位置按宿主可视宽度换算。 @example ModelPage.hide() */

@@ -8,6 +8,7 @@
   import { NoteWidgets } from '$lib/native'
   import NotesPage from '$lib/NotesPage.svelte'
   import { loadLanguage, publishWidgets, watchWorkspace } from '$lib/widgetBridge'
+  import { hostWidgetSync } from '$lib/widgetSync'
   import { Workspace } from '$lib/workspace.svelte'
   import { App as NativeApp } from '@capacitor/app'
   import { capacitor } from '@h-ai/capacitor'
@@ -113,12 +114,13 @@
   })
 
   onMount(() => {
-    void initialize()
+    const stop = hostWidgetSync(workspace, initialize)
     const handles: Promise<PluginListenerHandle>[] = []
     if (capacitor.isNative()) {
       handles.push(NativeApp.addListener('backButton', goBack))
     }
     return () => {
+      stop?.()
       void Promise.allSettled(handles.map(async handle => (await handle).remove()))
     }
   })
