@@ -578,8 +578,7 @@
     "navigation": "アプリのナビゲーション",
     "tabs": {
       "models": "モデル",
-      "notes": "メモ",
-      "sync": "同期"
+      "notes": "メモ"
     },
     "loading": "ワークスペースを開いています…",
     "loadFailed": "ローカルのワークスペースを開けませんでした。再試行してください。",
@@ -589,6 +588,14 @@
     "retry": "再試行",
     "cancel": "キャンセル",
     "language": "アプリの言語",
+    "update": {
+      "title": "AI Ask について",
+      "installed": "{version}（ビルド {build}）",
+      "readFailed": "インストール済みのバージョンを取得できません。再試行してください。",
+      "downloadHint": "ブラウザで APK をダウンロードし、ファイルを開いて画面の案内に従ってインストールしてください。",
+      "releases": "GitHub のリリースページを開く",
+      "openFailed": "ブラウザを開けません。利用可能なブラウザがあるか確認してください。"
+    },
     "models": {
       "title": "モデルプラットフォーム",
       "manage": "プラットフォームの管理",
@@ -676,6 +683,7 @@
       "slate": "スレート"
     },
     "sync": {
+      "label": "同期",
       "connected": "ログイン済み",
       "pending": "{count} 件の同期待ち",
       "last": "最終同期 {time}",

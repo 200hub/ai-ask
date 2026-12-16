@@ -2,17 +2,17 @@
   import type { PluginListenerHandle } from '@capacitor/core'
   import type { Locale } from 'ai-ask-shared/i18n'
   import { errorText, getData } from '$lib/cloud'
-  import CloudSettings from '$lib/CloudSettings.svelte'
   import { MOBILE } from '$lib/constants'
   import ModelPlatforms from '$lib/ModelPlatforms.svelte'
   import { NoteWidgets } from '$lib/native'
   import NotesPage from '$lib/NotesPage.svelte'
+  import SettingsPage from '$lib/SettingsPage.svelte'
   import { loadLanguage, publishWidgets, watchWorkspace } from '$lib/widgetBridge'
   import { hostWidgetSync } from '$lib/widgetSync'
   import { Workspace } from '$lib/workspace.svelte'
   import { App as NativeApp } from '@capacitor/app'
   import { capacitor } from '@h-ai/capacitor'
-  import { Cloud, CloudAlert, Layers3, LayoutGrid, NotebookPen, RefreshCw } from '@lucide/svelte'
+  import { Cloud, CloudAlert, Layers3, LayoutGrid, NotebookPen, RefreshCw, Settings } from '@lucide/svelte'
   import { i18n } from 'ai-ask-shared/i18n'
   import { onMount, untrack } from 'svelte'
 
@@ -21,7 +21,7 @@
   const tabs = [
     { id: 'notes', label: 'android.tabs.notes', icon: NotebookPen },
     { id: 'models', label: 'android.tabs.models', icon: Layers3 },
-    { id: 'sync', label: 'android.tabs.sync', icon: Cloud },
+    { id: 'settings', label: 'settings.title', icon: Settings },
   ] as const
   let tab = $state<(typeof tabs)[number]['id']>('notes')
   let loadError = $state('')
@@ -137,13 +137,13 @@
         </button>
       {/if}
       {#if workspace.account}
-        <button type='button' class='brand-status' class:warn={workspace.syncError} onclick={() => navigate('sync')} aria-label={t('android.tabs.sync')}>
+        <button type='button' class='brand-status' class:warn={workspace.syncError} onclick={() => navigate('settings')} aria-label={t('android.sync.label')}>
           {#if workspace.syncError}
             <CloudAlert size={17} /><span>{t('desktopNotes.sync.autoSyncError')}</span>
           {:else if workspace.syncing}
             <RefreshCw size={16} /><span>{t('desktopNotes.sync.syncing')}</span>
           {:else}
-            <Cloud size={17} /><span>{t('android.tabs.sync')}</span>
+            <Cloud size={17} /><span>{t('android.sync.label')}</span>
           {/if}
         </button>
       {/if}
@@ -160,9 +160,9 @@
       <ModelPlatforms {workspace} bind:this={models} />
     {:else if tab === 'notes'}
       {#if widgetError}<p class='notice error' role='alert'>{t('android.notes.widgetError')}</p>{/if}
-      <NotesPage bind:this={notesPage} {workspace} bind:noteId onsync={() => navigate('sync')} />
+      <NotesPage bind:this={notesPage} {workspace} bind:noteId onsync={() => navigate('settings')} />
     {:else}
-      <CloudSettings {workspace} {setLocale} />
+      <SettingsPage {workspace} {setLocale} />
     {/if}
   </main>
 

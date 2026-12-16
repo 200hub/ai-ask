@@ -578,8 +578,7 @@
     "navigation": "应用导航",
     "tabs": {
       "models": "模型",
-      "notes": "便签",
-      "sync": "同步"
+      "notes": "便签"
     },
     "loading": "正在打开工作区…",
     "loadFailed": "无法打开本机工作区。请重试。",
@@ -589,6 +588,14 @@
     "retry": "重试",
     "cancel": "取消",
     "language": "应用语言",
+    "update": {
+      "title": "关于 AI Ask",
+      "installed": "{version}（构建 {build}）",
+      "readFailed": "无法读取已安装的版本，请重试。",
+      "downloadHint": "请在浏览器下载 APK，下载完成后打开文件，按系统提示安装。",
+      "releases": "打开 GitHub 发布页",
+      "openFailed": "无法打开浏览器，请检查浏览器是否可用。"
+    },
     "models": {
       "title": "模型平台",
       "manage": "管理平台",
@@ -676,6 +683,7 @@
       "slate": "石板灰"
     },
     "sync": {
+      "label": "同步",
       "connected": "账号已登录",
       "pending": "{count} 项待同步",
       "last": "上次同步 {time}",

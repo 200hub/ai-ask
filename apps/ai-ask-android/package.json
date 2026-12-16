@@ -24,11 +24,13 @@
     "@lucide/svelte": "^1.72.0",
     "ai-ask-contract": "workspace:*",
     "ai-ask-shared": "workspace:*",
+    "semver": "7.8.6",
     "svelte": "^5.57.3"
   },
   "devDependencies": {
     "@capacitor/cli": "8.6.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@types/semver": "^7.8.0",
     "svelte-check": "^4.7.8",
     "typescript": "~6.0.3",
     "vite": "^8.3.8",

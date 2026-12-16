@@ -352,7 +352,7 @@ export class Workspace {
     return watchSyncChanges(changed => this.scheduleSync(changed), this.cloud.watcher(this.syncSettings, this.account.userId), capacitor.isNative() ? wake : undefined)
   }
 
-  /** 仅在已核对账号且便签合并落盘后返回成功。平台配置的独立错误保留在同步页。 */
+  /** 仅在已核对账号且便签合并落盘后返回成功。平台配置的独立错误保留在设置页。 */
   private async synchronize(cloud: CloudService) {
     const account = this.data.account
     if (!account)

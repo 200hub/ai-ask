@@ -229,7 +229,7 @@ div.model-viewport { display: flex; flex-wrap: wrap; justify-content: center; al
 .sync-status { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 12px; padding: 15px; margin-bottom: 12px; }
 .sync-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 13px; color: var(--accent); background: var(--accent-soft); }
 .sync-account span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
-.sync-status .primary, .last-synced, .status-label { grid-column: 1 / -1; }
+.sync-status .full-width, .last-synced, .status-label { grid-column: 1 / -1; }
 .status-label { color: var(--accent); font-size: 13px; }
 .form-title { display: flex; align-items: center; gap: 7px; }
 

@@ -6,6 +6,7 @@
   import { passwordResetErrorKey, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
   import { errorText } from './cloud'
   import { MOBILE } from './constants'
+  import VersionInfo from './VersionInfo.svelte'
 
   const { workspace, setLocale }: { workspace: Workspace, setLocale: (locale: Locale) => Promise<void> } = $props()
   const t = i18n.t
@@ -64,8 +65,8 @@
   }
 </script>
 
-<section class='sync-page' aria-labelledby='sync-title'>
-  <div class='section-heading'><h1 id='sync-title'>{t('android.tabs.sync')}</h1></div>
+<section aria-labelledby='settings-title'>
+  <div class='section-heading'><h1 id='settings-title'>{t('settings.title')}</h1></div>
   {#if error}<p class='notice error' role='alert'>{error}</p>{/if}
   {#if feedback}<p class='notice' role='status'>{feedback}</p>{/if}
   {#if workspace.syncError}<p class='notice error' role='alert'>{workspace.syncError}</p>{/if}
@@ -84,6 +85,7 @@
         <p class='last-synced'>{i18n.format('android.sync.last', { time: new Intl.DateTimeFormat(i18n.locale.get(), { dateStyle: 'short', timeStyle: 'short' }).format(workspace.library.syncedAt) })}</p>
       {/if}
       <button type='button' class='primary full-width' disabled={workspace.syncing || busy} onclick={() => { void workspace.sync() }}><RefreshCw size={18} />{t(workspace.syncing ? 'android.sync.syncing' : 'android.sync.now')}</button>
+      <button type='button' class='secondary full-width' disabled={busy} onclick={() => run(() => workspace.signOut(), 'android.sync.signOutFailed')}><LogOut size={18} />{t('android.sync.signOut')}</button>
     </div>
   {/if}
 
@@ -92,18 +94,20 @@
       event.preventDefault()
       void authenticate()
     }}>
-      <h2 class='form-title'><Cloud size={20} />{t(authLabel)}</h2>
+      <h2 class='form-title'><Cloud size={20} />{t('desktopNotes.sync.title')}</h2>
       <p class='field-help'>{t('android.sync.localImport')}</p>
       <label>{t('android.sync.email')}<input type='email' required bind:this={emailInput} bind:value={email} autocomplete='username' autocapitalize='off' disabled={busy} /></label>
       <label>{t('android.sync.password')}<input type='password' required bind:value={password} minlength={register ? MOBILE.passwordMin : undefined} maxlength={MOBILE.passwordMax} autocomplete={register ? 'new-password' : 'current-password'} /></label>
       <button class='primary' disabled={busy || !workspace.server}>{t(authLabel)}</button>
-      {#if !register}
-        <button type='button' class='text-button' onclick={requestReset} disabled={busy || !workspace.server}>{t('desktopNotes.auth.forgotPassword')}</button>
-      {/if}
-      <button type='button' class='text-button' disabled={busy} onclick={() => {
-        register = !register
-        error = ''
-      }}>{t(register ? 'android.sync.useExisting' : 'android.sync.createAccount')}</button>
+      <div class='auth-actions'>
+        {#if !register}
+          <button type='button' class='text-button' onclick={requestReset} disabled={busy || !workspace.server}>{t('desktopNotes.auth.forgotPassword')}</button>
+        {/if}
+        <button type='button' class='text-button' disabled={busy} onclick={() => {
+          register = !register
+          error = ''
+        }}>{t(register ? 'android.sync.useExisting' : 'android.sync.createAccount')}</button>
+      </div>
     </form>
   {/if}
 
@@ -119,8 +123,13 @@
         {/each}
       </select>
     </label>
-    {#if workspace.account}
-      <button type='button' class='secondary' disabled={busy} onclick={() => run(() => workspace.signOut(), 'android.sync.signOutFailed')}><LogOut size={18} />{t('android.sync.signOut')}</button>
-    {/if}
   </div>
+
+  <VersionInfo />
 </section>
+
+<style>
+  .auth-actions { display: flex; flex-wrap: wrap; column-gap: 16px; }
+  .auth-actions button { flex: 1 0 auto; max-width: 100%; font-size: 14px; }
+  label .form-title { font-size: 17px; font-weight: 700; }
+</style>

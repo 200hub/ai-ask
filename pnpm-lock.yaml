@@ -269,6 +269,9 @@ importers:
       ai-ask-shared:
         specifier: workspace:*
         version: link:../../packages/ai-ask-shared
+      semver:
+        specifier: 7.8.6
+        version: 7.8.6
       svelte:
         specifier: ^5.57.3
         version: 5.57.3(@typescript-eslint/types@8.58.1)
@@ -279,6 +282,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.3.1
         version: 7.3.1(svelte@5.57.3(@typescript-eslint/types@8.58.1))(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))
+      '@types/semver':
+        specifier: ^7.8.0
+        version: 7.8.0
       svelte-check:
         specifier: ^4.7.8
         version: 4.7.8(picomatch@4.0.7)(svelte@5.57.3(@typescript-eslint/types@8.58.1))(typescript@6.0.3)
@@ -2301,6 +2307,9 @@ packages:
 
   '@types/raf@3.4.3':
     resolution: {integrity: sha512-c4YAvMedbPZ5tEyxzQdMoOhhJ4RD3rngZIdwC2/qDN3d7JpEhB6fiBRKVY1lg5B7Wk+uPBjn5f39j1/2MY1oOw==}
+
+  '@types/semver@7.8.0':
+    resolution: {integrity: sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ==}
 
   '@types/slice-ansi@4.0.0':
     resolution: {integrity: sha512-+OpjSaq85gvlZAYINyzKpLeiFkSC4EsC6IIiT6v6TLSU5k5U83fHGj9Lel8oKEXM0HqgrMVCjXPDPVICtxF7EQ==}
@@ -8072,6 +8081,8 @@ snapshots:
 
   '@types/raf@3.4.3':
     optional: true
+
+  '@types/semver@7.8.0': {}
 
   '@types/slice-ansi@4.0.0': {}
 

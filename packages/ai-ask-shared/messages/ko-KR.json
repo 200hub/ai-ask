@@ -578,8 +578,7 @@
     "navigation": "앱 탐색",
     "tabs": {
       "models": "모델",
-      "notes": "메모",
-      "sync": "동기화"
+      "notes": "메모"
     },
     "loading": "작업 공간을 여는 중…",
     "loadFailed": "로컬 작업 공간을 열지 못했습니다. 다시 시도하세요.",
@@ -589,6 +588,14 @@
     "retry": "다시 시도",
     "cancel": "취소",
     "language": "앱 언어",
+    "update": {
+      "title": "AI Ask 정보",
+      "installed": "{version} (빌드 {build})",
+      "readFailed": "설치된 버전을 확인할 수 없습니다. 다시 시도하세요.",
+      "downloadHint": "브라우저에서 APK를 다운로드한 다음 파일을 열고 안내에 따라 설치하세요.",
+      "releases": "GitHub 릴리스 페이지 열기",
+      "openFailed": "브라우저를 열 수 없습니다. 사용 가능한 브라우저가 있는지 확인하세요."
+    },
     "models": {
       "title": "모델 플랫폼",
       "manage": "플랫폼 관리",
@@ -676,6 +683,7 @@
       "slate": "회색"
     },
     "sync": {
+      "label": "동기화",
       "connected": "로그인됨",
       "pending": "{count}개 동기화 대기 중",
       "last": "마지막 동기화 {time}",

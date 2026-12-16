@@ -578,8 +578,7 @@
     "navigation": "App navigation",
     "tabs": {
       "models": "Models",
-      "notes": "Notes",
-      "sync": "Sync"
+      "notes": "Notes"
     },
     "loading": "Opening workspace…",
     "loadFailed": "Could not open the local workspace. Try again.",
@@ -589,6 +588,14 @@
     "retry": "Try again",
     "cancel": "Cancel",
     "language": "App language",
+    "update": {
+      "title": "About AI Ask",
+      "installed": "{version} (build {build})",
+      "readFailed": "Could not read the installed version. Try again.",
+      "downloadHint": "Download the APK in your browser, then open the file and follow the installation prompts.",
+      "releases": "Open GitHub Releases",
+      "openFailed": "Could not open the browser. Check that a browser is available."
+    },
     "models": {
       "title": "Model platforms",
       "manage": "Manage platforms",
@@ -676,6 +683,7 @@
       "slate": "Slate"
     },
     "sync": {
+      "label": "Sync",
       "connected": "Signed in",
       "pending": "{count} pending",
       "last": "Last synced {time}",
