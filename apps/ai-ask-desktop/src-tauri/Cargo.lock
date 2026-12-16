@@ -52,7 +52,7 @@ dependencies = [
 
 [[package]]
 name = "ai-ask"
-version = "0.0.1-beta.25"
+version = "0.0.1-beta.26"
 dependencies = [
  "accessibility",
  "anyhow",
