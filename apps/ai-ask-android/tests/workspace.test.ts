@@ -22,6 +22,7 @@ const local: DeviceLibrary = { provider: 'hai', server: 'https://sync.example.te
 
 beforeEach(() => {
   vi.restoreAllMocks()
+  vi.mocked(writeDevice).mockClear()
   vi.mocked(readDevice).mockResolvedValue(attachAccount({ ...local, local: { ...emptyLibrary, notes: [original] } }, account))
   vi.spyOn(CloudService.prototype, 'hasCredentials').mockResolvedValue(true)
 })
@@ -64,6 +65,31 @@ it('saves a tap immediately, queues sync and rejects stale or foreign taps', asy
   expect(schedule).toHaveBeenCalledWith(true)
   await expect(workspace.toggleTask(opened, 0, workspace.scope)).rejects.toThrow('android.notes.changed')
   expect(workspace.library.notes).toHaveLength(1)
+})
+
+it('refreshes a widget after an app toggle and adds an unchecked task without opening a cloud session', async () => {
+  const widget = new Workspace()
+  await widget.initialize(true)
+  const previous = widget.library.notes[0]
+  const checked = { ...previous, content: '- [x] 原始任务', updated_at: previous.updated_at + 1 }
+  vi.mocked(readDevice).mockResolvedValue(attachAccount({ ...local, local: { ...emptyLibrary, notes: [checked] } }, account))
+  await widget.refreshFromDevice()
+  await expect(widget.toggleTask(previous, 0, widget.scope)).rejects.toThrow('android.notes.changed')
+  await widget.changeTask(widget.library.notes[0], { action: 'add', text: '桌面新增' }, widget.scope)
+  expect(widget.library.notes[0].content).toBe('- [x] 原始任务\n- [ ] 桌面新增')
+  expect(CloudService.prototype.hasCredentials).not.toHaveBeenCalled()
+})
+
+it('does not replay an old widget click on another row after a concurrent reordering', async () => {
+  const widget = new Workspace()
+  await widget.initialize(true)
+  const previous = widget.library.notes[0]
+  const newer = { ...previous, content: '- [ ] 另一条\n- [x] 原始任务', updated_at: previous.updated_at + 1 }
+  vi.mocked(readDevice).mockResolvedValue(attachAccount({ ...local, local: { ...emptyLibrary, notes: [newer] } }, account))
+  vi.mocked(writeDevice).mockRejectedValueOnce({ code: 'STALE_WORKSPACE' })
+  await expect(widget.toggleTask(previous, 0, widget.scope)).rejects.toThrow('android.notes.changed')
+  expect(widget.library.notes[0].content).toBe(newer.content)
+  expect(writeDevice).toHaveBeenCalledOnce()
 })
 
 it('adds, edits and removes just the requested widget task and rejects stale actions', async () => {

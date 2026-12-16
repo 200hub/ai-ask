@@ -57,14 +57,23 @@ export class Workspace {
 
   get library() { return currentLibrary(this.data) }
 
-  async initialize(): Promise<void> {
-    getData(await capacitor.init())
-    this.cloud ??= new CloudService()
+  private async loadDevice() {
     const stored = await readDevice()
     // 本机保存的服务信息只用于隔离账号，不能决定凭据的发送地址。
     const sameService = stored?.server === defaultSettings.server && stored.provider === defaultSettings.provider
     if (stored)
       this.data = { ...stored, ...defaultSettings, account: sameService ? stored.account : null }
+  }
+
+  async initialize(widgetOnly = false): Promise<void> {
+    getData(await capacitor.init())
+    await this.loadDevice()
+    // 任务窗只处理已绑定的本机数据，账号和网络同步由主程序管理。
+    if (widgetOnly) {
+      this.ready = true
+      return
+    }
+    this.cloud ??= new CloudService()
     if (!this.data.account && await this.cloud.hasCredentials())
       await this.cloud.clearCredentials()
 
@@ -77,14 +86,39 @@ export class Workspace {
     this.ready = true
   }
 
-  private commit(change: (device: DeviceLibrary) => DeviceLibrary): Promise<void> {
-    const next = this.writes.then(async () => {
-      const data = change(this.data)
-      await writeDevice(data)
-      this.data = data
-    })
+  private queueWrite(action: () => Promise<void>): Promise<void> {
+    const next = this.writes.then(action)
     this.writes = next.catch(() => {})
     return next
+  }
+
+  /** 其他窗口已提交。排在本窗口进行中的事务后面读取，不回写旧快照。 */
+  async refreshFromDevice() {
+    await this.queueWrite(() => this.loadDevice())
+    this.scheduleSync(true)
+  }
+
+  private commit(change: (device: DeviceLibrary) => DeviceLibrary): Promise<void> {
+    return this.queueWrite(async () => {
+      const scope = this.scope
+      for (let attempt = 0; ; attempt++) {
+        this.verifyScope(this.data, scope)
+        const data = change(this.data)
+        try {
+          await writeDevice(data)
+          this.data = data
+          return
+        }
+        catch (error) {
+          if ((error as { code?: string })?.code !== 'STALE_WORKSPACE')
+            throw error
+          // 另一窗口先提交时，基于最新内容重做原操作并重新核对归属和版本。
+          await this.loadDevice()
+          if (attempt >= 2)
+            throw new AppError('android.notes.changed')
+        }
+      }
+    })
   }
 
   private queueCloud<T>(action: (cloud: CloudService) => Promise<T>): Promise<T> {
@@ -124,7 +158,7 @@ export class Workspace {
       this.verifyScope(device, scope)
       return updateLibrary(device, (library) => {
         const current = library.notes.find(note => note.id === opened.id)
-        if (current?.deleted_at !== null || current.content !== opened.content)
+        if (current?.deleted_at !== null || current.updated_at !== opened.updated_at || current.content !== opened.content)
           throw new AppError('android.notes.changed')
         const updated = {
           ...current,
@@ -253,7 +287,7 @@ export class Workspace {
   }
 
   private canAutoSync() {
-    return this.ready && this.account && navigator.onLine !== false
+    return this.ready && this.cloud && this.account && navigator.onLine !== false
   }
 
   scheduleSync(afterWrite = false) {

@@ -4,8 +4,9 @@ import { registerPlugin } from '@capacitor/core'
 
 /** 读写 Android 私有目录中的工作区。 */
 export const WorkspaceStorage = registerPlugin<{
-  read: () => Promise<{ data?: string }>
-  save: (snapshot: { data: string }) => Promise<void>
+  read: () => Promise<{ data?: string, revision: string }>
+  save: (snapshot: { data: string, revision: string }) => Promise<{ revision: string }>
+  addListener: (event: 'changed', handle: () => void) => Promise<PluginListenerHandle>
 }>('WorkspaceStorage')
 
 /** 仅当前工作区可响应的组件点击。 @example { owner: '', id: 'example' } */
@@ -20,13 +21,15 @@ export interface WidgetTarget {
   action: 'open' | 'edit' | 'add' | 'toggle'
   /** 未排序的任务位置。 */
   index: number
+  /** 组件中用户点击的原始勾选状态。 */
+  completed?: boolean
 }
 
 /** 原生组件只接收摘要，点击事件不携带正文。 @example NoteWidgets.publish({ owner: '', notes: [] }) */
 export const NoteWidgets = registerPlugin<{
   pin: (options: { owner: string, id: string }) => Promise<void>
   reminders: () => Promise<{ enabled: boolean }>
-  publish: (snapshot: { owner: string, locale: string, notes: ReturnType<typeof notePreviews> }) => Promise<void>
+  publish: (snapshot: { revision: string, owner: string, locale: string, notes: ReturnType<typeof notePreviews> }) => Promise<void>
   addListener: <T extends 'openNote' | 'syncTick'>(event: T, handle: T extends 'openNote' ? (target: WidgetTarget) => void : () => void) => Promise<PluginListenerHandle>
   scheduleCheck: (options: { delayMs: number }) => Promise<void>
   shortcutPermission: () => Promise<{ xiaomi: boolean, confirmed: boolean }>

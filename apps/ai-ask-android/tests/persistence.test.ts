@@ -21,7 +21,8 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.stubGlobal('indexedDB', { open })
   store.native = true
-  store.read.mockResolvedValue({})
+  store.read.mockResolvedValue({ revision: 'empty' })
+  store.save.mockResolvedValue({ revision: 'a:next' })
 })
 
 it('reads the verified native snapshot without reopening a broken WebView database', async () => {
@@ -40,10 +41,13 @@ it('does not replace a damaged workspace with stale IndexedDB data', async () =>
 })
 
 it('only acknowledges a native save after it succeeds', async () => {
+  await readDevice()
   store.save.mockRejectedValueOnce(new Error('full'))
   await expect(writeDevice(device)).rejects.toThrow('full')
   await writeDevice(device)
-  expect(store.save).toHaveBeenLastCalledWith({ data: JSON.stringify(device) })
+  expect(store.save).toHaveBeenLastCalledWith({ data: JSON.stringify(device), revision: 'empty' })
+  await writeDevice(device)
+  expect(store.save).toHaveBeenLastCalledWith({ data: JSON.stringify(device), revision: 'a:next' })
 })
 
 it('starts an empty native workspace without opening IndexedDB', async () => {

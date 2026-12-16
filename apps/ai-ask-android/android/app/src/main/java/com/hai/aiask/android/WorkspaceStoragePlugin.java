@@ -1,5 +1,6 @@
 package com.hai.aiask.android;
 
+import android.content.Context;
 import android.system.Os;
 import android.util.Base64;
 import com.getcapacitor.JSObject;
@@ -14,14 +15,26 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.concurrent.CopyOnWriteArraySet;
 
 /** 工作区只存于应用私有目录。切换提交位置前必须写完并校验同一版本的两份数据。 */
 @CapacitorPlugin(name = "WorkspaceStorage")
 public final class WorkspaceStoragePlugin extends Plugin {
     private static final Object LOCK = new Object();
+    private static final CopyOnWriteArraySet<WorkspaceStoragePlugin> windows = new CopyOnWriteArraySet<>();
 
-    private File directory() throws IOException {
-        File dir = new File(getContext().getNoBackupFilesDir(), "workspace-v1");
+    @Override public void load() { windows.add(this); }
+    @Override protected void handleOnDestroy() { windows.remove(this); }
+
+    // 只通知其他窗口重新读取已提交数据，不在事件里传递账号或正文。
+    private void notifyChange() {
+        for (WorkspaceStoragePlugin window : windows) {
+            if (window != this) window.notifyListeners("changed", new JSObject(), true);
+        }
+    }
+
+    private static File directory(Context context) throws IOException {
+        File dir = new File(context.getNoBackupFilesDir(), "workspace-v1");
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Workspace directory unavailable");
         return dir;
     }
@@ -76,13 +89,23 @@ public final class WorkspaceStoragePlugin extends Plugin {
         return value;
     }
 
+    static void publishWidgets(Context context, String revision, String owner, String locale,
+            String notes) throws Exception {
+        synchronized (LOCK) {
+            // 旧窗口迟到的预览不能盖掉其他窗口刚刚提交的结果。
+            if (!current(directory(context)).equals(revision)) return;
+            NoteWidgetProvider.publish(context, owner, locale, notes);
+        }
+    }
+
     @PluginMethod
     public void read(PluginCall call) {
         try {
             JSObject result = new JSObject();
             synchronized (LOCK) {
-                File dir = directory();
+                File dir = directory(getContext());
                 String pointer = current(dir);
+                result.put("revision", pointer);
                 if (!pointer.equals("empty")) {
                     String slot = pointer.substring(0, 1);
                     String expected = pointer.substring(2);
@@ -112,9 +135,15 @@ public final class WorkspaceStoragePlugin extends Plugin {
             return;
         }
         try {
+            JSObject result = new JSObject();
             synchronized (LOCK) {
-                File dir = directory();
-                String slot = current(dir).startsWith("a:") ? "b" : "a";
+                File dir = directory(getContext());
+                String previous = current(dir);
+                if (!previous.equals(call.getString("revision"))) {
+                    call.reject("Workspace changed", "STALE_WORKSPACE");
+                    return;
+                }
+                String slot = previous.startsWith("a:") ? "b" : "a";
                 byte[] data = json.getBytes(StandardCharsets.UTF_8);
                 String expected = digest(data);
                 for (String name : new String[] { slot, slot + ".mirror" }) {
@@ -122,9 +151,12 @@ public final class WorkspaceStoragePlugin extends Plugin {
                     write(file, data);
                     verify(file, expected);
                 }
-                publish(dir, slot + ":" + expected);
+                String revision = slot + ":" + expected;
+                publish(dir, revision);
+                result.put("revision", revision);
             }
-            call.resolve();
+            call.resolve(result);
+            notifyChange();
         } catch (Exception error) {
             call.reject("Cannot commit workspace");
         }

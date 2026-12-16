@@ -133,10 +133,11 @@ public class NoteWidgetsPlugin extends Plugin {
             return;
         }
         try {
-            NoteWidgetProvider.publish(getContext(), owner, call.getString("locale", ""), call.getArray("notes").toString());
+            WorkspaceStoragePlugin.publishWidgets(getContext(), call.getString("revision"), owner,
+                call.getString("locale", ""), call.getArray("notes").toString());
             DeadlineReceiver.refresh(getContext());
             call.resolve();
-        } catch (RuntimeException error) {
+        } catch (Exception error) {
             call.reject("Cannot refresh widgets");
         }
     }
@@ -154,6 +155,7 @@ public class NoteWidgetsPlugin extends Plugin {
         target.put("action", row ? (intent.getBooleanExtra("toggle", false) ? "toggle" : "edit") : command);
         target.put("version", version);
         target.put("index", intent.getIntExtra("index", -1));
+        if (row) target.put("completed", intent.getBooleanExtra("completed", false));
         target.put("owner", NoteWidgetProvider.owner(getContext()));
         target.put("id", NoteWidgetProvider.selectedId(getContext(), widget));
         notifyListeners("openNote", target, true);

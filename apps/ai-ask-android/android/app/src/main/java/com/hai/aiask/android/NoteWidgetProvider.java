@@ -136,7 +136,8 @@ public class NoteWidgetProvider extends AppWidgetProvider {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION);
         int flags = PendingIntent.FLAG_IMMUTABLE;
         if ("row".equals(name)) flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
-        return PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_UPDATE_CURRENT | flags);
+        // 重新绑定后旧行不能拿到新绑定的模板，校验值本身只放在显式 Intent 的附加字段中。
+        return PendingIntent.getActivity(context, binding.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT | flags);
     }
 
     @SuppressWarnings("deprecation")
@@ -202,14 +203,9 @@ public class NoteWidgetProvider extends AppWidgetProvider {
                 views.setContentDescription(R.id.widget_add, context.getString(R.string.widget_add));
                 views.setOnClickPendingIntent(R.id.widget_add, action(context, id, "add", binding));
                 views.setPendingIntentTemplate(R.id.widget_tasks, action(context, id, "row", binding));
-                // 按需提供可滚动的行，避免大清单一次传递所有 RemoteViews 超出系统限制。
-                Intent adapter = new Intent(context, WidgetTasksService.class)
-                    .setData(Uri.parse("ai-ask-widget://items/" + id))
-                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-                views.setRemoteAdapter(R.id.widget_tasks, adapter);
+                WidgetTasksService.bind(context, views, id, note);
             }
             manager.updateAppWidget(id, views);
-            manager.notifyAppWidgetViewDataChanged(id, R.id.widget_tasks);
         }
     }
 

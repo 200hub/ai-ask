@@ -23,7 +23,8 @@
   const item = target.action === 'add' ? undefined : items[target.index]
   const child = items[target.index + 1]
   const hasChildren = item && child && getDesktopNoteTodoDepth(child) > getDesktopNoteTodoDepth(item)
-  const valid = note?.bounds.kind === 'todo' && note.updated_at === target.version && (target.action === 'add' || item)
+  const valid = note?.bounds.kind === 'todo' && note.updated_at === target.version && scope === untrack(() => workspace.scope)
+    && (target.action === 'add' || (item && (target.completed === undefined || target.completed === item.completed)))
   let text = $state(item?.text ?? '')
   let priority = $state<DesktopNoteTodoPriority | undefined>(item?.priority)
   let deadline = $state(item?.deadline ?? '')

@@ -4,16 +4,40 @@ import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Paint;
+import android.net.Uri;
+import android.os.Build;
 import android.view.View;
 import android.widget.RemoteViews;
 import android.widget.RemoteViewsService;
 import java.util.Calendar;
 import java.util.TimeZone;
+import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** 一次只构造屏幕需要的行，点击携带原序号和版本，正文仍由工作区读取。 */
 public class WidgetTasksService extends RemoteViewsService {
+    /** 短清单随标题和进度一次提交。长清单按需取行，每次刷新都换掉启动器缓存的适配器。 */
+    @SuppressWarnings("deprecation")
+    static void bind(Context context, RemoteViews views, int widget, JSONObject note) {
+        Tasks tasks = new Tasks(context, widget);
+        tasks.load(note);
+        if (Build.VERSION.SDK_INT >= 31 && tasks.getCount() <= 24) {
+            RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder()
+                .setHasStableIds(false).setViewTypeCount(tasks.getViewTypeCount());
+            for (int i = 0; i < tasks.getCount(); i++) {
+                RemoteViews row = tasks.getViewAt(i);
+                if (row != null) items.addItem(i, row);
+            }
+            views.setRemoteAdapter(R.id.widget_tasks, items.build());
+        } else {
+            Intent adapter = new Intent(context, WidgetTasksService.class)
+                .setData(Uri.parse("ai-ask-widget://items/" + widget + "/" + UUID.randomUUID()))
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget);
+            views.setRemoteAdapter(R.id.widget_tasks, adapter);
+        }
+    }
+
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
         int widget = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
@@ -56,10 +80,13 @@ public class WidgetTasksService extends RemoteViewsService {
 
         @Override
         public void onDataSetChanged() {
+            load(NoteWidgetProvider.selected(context, widget));
+        }
+
+        private void load(JSONObject note) {
             localized = NoteWidgetProvider.localized(context);
             Calendar now = Calendar.getInstance();
             today = ordinal(now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH));
-            JSONObject note = NoteWidgetProvider.selected(context, widget);
             style = note != null && note.optBoolean("transparent") ? new WidgetLettering(note) : null;
             rows = note == null ? null : note.optJSONArray("tasks");
             version = note == null ? -1 : note.optLong("version");
@@ -112,7 +139,8 @@ public class WidgetTasksService extends RemoteViewsService {
                 row.setTextViewText(R.id.task_info, info);
                 row.setTextColor(R.id.task_info, infoColor);
             }
-            Intent edit = new Intent().putExtra("index", index).putExtra("version", version);
+            Intent edit = new Intent().putExtra("index", index).putExtra("version", version)
+                .putExtra("completed", done);
             row.setOnClickFillInIntent(R.id.task_body, edit);
             row.setOnClickFillInIntent(R.id.task_check, new Intent(edit).putExtra("toggle", true));
             return row;

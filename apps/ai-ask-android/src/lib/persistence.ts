@@ -4,6 +4,12 @@ import { MOBILE } from './constants'
 import { WorkspaceStorage } from './native'
 
 let opened: Promise<IDBDatabase> | undefined
+// 每个 WebView 只有一个工作区。沿用原生双副本指针作为版本，不改本地文件格式。
+let revision = ''
+
+export function deviceRevision() {
+  return revision
+}
 
 function database(): Promise<IDBDatabase> {
   opened ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -48,14 +54,19 @@ export async function readDevice(): Promise<DeviceLibrary | undefined> {
   if (!capacitor.isNative())
     return readBrowserDevice()
 
-  const { data } = await WorkspaceStorage.read()
-  return data === undefined ? undefined : validate(JSON.parse(data))
+  const snapshot = await WorkspaceStorage.read()
+  const device = snapshot.data === undefined ? undefined : validate(JSON.parse(snapshot.data))
+  revision = snapshot.revision
+  return device
 }
 
 /** 等待原子事务提交，页面随后才确认保存成功。 */
 export async function writeDevice(device: DeviceLibrary): Promise<void> {
-  if (capacitor.isNative())
-    return WorkspaceStorage.save({ data: JSON.stringify(validate(device)) })
+  if (capacitor.isNative()) {
+    const saved = await WorkspaceStorage.save({ data: JSON.stringify(validate(device)), revision })
+    revision = saved.revision
+    return
+  }
 
   const db = await database()
   await new Promise<void>((resolve, reject) => {
