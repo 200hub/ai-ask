@@ -411,7 +411,7 @@
 
 <svelte:window onkeydown={handleViewShortcut} />
 
-<div class='todo-editor' role='group' aria-label={t('desktopNotes.todo.label')} data-editing={editing} ondblclick={enterEditOnDoubleClick}>
+<div class='todo-editor' class:manual={preferences.sort === 'manual'} role='group' aria-label={t('desktopNotes.todo.label')} data-editing={editing} ondblclick={enterEditOnDoubleClick}>
   {#if editing}
     <div class='todo-controls'>
       <div class='display-options'>
@@ -685,6 +685,10 @@
 
 <style>
   .todo-editor {
+    --task-indent: 0.45rem;
+    --branch-padding: 0.25rem;
+    --icon-width: 1.45rem;
+    --task-controls: 1rem;
     position: relative;
     flex: 1;
     padding: 0.5rem;
@@ -729,18 +733,46 @@
     gap: 0.2rem;
   }
 
+  /* 编辑行与新增框共用文字列，手动排序时才为拖动手柄留位。 */
+  .todo-editor.manual {
+    --task-controls: var(--icon-width) 1rem;
+  }
+
+  .todo-editor[data-editing='true'],
+  .editing li,
+  .editing .todo-row {
+    display: grid;
+    grid-template-columns: var(--task-controls) [text] minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    column-gap: 0.2rem;
+  }
+
+  .todo-controls,
+  .todo-items,
+  .editing li > div {
+    grid-column: 1 / -1;
+  }
+
+  .editing .todo-row {
+    grid-auto-flow: column;
+  }
+
+  .editing .todo-row input[type='checkbox'] {
+    justify-self: center;
+  }
+
   .todo-items li + li {
     margin-top: 0.125rem;
   }
 
   .todo-items li {
     position: relative;
-    margin-inline-start: calc(var(--task-depth) * 0.45rem);
+    margin-inline-start: calc(var(--task-depth) * var(--task-indent));
     border-bottom: 1px solid var(--todo-row-border);
   }
 
   .todo-items li:not([data-task-depth='0']) {
-    padding-inline-start: 0.25rem;
+    padding-inline-start: var(--branch-padding);
     border-inline-start: 1px solid var(--todo-indent-border);
   }
 
@@ -886,18 +918,24 @@
   .todo-add {
     field-sizing: content;
     display: block;
-    width: 100%;
+    grid-column: text / -1;
+    justify-self: stretch;
     max-height: 70vh;
     border-radius: 0.5rem;
-    padding: 0.4rem 0.55rem;
+    padding-block: 0.4rem;
     background: color-mix(in srgb, white 32%, transparent);
     overflow: auto;
     resize: none;
   }
 
   .child-add {
-    width: calc(100% - 1.35rem);
-    margin: 0 0 0.35rem 1.35rem;
+    margin-inline-start: var(--task-indent);
+    margin-block-end: 0.35rem;
+  }
+
+  /* 只有从根任务进入第一层时才需额外跨过层级线与内边距。 */
+  [data-task-depth='0'] > .child-add {
+    margin-inline-start: calc(var(--task-indent) + 1px + var(--branch-padding));
   }
 
   .empty-tasks {
@@ -950,7 +988,7 @@
 
   .icon-button {
     display: grid;
-    flex: 0 0 1.45rem;
+    flex: 0 0 var(--icon-width);
     place-items: center;
     padding: 0;
   }

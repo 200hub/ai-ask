@@ -1,5 +1,5 @@
 import type { HaiResult } from '@h-ai/core'
-import type { Browser, BrowserContext, Page, TestInfo } from '@playwright/test'
+import type { Browser, BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
 import { Buffer } from 'node:buffer'
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -1711,6 +1711,54 @@ test('native Todo keeps focused drafts on pointer leave and adds siblings on Ent
     await sibling.press('Enter')
     await expect.poll(() => fields.evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value))).toEqual(['已编辑任务', '待保存的子任务', '同级甲', '同级乙', '待保存的新任务'])
     await expect(todo.locator('li[data-task-depth="1"]')).toHaveCount(3)
+  }
+  finally {
+    await app.close()
+  }
+})
+
+test('native Todo aligns draft text with the target task level', async () => {
+  await seedExitNotes()
+  const app = await openApp(test.info())
+  try {
+    const todo = await findWindow(app.context, 'desktop-note-exit-todo')
+    const fields = todo.locator('input.todo-text')
+    const draft = todo.locator('li textarea')
+    // 比较文字起点，包含边框和内边距，避免只对齐输入框外沿。
+    const textStart = (field: Locator) => field.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return element.getBoundingClientRect().left + Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.paddingLeft)
+    })
+
+    await todo.locator('.view-edit-shortcut').press('F2')
+    await fields.first().fill('其它')
+    await addTodo(todo, '运营推广')
+    await todo.locator('[data-add-child="0"]').press('Enter')
+    await draft.fill('依赖库联网\n岗位价值')
+    const childStart = await textStart(draft)
+    await draft.press('Enter')
+    await expect(fields.nth(2)).toHaveValue('岗位价值')
+    await fields.nth(2).press('Enter')
+    await draft.fill('电力交易评估')
+    await screenshot(todo, test.info(), 'todo-sibling-draft')
+    const siblingStart = await textStart(fields.nth(2))
+    expect.soft(await textStart(draft)).toBeCloseTo(siblingStart, 0)
+    expect.soft(childStart).toBeCloseTo(siblingStart, 0)
+    expect.soft(await textStart(todo.locator('.todo-editor > textarea'))).toBeCloseTo(await textStart(fields.first()), 0)
+    await draft.press('Enter')
+    await expect(fields.nth(3)).toHaveValue('电力交易评估')
+    expect.soft(await textStart(fields.nth(3))).toBeCloseTo(siblingStart, 0)
+    expect.soft(await textStart(draft)).toBeCloseTo(siblingStart, 0)
+
+    await todo.getByRole('combobox', { name: '排序' }).selectOption('priority')
+    await todo.locator('[data-add-child="2"]').press('Enter')
+    await draft.fill('核对指标')
+    const grandchildStart = await textStart(draft)
+    await draft.press('Enter')
+    await expect(fields.nth(3)).toHaveValue('核对指标')
+    expect.soft(grandchildStart).toBeCloseTo(await textStart(fields.nth(3)), 0)
+    await fields.nth(3).press('Enter')
+    expect(await textStart(draft)).toBeCloseTo(await textStart(fields.nth(3)), 0)
   }
   finally {
     await app.close()
