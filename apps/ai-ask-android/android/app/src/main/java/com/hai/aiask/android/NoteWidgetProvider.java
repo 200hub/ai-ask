@@ -128,12 +128,14 @@ public class NoteWidgetProvider extends AppWidgetProvider {
     }
 
     private static PendingIntent action(Context context, int id, String name, String binding) {
-        Intent open = new Intent(context, MainActivity.class).setAction(OPEN)
+        boolean title = "open".equals(name);
+        Intent open = new Intent(context, title ? MainActivity.class : WidgetTaskActivity.class).setAction(OPEN)
             .setData(Uri.parse("ai-ask-widget://" + name + "/" + id))
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             .putExtra("binding", binding)
             .putExtra("command", name)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        if (title) open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
         int flags = PendingIntent.FLAG_IMMUTABLE;
         if ("row".equals(name)) flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
         // 重新绑定后旧行不能拿到新绑定的模板，校验值本身只放在显式 Intent 的附加字段中。

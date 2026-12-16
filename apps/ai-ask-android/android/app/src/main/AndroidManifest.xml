@@ -25,6 +25,11 @@
 
         </activity>
 
+        <activity android:name=".WidgetTaskActivity" android:exported="false"
+            android:taskAffinity="" android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density"
+            android:theme="@style/WidgetTaskWindow" />
         <activity android:name=".WidgetSortActivity" android:exported="false"
             android:taskAffinity="" android:excludeFromRecents="true"
             android:theme="@style/Theme.AppCompat.DayNight.Dialog.Alert" />

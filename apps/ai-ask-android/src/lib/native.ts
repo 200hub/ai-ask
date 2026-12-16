@@ -34,7 +34,7 @@ export const NoteWidgets = registerPlugin<{
   scheduleCheck: (options: { delayMs: number }) => Promise<void>
   shortcutPermission: () => Promise<{ xiaomi: boolean, confirmed: boolean }>
   shortcutSettings: () => Promise<void>
-  overlay: (options: { visible: boolean }) => Promise<void>
+  closeTask: () => Promise<void>
 }>('NoteWidgets')
 
 /** 独立网页视图的位置按宿主可视宽度换算。 @example ModelPage.hide() */

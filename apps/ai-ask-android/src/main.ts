@@ -1,5 +1,11 @@
 import { mount } from 'svelte'
-import App from './App.svelte'
 import './app.css'
 
-mount(App, { target: document.getElementById('app')! })
+const target = document.getElementById('app')!
+if (location.hash === '#widget-task') {
+  document.documentElement.style.background = 'transparent'
+  void import('./lib/WidgetWindow.svelte').then(({ default: WidgetWindow }) => mount(WidgetWindow, { target }))
+}
+else {
+  void import('./App.svelte').then(({ default: App }) => mount(App, { target }))
+}

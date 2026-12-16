@@ -55,12 +55,13 @@ public class NoteWidgetsPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void overlay(PluginCall call) {
-        boolean visible = call.getBoolean("visible", false);
-        getActivity().runOnUiThread(() -> {
-            ((MainActivity) getActivity()).showOverlay(visible);
-            call.resolve();
-        });
+    public void closeTask(PluginCall call) {
+        if (!(getActivity() instanceof WidgetTaskActivity activity)) {
+            call.reject("Not a widget task window");
+            return;
+        }
+        call.resolve();
+        activity.runOnUiThread(activity::finishAndRemoveTask);
     }
 
     @Override
@@ -146,10 +147,15 @@ public class NoteWidgetsPlugin extends Plugin {
     protected void handleOnNewIntent(Intent intent) {
         if (!NoteWidgetProvider.OPEN.equals(intent.getAction())) return;
         int widget = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
-        if (!NoteWidgetProvider.accepts(getContext(), widget, intent)) return;
-        JSONObject note = NoteWidgetProvider.selected(getContext(), widget);
+        boolean editor = getActivity() instanceof WidgetTaskActivity;
         String command = intent.getStringExtra("command");
         boolean row = "row".equals(command);
+        if (!NoteWidgetProvider.accepts(getContext(), widget, intent)
+                || (editor ? !row && !"add".equals(command) : !"open".equals(command))) {
+            if (editor) getActivity().finish();
+            return;
+        }
+        JSONObject note = NoteWidgetProvider.selected(getContext(), widget);
         long version = row ? intent.getLongExtra("version", -1) : note == null ? -1 : note.optLong("version");
         JSObject target = new JSObject();
         target.put("action", row ? (intent.getBooleanExtra("toggle", false) ? "toggle" : "edit") : command);
