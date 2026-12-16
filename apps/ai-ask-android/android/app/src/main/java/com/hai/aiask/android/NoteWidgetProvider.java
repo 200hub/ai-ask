@@ -159,24 +159,23 @@ public class NoteWidgetProvider extends AppWidgetProvider {
                 if (text.isEmpty()) text = context.getString(R.string.widget_blank);
                 progress = note.optString("progress");
             }
-            // 每次都覆盖旧背景，切回不透明或重新绑定时不能沿用启动器缓存。
-            int paper = note == null ? 0xFFE9F0F3 : tint(note.optString("color"));
+            // 透明布局不加载底纸，避免依赖启动器是否支持给已有背景着透明色。
             if (transparent) {
-                paper = Color.TRANSPARENT;
                 WidgetLettering style = new WidgetLettering(note);
-                views.setInt(R.id.widget_frame, "setBackgroundResource", style.border);
+                views.setInt(R.id.widget_frame, "setBackgroundResource",
+                    style.border == 0 ? android.R.color.transparent : style.border);
                 style.draw(views, R.id.widget_title_slot, title, 15, 1, Paint.FAKE_BOLD_TEXT_FLAG, style.ink);
                 if (!note.has("tasks")) style.draw(views, R.id.widget_content_slot, text, 14, 0, 0, style.ink);
                 if (!progress.isEmpty()) style.draw(views, R.id.widget_progress_slot, progress, 11, 1,
                     Paint.FAKE_BOLD_TEXT_FLAG, style.ink);
                 if (note.has("tasks")) style.controls(views);
-            }
-            if (Build.VERSION.SDK_INT >= 31) {
-                views.setColorStateList(R.id.note_widget, "setBackgroundTintList", ColorStateList.valueOf(paper));
             } else {
-                views.setInt(R.id.note_widget, "setBackgroundColor", paper);
-            }
-            if (!transparent) {
+                int paper = note == null ? 0xFFE9F0F3 : tint(note.optString("color"));
+                if (Build.VERSION.SDK_INT >= 31) {
+                    views.setColorStateList(R.id.widget_frame, "setBackgroundTintList", ColorStateList.valueOf(paper));
+                } else {
+                    views.setInt(R.id.widget_frame, "setBackgroundColor", paper);
+                }
                 views.setTextViewText(R.id.widget_title, title);
                 views.setTextViewText(R.id.widget_content, text);
                 views.setTextViewText(R.id.widget_progress, progress);
