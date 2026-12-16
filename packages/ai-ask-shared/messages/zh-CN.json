@@ -588,6 +588,14 @@
     "retry": "重试",
     "cancel": "取消",
     "language": "应用语言",
+    "translation": {
+      "google": "Google 翻译",
+      "deepl": "DeepL",
+      "youdao": "有道翻译",
+      "baidu": "百度翻译",
+      "bing": "微软翻译",
+      "readFailed": "无法读取默认翻译引擎，请重试。"
+    },
     "update": {
       "title": "关于 AI Ask",
       "installed": "{version}（构建 {build}）",

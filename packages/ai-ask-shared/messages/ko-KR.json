@@ -588,6 +588,14 @@
     "retry": "다시 시도",
     "cancel": "취소",
     "language": "앱 언어",
+    "translation": {
+      "google": "Google 번역",
+      "deepl": "DeepL",
+      "youdao": "Youdao 번역",
+      "baidu": "Baidu 번역",
+      "bing": "Microsoft 번역",
+      "readFailed": "기본 번역 엔진을 불러올 수 없습니다. 다시 시도하세요."
+    },
     "update": {
       "title": "AI Ask 정보",
       "installed": "{version} (빌드 {build})",

@@ -1,11 +1,13 @@
 <script lang='ts'>
   import type { Locale } from 'ai-ask-shared/i18n'
   import type { Workspace } from './workspace.svelte'
-  import { Cloud, CloudAlert, CloudCheck, Globe2, LogOut, RefreshCw } from '@lucide/svelte'
+  import { Cloud, CloudAlert, CloudCheck, Globe2, Languages, LogOut, RefreshCw } from '@lucide/svelte'
   import { i18n, SUPPORTED_LOCALES } from 'ai-ask-shared/i18n'
   import { passwordResetErrorKey, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
   import { errorText } from './cloud'
   import { MOBILE } from './constants'
+  import { translationPreferences } from './translation.svelte'
+  import TranslatorSelect from './TranslatorSelect.svelte'
   import VersionInfo from './VersionInfo.svelte'
 
   const { workspace, setLocale }: { workspace: Workspace, setLocale: (locale: Locale) => Promise<void> } = $props()
@@ -123,6 +125,17 @@
         {/each}
       </select>
     </label>
+    {#if translationPreferences.ready}
+      <label><span class='form-title'><Languages size={18} />{t('translationSettings.defaultTranslator')}</span>
+        <TranslatorSelect value={translationPreferences.platform().id} label={t('translationSettings.defaultTranslator')} onselect={id => translationPreferences.save(id)} />
+      </label>
+    {/if}
+    {#if translationPreferences.error}
+      <p class='notice error' role='alert'>{t(translationPreferences.error)}</p>
+      {#if !translationPreferences.ready}
+        <button type='button' class='secondary' onclick={() => translationPreferences.load()}>{t('android.retry')}</button>
+      {/if}
+    {/if}
   </div>
 
   <VersionInfo />

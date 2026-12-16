@@ -1,7 +1,6 @@
 <script lang='ts'>
   import type { AIPlatform } from 'ai-ask-shared/platforms'
   import type { Workspace } from './workspace.svelte'
-  import { Browser } from '@capacitor/browser'
   import { capacitor } from '@h-ai/capacitor'
   import { ArrowDown, ArrowLeft, ArrowUp, ExternalLink, Plus, SlidersHorizontal, Trash2 } from '@lucide/svelte'
   import { platformConfigUrlSchema } from 'ai-ask-contract'
@@ -10,17 +9,15 @@
   import { errorText, getData } from './cloud'
   import { MOBILE } from './constants'
   import { modelOrder, recentModels } from './home'
-  import { ModelPage } from './native'
+  import WebsiteViewport from './WebsiteViewport.svelte'
 
   const { workspace }: { workspace: Workspace } = $props()
   const t = i18n.t
   let managing = $state(false)
   let adding = $state(false)
   let recent = $state<string[]>()
-  let viewport = $state<HTMLDivElement>()
+  let site = $state<WebsiteViewport>()
   let strip = $state<HTMLDivElement>()
-  let failed = $state(false)
-  let attempt = $state(0)
   let name = $state('')
   let url = $state('')
   let error = $state('')
@@ -35,15 +32,6 @@
 
   onMount(() => {
     void loadRecent()
-    if (!capacitor.isNative())
-      return
-    const listener = ModelPage.addListener('loadFailed', (event) => {
-      if (event.url === address)
-        failed = true
-    })
-    return () => {
-      void listener.then(handle => handle.remove())
-    }
   })
 
   async function loadRecent() {
@@ -74,42 +62,13 @@
       void select(active.id)
   })
 
-  // 只在地址或容器改变时重建网页。同步检查及键盘引起的尺寸调整不会重新导航。
-  $effect(() => {
-    const container = viewport
-    const url = address
-    if (!container || !url || !capacitor.isNative())
-      return
-    const revision = attempt
-    failed = false
-    let disposed = false
-    const layout = () => {
-      const { left, top, width, height } = container.getBoundingClientRect()
-      if (disposed || revision !== attempt || failed || !width || !height)
-        return
-      void ModelPage.show({ url, left, top, width, height, viewport: window.innerWidth }).catch(() => {
-        if (!disposed)
-          failed = true
-      })
-    }
-    const observer = new ResizeObserver(layout)
-    observer.observe(container)
-    window.addEventListener('resize', layout)
-    return () => {
-      disposed = true
-      observer.disconnect()
-      window.removeEventListener('resize', layout)
-      void ModelPage.hide()
-    }
-  })
-
   export async function back(): Promise<boolean> {
     if (adding) {
       adding = false
       return true
     }
     if (!managing)
-      return capacitor.isNative() && await ModelPage.back().then(result => result.handled, () => false)
+      return await site?.back() ?? false
     navigating(false)
     return true
   }
@@ -126,23 +85,6 @@
     }
     catch {
       return ''
-    }
-  }
-
-  async function open() {
-    error = ''
-    if (!address) {
-      error = t('android.models.invalidPlatform')
-      return
-    }
-    try {
-      if (capacitor.isNative())
-        await Browser.open({ url: address })
-      else
-        window.open(address, '_blank', 'noopener,noreferrer')
-    }
-    catch {
-      error = t('android.models.openFailed')
     }
   }
 
@@ -232,8 +174,8 @@
     </dialog>
   </section>
 {:else}
-  <section class='model-view' aria-label={t('android.models.title')}>
-    <div class='model-bar'>
+  <section class='website-view' aria-label={t('android.models.title')}>
+    <div class='website-bar'>
       <div class='model-strip' bind:this={strip}>
         {#each visible as platform (platform.id)}
           <button type='button' class='platform-icon' title={platform.name} aria-label={platform.name} disabled={!recent}
@@ -246,7 +188,7 @@
           </button>
         {/each}
       </div>
-      <button type='button' class='plain-icon' disabled={!address} aria-label={t('android.models.browser')} onclick={open}><ExternalLink size={19} /></button>
+      <button type='button' class='plain-icon' disabled={!address} aria-label={t('android.models.browser')} onclick={() => site?.open()}><ExternalLink size={19} /></button>
       <button type='button' class='plain-icon' aria-label={t('android.models.manage')} onclick={() => navigating(true)}><SlidersHorizontal size={19} /></button>
     </div>
     {#if error}<p class='notice error' role='alert'>{error}</p>{/if}
@@ -256,18 +198,8 @@
       <p class='notice'>{t('android.models.noEnabled')}</p>
     {:else if !address}
       <p class='notice error' role='alert'>{t('android.models.invalidPlatform')}</p>
-    {:else if capacitor.isNative()}
-      <div class='model-viewport' bind:this={viewport}>
-        {#if failed}
-          <p class='notice error' role='alert'>{t('android.models.unavailable')}</p>
-          <button type='button' class='secondary' onclick={() => { attempt++ }}>{t('android.retry')}</button>
-          <button type='button' class='primary' onclick={open}>{t('android.models.browser')}</button>
-        {:else}
-          <p class='notice' role='status'>{active.name} · {t('android.models.loading')}</p>
-        {/if}
-      </div>
     {:else}
-      <iframe class='model-viewport' title={active.name} src={address} sandbox='allow-scripts allow-forms' referrerpolicy='no-referrer'></iframe>
+      <WebsiteViewport {address} name={active.name} bind:this={site} />
     {/if}
   </section>
 {/if}

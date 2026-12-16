@@ -7,12 +7,14 @@
   import { NoteWidgets } from '$lib/native'
   import NotesPage from '$lib/NotesPage.svelte'
   import SettingsPage from '$lib/SettingsPage.svelte'
+  import { translationPreferences } from '$lib/translation.svelte'
+  import TranslationPage from '$lib/TranslationPage.svelte'
   import { loadLanguage, publishWidgets, watchWorkspace } from '$lib/widgetBridge'
   import { hostWidgetSync } from '$lib/widgetSync'
   import { Workspace } from '$lib/workspace.svelte'
   import { App as NativeApp } from '@capacitor/app'
   import { capacitor } from '@h-ai/capacitor'
-  import { Cloud, CloudAlert, Layers3, LayoutGrid, NotebookPen, RefreshCw, Settings } from '@lucide/svelte'
+  import { Cloud, CloudAlert, Languages, Layers3, LayoutGrid, NotebookPen, RefreshCw, Settings } from '@lucide/svelte'
   import { i18n } from 'ai-ask-shared/i18n'
   import { onMount, untrack } from 'svelte'
 
@@ -21,6 +23,7 @@
   const tabs = [
     { id: 'notes', label: 'android.tabs.notes', icon: NotebookPen },
     { id: 'models', label: 'android.tabs.models', icon: Layers3 },
+    { id: 'translation', label: 'translation.title', icon: Languages },
     { id: 'settings', label: 'settings.title', icon: Settings },
   ] as const
   let tab = $state<(typeof tabs)[number]['id']>('notes')
@@ -32,11 +35,14 @@
   const widgetNotes = $derived(workspace.library.notes)
   const activeNote = $derived(tab === 'notes' && noteId && widgetNotes.find(note => note.id === noteId && note.deleted_at === null))
   let models: ModelPlatforms | undefined = $state()
+  let translation = $state<TranslationPage>()
+  const website = $derived(tab === 'models' || tab === 'translation')
 
   async function initialize() {
     loadError = ''
     try {
       await workspace.initialize()
+      void translationPreferences.load()
       await loadLanguage()
     }
     catch (error) {
@@ -62,8 +68,12 @@
       dialog.close()
       return
     }
-    if (tab === 'models' && await models?.back())
-      return
+    if (website) {
+      const current = tab
+      const page = current === 'models' ? models : translation
+      if (await page?.back() || tab !== current)
+        return
+    }
     if (noteId || tab !== 'notes') {
       navigate('notes')
       return
@@ -127,7 +137,7 @@
 </script>
 
 <div class='app-shell'>
-  {#if tab !== 'models'}
+  {#if !website}
     <header class='brand-bar' class:note-header={Boolean(activeNote)}>
       <img src='./favicon.png' alt='' width='30' height='30' />
       <span class='brand-title'>{MOBILE.title}</span>
@@ -150,7 +160,7 @@
     </header>
   {/if}
 
-  <main class='page' class:models-page={tab === 'models'}>
+  <main class='page' class:website-page={website}>
     {#if loadError}
       <p class='notice error' role='alert'>{loadError}</p>
       <button class='secondary' onclick={initialize}>{t('android.retry')}</button>
@@ -158,6 +168,8 @@
       <p class='notice' role='status'>{t('android.loading')}</p>
     {:else if tab === 'models'}
       <ModelPlatforms {workspace} bind:this={models} />
+    {:else if tab === 'translation'}
+      <TranslationPage bind:this={translation} />
     {:else if tab === 'notes'}
       {#if widgetError}<p class='notice error' role='alert'>{t('android.notes.widgetError')}</p>{/if}
       <NotesPage bind:this={notesPage} {workspace} bind:noteId onsync={() => navigate('settings')} />

@@ -588,6 +588,14 @@
     "retry": "Try again",
     "cancel": "Cancel",
     "language": "App language",
+    "translation": {
+      "google": "Google Translate",
+      "deepl": "DeepL",
+      "youdao": "Youdao Translate",
+      "baidu": "Baidu Translate",
+      "bing": "Microsoft Translator",
+      "readFailed": "Could not read the default translator. Try again."
+    },
     "update": {
       "title": "About AI Ask",
       "installed": "{version} (build {build})",

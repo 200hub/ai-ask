@@ -13,6 +13,71 @@ import qianwenIcon from './platform-icons/qianwen.svg'
 import yuanbaoIcon from './platform-icons/tencent.svg'
 
 /**
+ * 桌面与 Android 共用的翻译网站目录项。
+ * @example const google = BUILT_IN_TRANSLATION_PLATFORMS[0]
+ */
+export interface TranslationPlatform {
+  /** 平台标识，本机偏好仅保存该值。 */
+  id: string
+  /** 平台的默认显示名称。 */
+  name: string
+  /** 网站图标地址。 */
+  icon: string
+  /** 内置翻译页面地址。 */
+  url: string
+  /** 桌面平台的初始启用状态。 */
+  enabled: boolean
+  /** 支持的语言代码。 */
+  supportLanguages: string[]
+}
+
+/**
+ * 内置翻译平台列表
+ */
+export const BUILT_IN_TRANSLATION_PLATFORMS: TranslationPlatform[] = [
+  {
+    id: 'google',
+    name: 'Google翻译',
+    icon: 'https://ssl.gstatic.com/translate/favicon.ico',
+    url: 'https://translate.google.com/?sl=auto&tl=zh-CN&op=translate',
+    enabled: true,
+    supportLanguages: ['zh-CN', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'ru'],
+  },
+  {
+    id: 'deepl',
+    name: 'DeepL',
+    icon: 'https://www.deepl.com/img/favicon/favicon_96.png',
+    url: 'https://www.deepl.com/translator#auto/zh/',
+    enabled: true,
+    supportLanguages: ['zh-CN', 'en', 'ja', 'de', 'fr', 'es', 'it', 'nl', 'pl', 'pt', 'ru'],
+  },
+  {
+    id: 'youdao',
+    name: '有道翻译',
+    icon: 'https://shared.ydstatic.com/images/favicon.ico',
+    url: 'https://fanyi.youdao.com',
+    enabled: true,
+    supportLanguages: ['zh-CN', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'ru'],
+  },
+  {
+    id: 'baidu',
+    name: '百度翻译',
+    icon: 'https://fanyi.baidu.com/favicon.ico',
+    url: 'https://fanyi.baidu.com',
+    enabled: true,
+    supportLanguages: ['zh-CN', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'ru', 'th', 'ar'],
+  },
+  {
+    id: 'bing',
+    name: '微软翻译',
+    icon: 'https://www.bing.com/favicon.ico',
+    url: 'https://www.bing.com/translator',
+    enabled: true,
+    supportLanguages: ['zh-CN', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'ru', 'ar', 'hi'],
+  },
+]
+
+/**
  * AI平台配置接口
  */
 export interface AIPlatform {

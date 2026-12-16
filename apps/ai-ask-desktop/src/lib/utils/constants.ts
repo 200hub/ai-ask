@@ -1,9 +1,7 @@
 /**
- * 内置AI平台配置
+ * 桌面端沿用共享的模型与翻译平台目录。
  */
-import type { TranslationPlatform } from '../types/platform'
-
-export { BUILT_IN_AI_PLATFORMS, DEFAULT_AI_PLATFORM_ICON } from 'ai-ask-shared/platforms'
+export { BUILT_IN_AI_PLATFORMS, BUILT_IN_TRANSLATION_PLATFORMS, DEFAULT_AI_PLATFORM_ICON } from 'ai-ask-shared/platforms'
 export {
   DEFAULT_DESKTOP_NOTE_TODO_PREFERENCES,
   DESKTOP_NOTE_TODO_INDENT_SIZE,
@@ -28,52 +26,6 @@ export const PROXY = {
 export const DESKTOP_UPDATE = {
   NOTES_MAX_LENGTH: 6000,
 } as const
-
-/**
- * 内置翻译平台列表
- */
-export const BUILT_IN_TRANSLATION_PLATFORMS: TranslationPlatform[] = [
-  {
-    id: 'google',
-    name: 'Google翻译',
-    icon: 'https://ssl.gstatic.com/translate/favicon.ico',
-    url: 'https://translate.google.com/?sl=auto&tl=zh-CN&op=translate',
-    enabled: true,
-    supportLanguages: ['zh-CN', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'ru'],
-  },
-  {
-    id: 'deepl',
-    name: 'DeepL',
-    icon: 'https://www.deepl.com/img/favicon/favicon_96.png',
-    url: 'https://www.deepl.com/translator#auto/zh/',
-    enabled: true,
-    supportLanguages: ['zh-CN', 'en', 'ja', 'de', 'fr', 'es', 'it', 'nl', 'pl', 'pt', 'ru'],
-  },
-  {
-    id: 'youdao',
-    name: '有道翻译',
-    icon: 'https://shared.ydstatic.com/images/favicon.ico',
-    url: 'https://fanyi.youdao.com',
-    enabled: true,
-    supportLanguages: ['zh-CN', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'ru'],
-  },
-  {
-    id: 'baidu',
-    name: '百度翻译',
-    icon: 'https://fanyi.baidu.com/favicon.ico',
-    url: 'https://fanyi.baidu.com',
-    enabled: true,
-    supportLanguages: ['zh-CN', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'ru', 'th', 'ar'],
-  },
-  {
-    id: 'bing',
-    name: '微软翻译',
-    icon: 'https://www.bing.com/favicon.ico',
-    url: 'https://www.bing.com/translator',
-    enabled: true,
-    supportLanguages: ['zh-CN', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'ru', 'ar', 'hi'],
-  },
-]
 
 /**
  * 应用信息

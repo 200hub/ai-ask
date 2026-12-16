@@ -588,6 +588,14 @@
     "retry": "再試行",
     "cancel": "キャンセル",
     "language": "アプリの言語",
+    "translation": {
+      "google": "Google 翻訳",
+      "deepl": "DeepL",
+      "youdao": "有道翻訳",
+      "baidu": "百度翻訳",
+      "bing": "Microsoft 翻訳",
+      "readFailed": "デフォルトの翻訳エンジンを読み込めません。再試行してください。"
+    },
     "update": {
       "title": "AI Ask について",
       "installed": "{version}（ビルド {build}）",
