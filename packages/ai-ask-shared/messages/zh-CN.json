@@ -197,6 +197,7 @@
       "successCount": "同步完成：推送 {pushed} 条，拉取 {pulled} 条",
       "pending": "本机修改待同步",
       "autoSyncSuccess": "已同步",
+      "signInRequired": "同步已暂停，请登录",
       "autoSyncError": "同步失败"
     }
   },

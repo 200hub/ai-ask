@@ -197,6 +197,7 @@
       "successCount": "Sync complete: {pushed} pushed, {pulled} pulled",
       "pending": "Local changes pending sync",
       "autoSyncSuccess": "Synced",
+      "signInRequired": "Sync paused. Sign in to resume.",
       "autoSyncError": "Sync failed"
     }
   },

@@ -7,6 +7,10 @@ import { noteRowSchema, platformConfigRowSchema } from 'ai-ask-contract'
 import { isSupabasePublishableKey } from './supabase-config'
 
 type StoredNote = Omit<SyncedNoteRow, 'bounds'> & { bounds: SyncedNoteRow['bounds'] | null }
+interface SessionStorage extends TokenStorage {
+  /** 支持成对写入的平台在同一次安全存储操作中替换凭据。 */
+  setTokens?: (tokens: { accessToken: string, refreshToken: string }) => Promise<void>
+}
 /* eslint-disable ts/consistent-type-definitions -- Supabase 的泛型需要类型别名的隐式索引签名。 */
 type StoredPlatform = { user_id: string, id: string, updated_at: number, settings: PlatformConfigRow['settings'] }
 type Table<Row> = { Row: Row, Insert: Row, Update: Partial<Row>, Relationships: [] }
@@ -90,7 +94,7 @@ export class SupabaseSync {
   private sessionQueue = Promise.resolve()
   private watchId = 0
 
-  constructor(private readonly url: string, private readonly publicKey: string, private readonly storage: TokenStorage) {
+  constructor(private readonly url: string, private readonly publicKey: string, private readonly storage: SessionStorage) {
     if (!isSupabasePublishableKey(publicKey))
       throw new SupabaseSyncError('invalid_public_key')
     this.client = createClient<SyncDatabase>(url, publicKey, {
@@ -104,6 +108,11 @@ export class SupabaseSync {
         },
       },
     })
+    // 用户查询、数据请求和订阅都可能刷新会话。刷新完成时就落盘，不能等后续请求成功。
+    this.client.auth.onAuthStateChange((event, session) => {
+      if (event === 'TOKEN_REFRESHED' && session && this.persisted)
+        return this.persist(session, true)
+    })
   }
 
   private withSession<T>(action: () => Promise<T>): Promise<T> {
@@ -112,19 +121,26 @@ export class SupabaseSync {
     return next
   }
 
-  private async persist(session: Session) {
+  private async persist(session: Session, duringRefresh = false) {
     const { access_token: access, refresh_token: refresh } = session
     if (this.persisted?.access === access && this.persisted.refresh === refresh)
       return
     try {
-      await this.storage.setAccessToken(access)
-      await this.storage.setRefreshToken(refresh)
+      if (this.storage.setTokens) {
+        await this.storage.setTokens({ accessToken: access, refreshToken: refresh })
+      }
+      else {
+        await this.storage.setRefreshToken(refresh)
+        await this.storage.setAccessToken(access)
+      }
       this.persisted = { access, refresh }
     }
     catch (error) {
-      await this.storage.clear()
       this.persisted = null
-      // 故障期间不能继续使用部分持久化的凭据。
+      await this.storage.clear()
+      // 刷新回调内不能重入 Auth，否则退出时可能等待正在执行的刷新。
+      if (duringRefresh)
+        throw new SupabaseSyncError('credential_write_failed')
       await this.client.auth.signOut({ scope: 'local' }).catch(() => {})
       throw error
     }

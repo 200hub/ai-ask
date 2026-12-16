@@ -183,6 +183,7 @@
       "successCount": "동기화 완료: {pushed}건 전송, {pulled}건 수신",
       "pending": "동기화 대기 중",
       "autoSyncSuccess": "동기화 완료",
+      "signInRequired": "동기화가 일시 중지되었습니다. 로그인하세요.",
       "autoSyncError": "동기화 실패"
     }
   },

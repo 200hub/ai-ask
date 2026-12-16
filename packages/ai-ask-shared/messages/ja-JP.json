@@ -183,6 +183,7 @@
       "successCount": "同期完了: {pushed} 件送信、{pulled} 件受信",
       "pending": "変更は同期待ちです",
       "autoSyncSuccess": "同期済み",
+      "signInRequired": "同期を一時停止中です。ログインしてください。",
       "autoSyncError": "同期失敗"
     }
   },

@@ -69,8 +69,10 @@ export class Workspace {
       await this.cloud.clearCredentials()
 
     if (this.data.account) {
-      if (!this.data.server || !await this.cloud.hasCredentials())
+      if (!this.data.server || !await this.cloud.hasCredentials()) {
         await this.commit(device => ({ ...device, account: null }))
+        this.syncError = errorText(new AppError('android.sync.sessionExpired'), 'android.sync.syncFailed')
+      }
     }
     this.ready = true
   }

@@ -213,6 +213,8 @@ export const DESKTOP_NOTES = {
   SYNC_DEBOUNCE_MS: 350,
   GEOMETRY_DEBOUNCE_MS: 250,
   GEOMETRY_CAPTURE_EVENT: 'desktop-note:capture-geometry',
+  SESSION_QUERY_EVENT: 'desktop-note:query-session',
+  SIGN_IN_REQUIRED_EVENT: 'desktop-note:sign-in-required',
 } as const
 
 /** Hai Markdown 私密预览标记，用于显示按次加载外部图片的操作。 */

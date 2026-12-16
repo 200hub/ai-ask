@@ -24,7 +24,10 @@ type AuthSession = { user: { id: string, email?: string | null } } | null
 const authListeners = new Set<(event: string, session: AuthSession) => void>()
 let currentClient: { url: string, promise: Promise<CloudClientHandle> } | null = null
 let clientChanges = Promise.resolve()
-const nativeStorages = new Map<string, TokenStorage>()
+interface NativeTokenStorage extends TokenStorage {
+  setTokens: (tokens: Required<StoredTokens>) => Promise<void>
+}
+const nativeStorages = new Map<string, NativeTokenStorage>()
 let supabaseConnection: { url: string, client: SupabaseSync } | undefined
 
 function supabaseClient(url: string): SupabaseSync | undefined {
@@ -55,7 +58,7 @@ function createClient() {
 }
 
 /** 登录凭据保存在操作系统凭据库中，并按后端地址隔离。 */
-export function createNativeTokenStorage(serverUrl: string): TokenStorage {
+export function createNativeTokenStorage(serverUrl: string): NativeTokenStorage {
   serverUrl = normalizeCloudServerUrl(serverUrl)
   const existing = nativeStorages.get(serverUrl)
   if (existing)
@@ -69,7 +72,7 @@ export function createNativeTokenStorage(serverUrl: string): TokenStorage {
     writes = result.catch(() => {})
     return result
   }
-  const storage: TokenStorage = {
+  const storage: NativeTokenStorage = {
     getAccessToken: async () => {
       await writes
       return (await read())?.accessToken ?? null
@@ -80,6 +83,7 @@ export function createNativeTokenStorage(serverUrl: string): TokenStorage {
     },
     setAccessToken: accessToken => update({ accessToken }),
     setRefreshToken: refreshToken => update({ refreshToken }),
+    setTokens: update,
     clear: () => {
       const result = writes.then(() => invoke<void>('clear_cloud_tokens', { serverUrl }))
       writes = result.catch(() => {})
@@ -167,8 +171,16 @@ export async function getSessionInfo(): Promise<CloudSessionInfo> {
     return empty
   const supabase = supabaseClient(url)
   if (supabase) {
-    const user = await getSupabaseUser(supabase, url)
-    return { authenticated: true, email: user.email ?? null, userId: user.id }
+    try {
+      const user = await getSupabaseUser(supabase, url)
+      return { authenticated: true, email: user.email ?? null, userId: user.id }
+    }
+    catch (error) {
+      // 启动时登录监听器可能尚未注册。区分凭据已失效和暂时断网。
+      if (!await storage.getAccessToken() && !await storage.getRefreshToken())
+        return empty
+      throw error
+    }
   }
   const { client } = await getCloudClient(url)
   const result = await client.iam.auth.currentUser()

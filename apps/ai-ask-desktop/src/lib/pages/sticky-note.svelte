@@ -15,7 +15,7 @@
   import { logger } from '$lib/utils/logger'
   import { loadNoteTodoPreferences, saveNoteTodoPreferences, watchDesktopNotes } from '$lib/utils/storage'
   import { invoke } from '@tauri-apps/api/core'
-  import { listen } from '@tauri-apps/api/event'
+  import { emit, listen } from '@tauri-apps/api/event'
   import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
   import { onMount } from 'svelte'
 
@@ -26,6 +26,7 @@
 
   let isExiting = $state(false)
   let saveError = $state(false)
+  let signInRequired = $state(false)
   let initializationError = $state(false)
   let retryInitialization: () => void = () => {}
   let todoEditor = $state<DesktopNoteTodoEditor>()
@@ -255,6 +256,12 @@
         void desktopNotesStore.init(true).catch(error => logger.warn('Failed to refresh sticky note', error))
     }))
     register(appWindow.listen(DESKTOP_NOTES.GEOMETRY_CAPTURE_EVENT, scheduleGeometrySync))
+    register(listen<boolean>(DESKTOP_NOTES.SIGN_IN_REQUIRED_EVENT, ({ payload }) => {
+      signInRequired = payload
+    }).then((unlisten) => {
+      void emit(DESKTOP_NOTES.SESSION_QUERY_EVENT).catch(error => logger.warn('Failed to request sync status', error))
+      return unlisten
+    }))
     register(appWindow.listen('tauri://blur', handleWindowBlur))
 
     return () => {
@@ -365,7 +372,9 @@
       {/if}
     </div>
 
-    {#if currentNote.sync.ownerId && (currentNote.sync.dirty || currentNote.sync.lastSyncedAt !== null)}
+    {#if signInRequired && currentNote.sync.ownerId}
+      <div class='sync-indicator' role='status' data-status='paused'>{t('desktopNotes.sync.signInRequired')}</div>
+    {:else if currentNote.sync.ownerId && (currentNote.sync.dirty || currentNote.sync.lastSyncedAt !== null)}
       <div class='sync-indicator' role='status' data-status={currentNote.sync.dirty ? 'pending' : 'success'}>
         {t(currentNote.sync.dirty ? 'desktopNotes.sync.pending' : 'desktopNotes.sync.autoSyncSuccess')}
       </div>

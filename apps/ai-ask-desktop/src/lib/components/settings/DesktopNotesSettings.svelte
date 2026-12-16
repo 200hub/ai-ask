@@ -36,8 +36,10 @@
     void desktopNotesStore.init(true).catch(error => logger.warn('Failed to refresh desktop notes', error))
   })
 
-  const syncFailed = $derived(Boolean(desktopNotesStore.syncError || desktopNotesStore.platformSyncFailed))
+  const syncFailed = $derived(Boolean(desktopNotesStore.signInRequired || desktopNotesStore.syncError || desktopNotesStore.platformSyncFailed))
   const syncLabel = $derived.by(() => {
+    if (desktopNotesStore.signInRequired)
+      return t('desktopNotes.sync.signInRequired')
     if (!session.authenticated || !configStore.config.desktopNotesSyncEnabled)
       return t('desktopNotes.sync.title')
     if (desktopNotesStore.syncing)
@@ -404,6 +406,8 @@
         }}>
           {#if !syncAvailable}
             <div class='muted'>{t('desktopNotes.auth.serverRequired')}</div>
+          {:else if desktopNotesStore.signInRequired}
+            <div class='auth-status' role='alert'>{t('desktopNotes.sync.signInRequired')}</div>
           {/if}
           <div class='auth-tabs'>
             <button

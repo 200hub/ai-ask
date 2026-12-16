@@ -1120,14 +1120,28 @@ test('native Hai authentication and two-device synchronization use the operating
     await app.main.getByRole('button', { name: /桌面便签/ }).press('Enter')
     await expect(app.main.getByRole('button', { name: '退出登录', exact: true })).toBeVisible()
     note = await findWindow(app.context, noteLabel)
+    // 仅移除隔离服务的测试凭据，模拟另一台电脑保留便签但丢失登录会话。
+    await expect(note.locator('.sync-indicator')).toHaveText('已同步')
+    await invoke(app.main, 'clear_cloud_tokens', { serverUrl: server.url })
+    await requestGracefulExit(app)
+    await app.close()
+    app = await openApp(testInfo)
+    note = await findWindow(app.context, noteLabel)
+    await expect(note.locator('.sync-indicator')).toHaveText('同步已暂停，请登录')
+    await openSettings(app.main)
+    await app.main.getByRole('button', { name: /桌面便签/ }).press('Enter')
+    await expect(app.main.locator('.sync-link')).toHaveText('同步已暂停，请登录')
+    await app.main.getByPlaceholder('输入邮箱地址').fill(email)
+    await app.main.getByPlaceholder('输入密码').fill(password)
+    await app.main.locator('.auth-form .btn-primary').press('Enter')
+    await expect(app.main.getByRole('button', { name: '退出登录', exact: true })).toBeVisible()
+    await expect(note.locator('.sync-indicator')).toHaveText('已同步')
     const remoteContent = '# 第二设备更新\n\n原生便签应自动刷新。'
     const updated = { ...remote!, content: remoteContent, updated_at: Math.max(Date.now(), remote!.updated_at + 1) }
     checked(await otherDevice.notes.reconcile({ notes: [{ ...updated, expected_updated_at: remote!.updated_at }] }))
-    let synchronize = app.main.getByRole('button', { name: '立即同步', exact: true })
-    await expect(synchronize).toBeEnabled()
-    await synchronize.press('Enter')
+    // 第二端改动后不点“立即同步”，同时验证普通便签和待办能自动拉取。
     await note.getByRole('button', { name: '更换颜色' }).focus()
-    await expect(note.getByRole('heading', { name: '第二设备更新' })).toBeVisible()
+    await expect(note.getByRole('heading', { name: '第二设备更新' })).toBeVisible({ timeout: 25_000 })
     await screenshot(note, testInfo, 'hai-second-device-update')
     await screenshot(app.main, testInfo, 'hai-native-authenticated-sync')
 
@@ -1190,9 +1204,7 @@ test('native Hai authentication and two-device synchronization use the operating
       { ...updatedTodo, expected_updated_at: remoteTodo!.updated_at },
       { ...remoteCreatedTodo, expected_updated_at: null },
     ] }))
-    await expect(synchronize).toBeEnabled()
-    await synchronize.press('Enter')
-    await expect(todo!.locator('.todo-items .todo-text')).toHaveText([rootTask, childTask, additionalChild])
+    await expect(todo!.locator('.todo-items .todo-text')).toHaveText([rootTask, childTask, additionalChild], { timeout: 25_000 })
     await expect(todo!.locator('[data-task-depth="1"] .todo-text')).toHaveText([childTask, additionalChild])
     const completion = todo!.getByRole('checkbox', { name: '切换完成状态' })
     await expect(completion.first()).toBeChecked()
@@ -1213,6 +1225,7 @@ test('native Hai authentication and two-device synchronization use the operating
       bounds: { ...updatedTodo.bounds, visible: false },
       updated_at: Math.max(Date.now(), updatedTodo.updated_at + 1),
     }] }))
+    let synchronize = app.main.getByRole('button', { name: '立即同步', exact: true })
     await expect(synchronize).toBeEnabled()
     await synchronize.press('Enter')
     await expect.poll(() => todo!.isClosed()).toBe(true)

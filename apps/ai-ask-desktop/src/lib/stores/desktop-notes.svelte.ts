@@ -93,6 +93,7 @@ class DesktopNotesStore {
   syncing = $state(false)
   /** Hai Framework 认证会话信息 */
   session = $state<CloudSessionInfo>({ authenticated: false, email: null, userId: null })
+  private credentialsMissing = $state(false)
   authPending = $state(false)
   authError = $state<string | null>(null)
   syncError = $state<string | null>(null)
@@ -128,6 +129,11 @@ class DesktopNotesStore {
   private canSync() {
     return configStore.config.desktopNotesSyncEnabled && this.session.authenticated
       && !this.signingOut && !this.cloudSuspended
+  }
+
+  /** 只在确认缺失登录凭据后提示，网络异常仍由自动重试处理。 */
+  get signInRequired(): boolean {
+    return configStore.config.desktopNotesSyncEnabled && this.credentialsMissing && !this.session.authenticated
   }
 
   private clearAutoSyncTimer() {
@@ -286,6 +292,7 @@ class DesktopNotesStore {
   async refreshSession() {
     const refreshing = this.syncQueue.then(async () => {
       if (!isCloudSyncAvailable()) {
+        this.credentialsMissing = false
         this.session = { authenticated: false, email: null, userId: null }
         this.stopChanges()
         await this.platformStore?.releaseSyncProfile()
@@ -293,6 +300,7 @@ class DesktopNotesStore {
       }
       try {
         this.session = await getSessionInfo()
+        this.credentialsMissing = !this.session.authenticated
         await this.platformStore?.releaseSyncProfile(this.session.authenticated ? this.getSyncOwnerId() : undefined)
         if (this.canSync())
           this.startChanges()
@@ -318,6 +326,7 @@ class DesktopNotesStore {
   startAuthListener() {
     this.unsubscribeAuth?.()
     this.unsubscribeAuth = onAuthStateChange((_event, session) => {
+      this.credentialsMissing = !session?.user
       this.session = {
         authenticated: !!session?.user,
         email: session?.user?.email ?? null,
@@ -630,6 +639,7 @@ class DesktopNotesStore {
       const result = await action()
       this.session = result
       if (result.authenticated) {
+        this.credentialsMissing = false
         await this.claimUnownedNotes(this.getSyncOwnerId())
         await this.platformStore?.releaseSyncProfile(this.getSyncOwnerId())
       }
@@ -661,6 +671,7 @@ class DesktopNotesStore {
       }
       try {
         await cloudSignOut()
+        this.credentialsMissing = true
         this.session = { authenticated: false, email: null, userId: null }
         this.stopChanges()
         await configStore.setDesktopNotesLastSyncedAt(null)

@@ -86,6 +86,15 @@ beforeEach(async () => {
 })
 
 describe('native cloud credentials', () => {
+  it('replaces both Supabase tokens in one vault operation', async () => {
+    const serverUrl = mocks.build.DEFAULT_SERVER_URL
+    const storage = cloud.createNativeTokenStorage(serverUrl)
+    const tokens = { accessToken: 'access-b', refreshToken: 'refresh-b' }
+    await storage.setTokens(tokens)
+    expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith('write_cloud_tokens', { serverUrl, tokens })
+    expect(vault.get(serverUrl)).toEqual(tokens)
+  })
+
   it('serializes simultaneous token updates without losing either token', async () => {
     const storage = cloud.createNativeTokenStorage(mocks.build.DEFAULT_SERVER_URL)
     await Promise.all([

@@ -38,6 +38,17 @@ it('ignores a saved custom endpoint and clears its credentials without sending t
   expect(logout).not.toHaveBeenCalled()
 })
 
+it('reports missing credentials on startup without discarding the account library', async () => {
+  vi.mocked(CloudService.prototype.hasCredentials).mockResolvedValue(false)
+  const workspace = new Workspace()
+  await workspace.initialize()
+  expect(workspace.account).toBeNull()
+  expect(workspace.syncError).toBeTruthy()
+  expect(workspace.library.notes).toEqual([])
+  const saved = vi.mocked(writeDevice).mock.calls.at(-1)![0]
+  expect(saved.accounts[`${local.server}#${account.userId}`].notes).toEqual([original])
+})
+
 it('saves a tap immediately, queues sync and rejects stale or foreign taps', async () => {
   const workspace = new Workspace()
   await workspace.initialize()

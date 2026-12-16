@@ -11,11 +11,12 @@
   import { platformsStore } from '$lib/stores/platforms.svelte'
   import { translationStore } from '$lib/stores/translation.svelte'
   import { copyTextToClipboard } from '$lib/utils/clipboard'
+  import { DESKTOP_NOTES } from '$lib/utils/constants'
   import { registerExitFlush } from '$lib/utils/exit-flush'
   import { logger } from '$lib/utils/logger'
   import { preloadDefaultPlatforms } from '$lib/utils/preload'
   import { executeExplanation, executeTranslation } from '$lib/utils/selection-actions'
-  import { listen as tauriListen } from '@tauri-apps/api/event'
+  import { emit, listen as tauriListen } from '@tauri-apps/api/event'
   /**
    * AI Ask 主页面
    */
@@ -24,6 +25,7 @@
   const t = i18n.t
 
   let openSettingsUnlisten: UnlistenFn | null = null
+  let sessionQueryUnlisten: UnlistenFn | null = null
   let translationHotkeyUnlisten: UnlistenFn | null = null
   let selectionTranslateUnlisten: UnlistenFn | null = null
   let selectionExplainUnlisten: UnlistenFn | null = null
@@ -62,8 +64,19 @@
     action?: 'translate' | 'explain'
   }
 
+  // 便签窗口只接收提示标志，避免各窗口各自读取或刷新凭据。
+  function publishSessionStatus() {
+    void emit(DESKTOP_NOTES.SIGN_IN_REQUIRED_EVENT, desktopNotesStore.signInRequired)
+      .catch(error => logger.warn('Failed to publish sync status', error))
+  }
+
+  $effect(publishSessionStatus)
+
   onMount(() => {
     disposed = false
+    void listen(DESKTOP_NOTES.SESSION_QUERY_EVENT, publishSessionStatus)
+      .then((unlisten) => { sessionQueryUnlisten = unlisten })
+      .catch(error => logger.warn('Failed to listen for sync status requests', error))
     void registerOpenSettingsListener()
     void registerTranslationHotkeyListener()
     void registerSelectionToolbarListeners()
@@ -75,6 +88,7 @@
   onDestroy(() => {
     disposed = true
     desktopNotesStore.stopListeners()
+    sessionQueryUnlisten?.()
     openSettingsUnlisten?.()
     openSettingsUnlisten = null
 

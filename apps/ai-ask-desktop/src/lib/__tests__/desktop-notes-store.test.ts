@@ -652,6 +652,21 @@ describe('desktopNotesStore', () => {
       expect(mockPerformFullSync).toHaveBeenCalledOnce()
     })
 
+    it('keeps local edits while credentials are missing and resumes for the same owner', async () => {
+      mockIsCloudSyncAvailable.mockReturnValue(true)
+      const pending = createTestNote({ sync: { ownerId: 'https://sync.test#user-a', dirty: true, lastSyncedAt: 10 } })
+      desktopNotesStore.notes = [pending]
+      await desktopNotesStore.refreshSession()
+      expect(desktopNotesStore.signInRequired).toBe(true)
+      expect(mockSubscribeToChanges).not.toHaveBeenCalled()
+      expect(mockSaveDesktopNotePatches).not.toHaveBeenCalled()
+      mockGetSessionInfo.mockResolvedValueOnce({ authenticated: true, userId: 'user-a', email: 'a@example.com' })
+      await desktopNotesStore.refreshSession()
+      expect(desktopNotesStore.signInRequired).toBe(false)
+      expect(desktopNotesStore.hasPendingNotes).toBe(true)
+      expect(mockSubscribeToChanges).toHaveBeenCalledOnce()
+    })
+
     it('recovers an existing session after the server was temporarily unavailable at startup', async () => {
       mockIsCloudSyncAvailable.mockReturnValue(true)
       mockGetSessionInfo.mockRejectedValueOnce(new Error('Server temporarily unavailable'))
@@ -660,6 +675,7 @@ describe('desktopNotesStore', () => {
 
       await desktopNotesStore.refreshSession()
       expect(desktopNotesStore.session.authenticated).toBe(false)
+      expect(desktopNotesStore.signInRequired).toBe(false)
       expect(mockSubscribeToChanges).toHaveBeenCalledOnce()
       mockSubscribeToChanges.mock.calls[0][0]()
       await vi.waitFor(() => expect(mockPerformFullSync).toHaveBeenCalledOnce())
