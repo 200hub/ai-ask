@@ -32,7 +32,7 @@ export const DESKTOP_UPDATE = {
  */
 export const APP_INFO = {
   name: 'AI Ask',
-  version: '0.0.1-beta.28',
+  version: '0.0.1-beta.29',
   description: '一个简洁高效的AI问答助手',
   author: 'AI Ask Team',
   repository: 'https://github.com/200hub/ai-ask',
