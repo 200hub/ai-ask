@@ -174,6 +174,21 @@ export const MARKDOWN_PREVIEW = {
   BLOCKED_IMAGE_CLASS: 'hai-md-image-placeholder',
 } as const
 
+export const TODO_FOCUS = {
+  SETTINGS_KEY: 'desktop_display_v1:',
+  PAPER_KEY: 'note_transparency_v1:',
+  CHANGED: 'todo-focus:changed',
+  ACTION: 'todo-focus:action',
+  LOCATE: 'todo-focus:locate',
+  POSITION: 'todo-focus:position',
+  PAUSE_MS: 30 * 60 * 1000,
+  POSITIONS: ['taskbar', 'top', 'bottom', 'left', 'right'],
+  BACKGROUNDS: ['auto', 'navy', 'cream', 'jade'],
+  DAYS: [-1, 0, 1, 3, 7],
+  MAX_PAPER: 60,
+  MAX_BAR: 40,
+} as const
+
 /** Hai 云端连接与原生退出协议。 */
 export const HAI_SYNC = {
   DEFAULT_SERVER_URL: import.meta.env.PUBLIC_SUPABASE_URL || import.meta.env.PUBLIC_API_BASE || '',

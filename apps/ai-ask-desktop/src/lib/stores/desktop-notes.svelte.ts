@@ -94,6 +94,7 @@ class DesktopNotesStore {
   /** Hai Framework 认证会话信息 */
   session = $state<CloudSessionInfo>({ authenticated: false, email: null, userId: null })
   private credentialsMissing = $state(false)
+  private sessionResolved = $state(false)
   authPending = $state(false)
   authError = $state<string | null>(null)
   syncError = $state<string | null>(null)
@@ -108,8 +109,8 @@ class DesktopNotesStore {
   private writes = Promise.resolve()
   private syncQueue = Promise.resolve()
   private queuedSyncs = 0
-  private signingOut = false
-  private cloudSuspended = false
+  private signingOut = $state(false)
+  private cloudSuspended = $state(false)
   private reading?: Promise<void>
   private readRequested = false
   private editRevision = 0
@@ -159,6 +160,13 @@ class DesktopNotesStore {
   /** 可见便签 */
   get visibleNotes(): DesktopNote[] {
     return this.activeNotes.filter(note => note.visible)
+  }
+
+  /** undefined 表示切换中，null 仅代表未归属的本机便签。 */
+  get displayOwner(): string | null | undefined {
+    if (!this.sessionResolved || this.authPending || this.signingOut || this.cloudSuspended || !this.initialized)
+      return undefined
+    return this.session.authenticated ? (this.session.userId ? this.getSyncOwnerId() : undefined) : null
   }
 
   // ==================== 初始化 ====================
@@ -293,6 +301,7 @@ class DesktopNotesStore {
     const refreshing = this.syncQueue.then(async () => {
       if (!isCloudSyncAvailable()) {
         this.credentialsMissing = false
+        this.sessionResolved = true
         this.session = { authenticated: false, email: null, userId: null }
         this.stopChanges()
         await this.platformStore?.releaseSyncProfile()
@@ -300,6 +309,7 @@ class DesktopNotesStore {
       }
       try {
         this.session = await getSessionInfo()
+        this.sessionResolved = true
         this.credentialsMissing = !this.session.authenticated
         await this.platformStore?.releaseSyncProfile(this.session.authenticated ? this.getSyncOwnerId() : undefined)
         if (this.canSync())
@@ -326,6 +336,7 @@ class DesktopNotesStore {
   startAuthListener() {
     this.unsubscribeAuth?.()
     this.unsubscribeAuth = onAuthStateChange((_event, session) => {
+      this.sessionResolved = true
       this.credentialsMissing = !session?.user
       this.session = {
         authenticated: !!session?.user,
@@ -638,6 +649,7 @@ class DesktopNotesStore {
       }
       const result = await action()
       this.session = result
+      this.sessionResolved = true
       if (result.authenticated) {
         this.credentialsMissing = false
         await this.claimUnownedNotes(this.getSyncOwnerId())

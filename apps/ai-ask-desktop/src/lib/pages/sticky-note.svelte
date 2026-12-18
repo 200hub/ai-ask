@@ -1,6 +1,7 @@
 <script lang='ts'>
   import type { Locale } from '$lib/i18n'
   import type { DesktopNoteBounds, DesktopNoteColor } from '$lib/types/desktop-note'
+  import type { FocusCandidate } from '$lib/utils/todo-focus'
   import type { UnlistenFn } from '@tauri-apps/api/event'
   import type { DesktopNoteTodoPreferences } from 'ai-ask-shared/todo'
   import DesktopNoteTodoEditor from '$lib/components/DesktopNoteTodoEditor.svelte'
@@ -10,14 +11,15 @@
   import { appState } from '$lib/stores/app.svelte'
   import { configStore } from '$lib/stores/config.svelte'
   import { desktopNotesStore } from '$lib/stores/desktop-notes.svelte'
-  import { DEFAULT_DESKTOP_NOTE_TODO_PREFERENCES, DESKTOP_NOTE_COLOR_PRESETS, DESKTOP_NOTES } from '$lib/utils/constants'
+  import { createPaperOverride, displayKey, displayOptions } from '$lib/stores/note-display.svelte'
+  import { DEFAULT_DESKTOP_NOTE_TODO_PREFERENCES, DESKTOP_NOTE_COLOR_PRESETS, DESKTOP_NOTES, TODO_FOCUS } from '$lib/utils/constants'
   import { registerExitFlush } from '$lib/utils/exit-flush'
   import { logger } from '$lib/utils/logger'
   import { loadNoteTodoPreferences, saveNoteTodoPreferences, watchDesktopNotes } from '$lib/utils/storage'
   import { invoke } from '@tauri-apps/api/core'
   import { emit, listen } from '@tauri-apps/api/event'
   import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
 
   const t = i18n.t
   const appWindow = getCurrentWebviewWindow()
@@ -43,6 +45,30 @@
 
   const currentNote = $derived(noteId ? desktopNotesStore.getNoteById(noteId) : null)
   const isTodo = $derived(currentNote?.kind === 'todo')
+  const paper = createPaperOverride()
+  const account = $derived(currentNote ? currentNote.sync.ownerId ?? null : undefined)
+  let preview = $state<number | null>(null)
+  const transparency = $derived(preview ?? paper.value ?? displayOptions.value.paper)
+
+  $effect(() => {
+    const scope = account
+    if (scope === undefined)
+      return
+    preview = null
+    const stop = untrack(() => displayOptions.connect(displayKey(scope), true))
+    const stopPaper = untrack(() => paper.connect(displayKey(scope, noteId)))
+    return () => {
+      stop()
+      stopPaper()
+    }
+  })
+
+  function commitPaper() {
+    if (preview !== null) {
+      paper.save(preview)
+      preview = null
+    }
+  }
 
   function applyTheme(theme: 'system' | 'light' | 'dark') {
     const dark = theme === 'dark'
@@ -82,6 +108,8 @@
   }
 
   async function flushTodoPreferences() {
+    commitPaper()
+    await paper.flush()
     await pendingTodoPreferences.catch(() => {})
     if (todoPreferencesReady && currentNote?.kind === 'todo')
       await saveNoteTodoPreferences(noteId, todoPreferences)
@@ -256,6 +284,10 @@
         void desktopNotesStore.init(true).catch(error => logger.warn('Failed to refresh sticky note', error))
     }))
     register(appWindow.listen(DESKTOP_NOTES.GEOMETRY_CAPTURE_EVENT, scheduleGeometrySync))
+    register(appWindow.listen<FocusCandidate>(TODO_FOCUS.LOCATE, ({ payload }) => {
+      if (!isExiting && !closing && payload.noteId === noteId && payload.updatedAt === currentNote?.updatedAt)
+        todoEditor?.locate(payload.index, payload.text)
+    }))
     register(listen<boolean>(DESKTOP_NOTES.SIGN_IN_REQUIRED_EVENT, ({ payload }) => {
       signInRequired = payload
     }).then((unlisten) => {
@@ -288,6 +320,8 @@
     role='group'
     aria-label={t('desktopNotes.windowTitle')}
     data-color={currentNote.color}
+    style:--paper-strength={`${100 - transparency}%`}
+    class:thin={transparency > 35}
     inert={isExiting || closing}
     onmouseleave={handleNoteMouseLeave}
   >
@@ -295,6 +329,7 @@
       <div class='header-tools'>
         <button
           class='color-dot-btn'
+          aria-label={t('desktopNotes.changeColor')}
           type='button'
           title={t('desktopNotes.changeColor')}
           onclick={() => { colorPanelOpen = !colorPanelOpen }}
@@ -338,9 +373,23 @@
             onclick={() => handleColorChange(preset.id)}
           ></button>
         {/each}
+        <label class='paper-slider'>
+          {t('desktopNotes.focus.transparency')}
+          <input type='range' min='0' max={TODO_FOCUS.MAX_PAPER} step='5' disabled={!paper.ready}
+            value={transparency} oninput={e => preview = e.currentTarget.valueAsNumber} onchange={commitPaper} />
+          <output>{transparency}%</output>
+        </label>
+        <button class='inherit' type='button' disabled={paper.value === null || !paper.ready}
+          onclick={() => {
+            preview = null
+            paper.save(null)
+          }}>{t('desktopNotes.focus.inherit')}</button>
       </div>
     {/if}
 
+    {#if paper.failed || displayOptions.failed}
+      <p role='alert'>{t('desktopNotes.focus.failed')}</p>
+    {/if}
     {#if saveError}
       <p role='alert'>{t('desktopNotes.saveFailed')}</p>
     {/if}
@@ -391,7 +440,7 @@
 {/if}
 
 <style>
-    :global(body) {
+    :global(html), :global(body) {
         margin: 0;
         overflow: hidden;
         background: transparent;
@@ -405,7 +454,7 @@
         height: 100vh;
         display: flex;
         flex-direction: column;
-        background: var(--note-bg);
+        background: color-mix(in srgb, var(--note-bg) var(--paper-strength), transparent);
         color: var(--note-text);
         box-sizing: border-box;
         overflow: hidden;
@@ -549,10 +598,34 @@
 
     .color-panel {
         display: flex;
+        flex-wrap: wrap;
+        align-items: center;
         gap: 0.4rem;
         padding: 0.35rem 0.5rem;
         background: color-mix(in srgb, white 55%, var(--note-bg));
         border-bottom: 1px solid color-mix(in srgb, var(--note-accent) 15%, transparent);
+    }
+
+    .paper-slider {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        font-size: 12px;
+    }
+    .paper-slider input { flex: 1; min-width: 36px; accent-color: var(--note-text); }
+    .inherit {
+        order: -1;
+        border: none;
+        background: none;
+        color: inherit;
+        font-size: 11px;
+        cursor: pointer;
+    }
+    .inherit:disabled { opacity: .6; }
+    .note-shell.thin { text-shadow: 0 0 3px var(--note-bg), 1px 1px 2px var(--note-bg); }
+    .note-shell:has(.note-editor:focus, :global(.todo-editor input.todo-text:focus), :global(.todo-editor textarea:focus)) {
+        background: var(--note-bg);
     }
 
     .color-dot-option {

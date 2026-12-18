@@ -653,6 +653,96 @@ test('native single instance and external shortcut conflict', async () => {
   }
 })
 
+test('native Todo focus shows tasks, switches positions and restores local transparency', async () => {
+  const info = test.info()
+  await seedExitNotes()
+  const path = resolve(dataDirectory!, 'config.json')
+  const config = JSON.parse(await readFile(path, 'utf8'))
+  const original = config.desktop_notes[1]
+  const today = new Date()
+  const date = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-')
+  original.content = `- [ ] 提交年度预算\n<!-- ai-ask:todo {"priority":"high","deadline":"${date}"} -->\n- [ ] 核对采购清单\n<!-- ai-ask:todo {"priority":"high"} -->`
+  await writeFile(path, JSON.stringify(config))
+  let app = await openApp(info)
+  try {
+    const todo = await findWindow(app.context, 'desktop-note-exit-todo')
+    const markdown = await findWindow(app.context, 'desktop-note-exit-markdown')
+    await openSettings(app.main)
+    await app.main.getByRole('button', { name: /桌面便签/ }).press('Enter')
+    const enabled = app.main.getByRole('checkbox', { name: '重点待办提醒' })
+    await expect(enabled).toBeEnabled()
+    await expect(enabled).not.toBeChecked()
+    await enabled.press('Space')
+    const focus = await findWindow(app.context, 'todo-focus')
+    await expect(focus.locator('.copy strong')).toHaveText('提交年度预算')
+    await expect.poll(() => isVisible(focus)).toBe(true)
+    await expect(focus.locator('.detail')).toHaveText('今天到期 · 高优先级')
+    await screenshot(focus, info, 'focus-widget')
+    await screenshot(app.main, info, 'focus-settings')
+    const layout = await focus.evaluate(() => ({
+      x: screenX,
+      y: screenY,
+      width: innerWidth,
+      height: innerHeight,
+      area: screen.availHeight,
+      bottom: screen.height,
+    }))
+    await writeFile(info.outputPath('focus-layout.json'), JSON.stringify(layout))
+    await info.attach('focus-layout', { path: info.outputPath('focus-layout.json'), contentType: 'application/json' })
+    if (layout.y >= layout.area)
+      expect(layout.y + layout.height).toBeLessThanOrEqual(layout.bottom + 1)
+    else
+      await expect(app.main.locator('.focus-settings')).toContainText('任务栏空间不足')
+    await focus.locator('.next').click()
+    await expect(focus.locator('.copy strong')).toHaveText('核对采购清单')
+    await focus.locator('.jump').click()
+    await expect.poll(() => todo.locator('[data-task-row="1"]').evaluate(el => el.getAnimations().length)).toBeGreaterThan(0)
+    const include = app.main.getByRole('checkbox', { name: '参与提醒' })
+    await include.uncheck()
+    await expect.poll(() => isVisible(focus)).toBe(false)
+    await include.check()
+    await expect.poll(() => isVisible(focus)).toBe(true)
+    await app.main.getByRole('checkbox', { name: '高优先级' }).uncheck()
+    await expect(focus.locator('.copy strong')).toHaveText('提交年度预算')
+    await expect(focus.locator('.next')).toHaveCount(0)
+    await app.main.getByRole('checkbox', { name: '高优先级' }).check()
+    await expect(focus.locator('.next')).toHaveCount(1)
+    await app.main.locator('.focus-settings [data-position="right"]').click()
+    await expect.poll(() => focus.evaluate(() => innerWidth)).toBeGreaterThan(320)
+    await screenshot(focus, info, 'focus-edge')
+    await app.main.locator('.focus-settings .range input').first().press('ArrowRight')
+    const paper = (page: Page) => page.locator('.note-shell').evaluate(el => el.style.getPropertyValue('--paper-strength'))
+    await expect.poll(() => paper(markdown)).toBe('95%')
+    await todo.locator('.color-dot-btn').click()
+    await todo.locator('.paper-slider input').press('End')
+    await expect.poll(() => paper(todo)).toBe('40%')
+    await screenshot(todo, info, 'focus-transparent')
+    const stored = JSON.parse(await readFile(path, 'utf8'))
+    expect(stored.desktop_notes.find((n: { id: string }) => n.id === original.id)).toMatchObject({ updatedAt: original.updatedAt, content: original.content })
+    await focus.locator('.pause').click()
+    await expect.poll(() => isVisible(focus)).toBe(false)
+    await app.main.getByRole('button', { name: '恢复提醒', exact: true }).click()
+    await expect.poll(() => isVisible(focus)).toBe(true)
+    await requestGracefulExit(app)
+    await app.close()
+    app = await openApp(info)
+    const restored = await findWindow(app.context, 'desktop-note-exit-todo')
+    await expect.poll(() => paper(restored)).toBe('40%')
+    const bar = await findWindow(app.context, 'todo-focus')
+    await expect(bar.locator('.copy strong')).toHaveText('提交年度预算')
+    await expect.poll(() => bar.evaluate(() => innerWidth)).toBeGreaterThan(320)
+    const checks = restored.getByRole('checkbox', { name: '切换完成状态' })
+    await checks.first().press('Space')
+    await expect(bar.locator('.copy strong')).toHaveText('核对采购清单')
+    await checks.last().press('Space')
+    await expect.poll(() => isVisible(bar)).toBe(false)
+    await requestGracefulExit(app)
+  }
+  finally {
+    await app.close()
+  }
+})
+
 test('native Todo and Markdown notes survive pause and restart', async () => {
   const testInfo = test.info()
   await seedConfig()

@@ -41,7 +41,7 @@ use tauri::Manager;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use desktop_notes::{
-    capture_desktop_note_bounds, close_desktop_note_window, ensure_desktop_note_window,
+    capture_desktop_note_bounds, close_desktop_note_window, ensure_desktop_note_window, focus,
     persist_desktop_note_patches, suspend_desktop_note_windows, DesktopNoteWindows,
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -176,6 +176,7 @@ fn run_desktop() {
         }))
         .manage(ChildWebviewManager::default())
         .manage(DesktopNoteWindows::default())
+        .manage(focus::FocusState::default())
         .manage(ToolbarManager::default())
         .manage(ResultWindowManager::default())
         .manage(ShortcutManager::default())
@@ -189,6 +190,7 @@ fn run_desktop() {
         ))
         .setup(|app| {
             desktop_notes::watch_displays(app.handle().clone());
+            focus::watch(app.handle().clone());
             log::debug!("Desktop application setup starting");
 
             global_selection::start_global_selection_monitor(app.handle().clone());
@@ -318,6 +320,10 @@ fn run_desktop() {
             run_selection_injection,
             wait_child_webview_ready,
             ensure_desktop_note_window,
+            focus::set_todo_focus,
+            focus::get_todo_focus,
+            focus::present_todo_focus,
+            focus::todo_focus_displays,
             close_desktop_note_window,
             capture_desktop_note_bounds,
             persist_desktop_note_patches,

@@ -4,10 +4,12 @@
   import Header from '$lib/components/layout/Header.svelte'
   import MainContent from '$lib/components/layout/MainContent.svelte'
   import Sidebar from '$lib/components/layout/Sidebar.svelte'
+  import TodoFocusHost from '$lib/components/TodoFocusHost.svelte'
   import { i18n } from '$lib/i18n'
   import { appState } from '$lib/stores/app.svelte'
   import { configStore } from '$lib/stores/config.svelte'
   import { desktopNotesStore } from '$lib/stores/desktop-notes.svelte'
+  import { displayOptions } from '$lib/stores/note-display.svelte'
   import { platformsStore } from '$lib/stores/platforms.svelte'
   import { translationStore } from '$lib/stores/translation.svelte'
   import { copyTextToClipboard } from '$lib/utils/clipboard'
@@ -312,7 +314,7 @@
   async function registerBeforeExitListener() {
     try {
       beforeExitUnlisten = retainListener(await registerExitFlush({
-        flush: () => desktopNotesStore.flushPersistPublic(),
+        flush: async () => { await Promise.all([desktopNotesStore.flushPersistPublic(), displayOptions.flush()]) },
         setExiting: (value) => {
           isExiting = value
           if (value)
@@ -388,6 +390,8 @@
     }
   }
 </script>
+
+<TodoFocusHost />
 
 <div class='app-container'>
   <GlobalSelectionMonitor />

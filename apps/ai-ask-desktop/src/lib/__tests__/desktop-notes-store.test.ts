@@ -490,6 +490,8 @@ describe('desktopNotesStore', () => {
     })
 
     it('should finish a captured session refresh before replacing login credentials', async () => {
+      await desktopNotesStore.init()
+      expect(desktopNotesStore.displayOwner).toBeUndefined()
       mockIsCloudSyncAvailable.mockReturnValue(true)
       let finishRefresh!: (session: { authenticated: boolean, userId: string, email: string }) => void
       mockGetSessionInfo.mockReturnValue(new Promise((resolve) => {
@@ -501,15 +503,21 @@ describe('desktopNotesStore', () => {
       const refreshing = desktopNotesStore.refreshSession()
       await vi.waitFor(() => expect(mockGetSessionInfo).toHaveBeenCalledTimes(1))
       const loggingIn = desktopNotesStore.signIn('b@example.com', 'password')
+      expect(desktopNotesStore.displayOwner).toBeUndefined()
       expect(signIn).not.toHaveBeenCalled()
       finishRefresh({ authenticated: true, userId: 'user-a', email: 'a@example.com' })
       await refreshing
       await loggingIn
 
       expect(desktopNotesStore.session.userId).toBe('user-b')
+      expect(desktopNotesStore.displayOwner).toBe('https://sync.test#user-b')
+      desktopNotesStore.suspendCloudActivity()
+      expect(desktopNotesStore.displayOwner).toBeUndefined()
     })
 
     it('should queue refresh requests behind an in-flight logout', async () => {
+      await desktopNotesStore.init()
+      await desktopNotesStore.refreshSession()
       mockIsCloudSyncAvailable.mockReturnValue(true)
       desktopNotesStore.session = { authenticated: true, userId: 'user-a', email: 'a@example.com' }
       let finishLogout!: () => void
@@ -518,6 +526,7 @@ describe('desktopNotesStore', () => {
       }))
 
       const loggingOut = desktopNotesStore.signOut()
+      expect(desktopNotesStore.displayOwner).toBeUndefined()
       await vi.waitFor(() => expect(mockCloudSignOut).toHaveBeenCalledTimes(1))
       const refreshing = desktopNotesStore.refreshSession()
       expect(mockGetSessionInfo).not.toHaveBeenCalled()
@@ -527,6 +536,7 @@ describe('desktopNotesStore', () => {
 
       expect(mockGetSessionInfo).toHaveBeenCalledTimes(1)
       expect(desktopNotesStore.session.authenticated).toBe(false)
+      expect(desktopNotesStore.displayOwner).toBeNull()
     })
 
     it('waits for the latest refresh before opening a note when the store signals during initialization', async () => {

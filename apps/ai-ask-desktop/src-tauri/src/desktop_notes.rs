@@ -9,6 +9,8 @@ use tauri::{
 use tauri_plugin_store::StoreExt;
 use tokio::sync::Mutex;
 
+pub mod focus;
+
 #[cfg(target_os = "windows")]
 mod windows_desktop;
 #[cfg(target_os = "windows")]
@@ -845,6 +847,7 @@ pub async fn ensure_desktop_note_window(
             WebviewUrl::App(window_route(&payload.note_id).into()),
         )
         .title(WINDOW_TITLE)
+        .transparent(true)
         .inner_size(DEFAULT_WIDTH, DEFAULT_HEIGHT)
         .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
         .decorations(false)

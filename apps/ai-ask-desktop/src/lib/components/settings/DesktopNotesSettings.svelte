@@ -4,6 +4,7 @@
   import { appState } from '$lib/stores/app.svelte'
   import { configStore } from '$lib/stores/config.svelte'
   import { desktopNotesStore } from '$lib/stores/desktop-notes.svelte'
+  import { displayOptions } from '$lib/stores/note-display.svelte'
   import { isCloudSyncAvailable, resetPassword } from '$lib/utils/cloud-auth'
   import {
     DESKTOP_NOTE_COLOR_PRESETS,
@@ -14,6 +15,7 @@
   import { passwordResetErrorKey, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
   import { parseDesktopNoteTodos } from 'ai-ask-shared/todo'
   import { onMount } from 'svelte'
+  import TodoFocusSettings from './TodoFocusSettings.svelte'
 
   const t = i18n.t
 
@@ -294,6 +296,10 @@
     </div>
   </div>
 
+  {#if configStore.config.desktopNotesEnabled}
+    <TodoFocusSettings />
+  {/if}
+
   <div class='setting-group'>
     <div class='list-header'>
       <h3 class='group-title'>{t('desktopNotes.listTitle')} <small>{activeNotes.length}</small></h3>
@@ -334,6 +340,17 @@
             </div>
             {#if preview.text}<div class='note-preview'>{preview.text}</div>{/if}
             <div class='note-actions'>
+              {#if note.kind === 'todo' && displayOptions.value.enabled && displayOptions.ready && (note.sync.ownerId ?? null) === desktopNotesStore.displayOwner}
+                <label class='note-include'>
+                  <input type='checkbox' checked={!displayOptions.value.excluded.includes(note.id)}
+                    onchange={event => displayOptions.update({
+                      excluded: event.currentTarget.checked
+                        ? displayOptions.value.excluded.filter(id => id !== note.id)
+                        : [...displayOptions.value.excluded, note.id],
+                    })} />
+                  {t('desktopNotes.focus.include')}
+                </label>
+              {/if}
               <button class='btn-secondary' type='button' disabled={isBusy} onclick={() => handleOpenNote(note.id)}>
                 {t('desktopNotes.open')}
               </button>
@@ -483,6 +500,7 @@
 </div>
 
 <style>
+    .note-include { display: flex; align-items: center; gap: 5px; margin-right: auto; font-size: 12px; }
     .group-title:focus { outline: none; color: var(--accent-color); scroll-margin-top: 12px; }
     .list-header, .sync-link, .actions-row button {
         display: flex;
@@ -611,6 +629,7 @@
     .note-actions {
         margin-top: auto;
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
         gap: 0.75rem;
     }

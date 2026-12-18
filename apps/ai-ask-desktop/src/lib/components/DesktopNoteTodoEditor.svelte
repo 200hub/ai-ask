@@ -68,6 +68,13 @@
   let dragged = $state<{ pointer: number, index: number, content: string, hideCompleted: boolean } | null>(null)
   let dropTarget = $state<{ index: number, placement: Placement } | null>(null)
   const items = $derived(parseDesktopNoteTodos(content).map((item, id) => ({ ...item, id })))
+  export function locate(index: number, text: string) {
+    if (!Number.isSafeInteger(index) || !items[index] || items[index].text !== text || items[index].completed)
+      return
+    const row = listElement?.querySelector<HTMLElement>(`[data-task-row="${index}"]`)
+    row?.scrollIntoView({ block: 'center' })
+    row?.animate([{ backgroundColor: 'var(--note-accent)' }, { backgroundColor: 'transparent' }], 1600)
+  }
   const visibleItems = $derived(getVisibleDesktopNoteTodos(items, preferences))
   const visibleIndices = $derived(new Set(visibleItems.map(({ index }) => index)))
   const canReorder = $derived(editing && preferences.sort === 'manual' && visibleItems.length > 1)
