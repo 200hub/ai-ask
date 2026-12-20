@@ -113,7 +113,9 @@ export class DesktopUpdate {
         return
       if (event.event === 'Started') {
         total = event.data.contentLength
-}
+        received = 0
+        this.percent = undefined
+      }
       else if (event.event === 'Progress') {
         received += event.data.chunkLength
         if (total)

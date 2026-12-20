@@ -101,6 +101,10 @@ describe('hai signed desktop update adapter', () => {
     mocks.invoke.mockImplementationOnce((_, { onEvent }: { onEvent: { onmessage: (event: DownloadEvent) => void } }) => {
       onEvent.onmessage({ event: 'Started', data: { contentLength: 8 } })
       onEvent.onmessage({ event: 'Progress', data: { chunkLength: 3 } })
+      expect(updater.percent).toBe(37)
+      onEvent.onmessage({ event: 'Started', data: { contentLength: 8 } })
+      expect(updater.percent).toBeUndefined()
+      onEvent.onmessage({ event: 'Progress', data: { chunkLength: 3 } })
       onEvent.onmessage({ event: 'Finished' })
       return download.promise
     })

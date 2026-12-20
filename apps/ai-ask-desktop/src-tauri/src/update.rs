@@ -9,6 +9,44 @@ use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
 use crate::proxy::{custom_proxy_url, ProxyTestConfig};
 
+const RELEASE_ROOT: &str = "https://github.com/200hub/ai-ask/releases/download/";
+const MIRROR: &str = "https://gh-proxy.com/";
+const PRIMARY_TIMEOUT: Duration = Duration::from_secs(6);
+
+/// 两条线路串行尝试，主站明确返回「已是最新版」时不请求第三方。
+async fn try_sources<T, F, Fut>(
+    stage: &str,
+    backup: Option<tauri::Url>,
+    request: F,
+) -> Result<T, Error>
+where
+    F: Fn(Option<tauri::Url>) -> Fut,
+    Fut: std::future::Future<Output = Result<T, Error>>,
+{
+    match (request(None).await, backup) {
+        (Err(error), Some(url)) => {
+            safe_update_error(stage, &error);
+            request(Some(url)).await
+        }
+        (result, _) => result,
+    }
+}
+
+/// 仅代理本项目的公开发布文件。自定义源、凭据、查询参数和跳转后的临时地址均不转发。
+fn mirror_url(url: &tauri::Url) -> Option<tauri::Url> {
+    let path = url.as_str().strip_prefix(RELEASE_ROOT)?;
+    let (tag, asset) = path.split_once('/')?;
+    if url.query().is_some()
+        || url.fragment().is_some()
+        || tag.is_empty()
+        || asset.is_empty()
+        || asset.contains('/')
+    {
+        return None;
+    }
+    tauri::Url::parse(&format!("{MIRROR}{url}")).ok()
+}
+
 #[derive(Default)]
 struct DesktopUpdater {
     operation: tokio::sync::Mutex<()>,
@@ -154,24 +192,80 @@ pub async fn desktop_update_check(
         .operation
         .try_lock()
         .map_err(|_| "Desktop update operation is already running")?;
-    let mut builder = webview
-        .updater_builder()
-        .timeout(Duration::from_secs(10))
-        .configure_client(|client| client.https_only(true))
-        // Windows 官方插件在启动安装器前会同步清理应用。失败时仍要保留可操作的应用。
-        // 本适配器提前完成全部编辑窗口的异步保存，由进程退出/重启释放原生资源。
-        .on_before_exit(|| {});
-    if let Some(proxy) = proxy {
-        match proxy.proxy_type.as_str() {
-            "system" => {}
-            "custom" => builder = builder.proxy(custom_proxy_url(&proxy)?),
-            _ => return Err("Unsupported proxy type".into()),
+    let proxy = match &proxy {
+        None => None,
+        Some(config) if config.proxy_type == "system" => None,
+        Some(config) if config.proxy_type == "custom" => Some(custom_proxy_url(config)?),
+        _ => return Err("Unsupported proxy type".into()),
+    };
+    let backup = webview
+        .config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|config| config["endpoints"][0].as_str())
+        .and_then(|endpoint| tauri::Url::parse(endpoint).ok())
+        .and_then(|url| mirror_url(&url));
+    let check = |endpoint: Option<tauri::Url>| {
+        let mut builder = webview
+            .updater_builder()
+            .timeout(if endpoint.is_some() {
+                Duration::from_secs(15)
+            } else {
+                PRIMARY_TIMEOUT
+            })
+            .configure_client(|client| {
+                client
+                    .https_only(true)
+                    .redirect(reqwest::redirect::Policy::custom(|hop| {
+                        let url = hop.url();
+                        if hop.previous().len() < 5
+                            && trusted_url(url)
+                            && url.port().is_none()
+                            && matches!(
+                                url.host_str(),
+                                Some(
+                                    "github.com"
+                                        | "release-assets.githubusercontent.com"
+                                        | "objects.githubusercontent.com"
+                                        | "gh-proxy.com"
+                                )
+                            )
+                        {
+                            hop.follow()
+                        } else {
+                            hop.error("Untrusted update redirect")
+                        }
+                    }))
+            })
+            // Windows 官方插件在启动安装器前会同步清理应用。失败时仍要保留可操作的应用。
+            // 本适配器提前完成全部编辑窗口的异步保存，由进程退出/重启释放原生资源。
+            .on_before_exit(|| {});
+        if let Some(proxy) = &proxy {
+            builder = builder.proxy(proxy.clone());
         }
-    }
-    let updater = builder
-        .build()
-        .map_err(|error| safe_update_error("configuration", &error))?;
-    let update = match updater.check().await {
+        async move {
+            if let Some(url) = endpoint {
+                builder = builder.endpoints(vec![url])?;
+            }
+            let candidate = builder.build()?.check().await?;
+            // 备选站只能返回 GitHub 原始发布路径，不能指定另一个下载主机。
+            if let Some(update) = &candidate {
+                let tag = update.version.replace('+', "%2B");
+                if mirror_url(&update.download_url).is_none()
+                    || !update
+                        .download_url
+                        .as_str()
+                        .starts_with(&format!("{RELEASE_ROOT}v{tag}/"))
+                {
+                    return Err(Error::InvalidUpdaterFormat);
+                }
+            }
+            Ok(candidate)
+        }
+    };
+    // 插件的多地址循环在收到非 JSON 的拦截页时会提前返回，分别检查以覆盖这种失败。
+    let update = match try_sources("primary-check", backup, check).await {
         Ok(Some(update)) => update,
         Ok(None) => return Ok(DesktopUpdateCheck::Current),
         Err(Error::TargetNotFound(_) | Error::TargetsNotFound(_)) => {
@@ -179,9 +273,6 @@ pub async fn desktop_update_check(
         }
         Err(error) => return Err(safe_update_error("check", &error)),
     };
-    if !trusted_url(&update.download_url) {
-        return Err("Desktop update download URL is invalid".into());
-    }
     let metadata = DesktopUpdateMetadata {
         current_version: update.current_version.clone(),
         version: update.version.clone(),
@@ -212,6 +303,43 @@ struct DownloadedUpdate {
 }
 impl Resource for DownloadedUpdate {}
 
+/// 主站持续十秒不足 64 KiB/s 或没有首包时，取消旧请求并重新下载。
+async fn slow_transfer(received: &std::sync::atomic::AtomicUsize, interval: Duration) {
+    loop {
+        tokio::time::sleep(interval).await;
+        let bytes = received.swap(0, std::sync::atomic::Ordering::Relaxed);
+        if bytes < (interval.as_secs_f64() * 65536.0) as usize {
+            return;
+        }
+    }
+}
+
+/// 每条线路独立验签。首次收到数据时重置显示进度。
+async fn download_package(
+    update: &Update,
+    on_event: &Channel<DownloadEvent>,
+    watch_speed: bool,
+) -> Result<Vec<u8>, Error> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let received = AtomicUsize::new(0);
+    let mut started = false;
+    let download = update.download(
+        |chunk_length, content_length| {
+            if !started {
+                started = true;
+                let _ = on_event.send(DownloadEvent::Started { content_length });
+            }
+            received.fetch_add(chunk_length, Ordering::Relaxed);
+            let _ = on_event.send(DownloadEvent::Progress { chunk_length });
+        },
+        || {},
+    );
+    tokio::select! {
+        result = download => result,
+        _ = slow_transfer(&received, Duration::from_secs(10)), if watch_speed => Err(Error::Network("Slow primary download".into())),
+    }
+}
+
 #[tauri::command]
 pub async fn desktop_update_download(
     webview: Webview,
@@ -232,20 +360,19 @@ pub async fn desktop_update_download(
         .map_err(|_| "Desktop update resource is unavailable")?;
     let mut update = (*update).clone();
     update.timeout = Some(Duration::from_secs(300));
-    let mut started = false;
-    let bytes = update
-        .download(
-            |chunk_length, content_length| {
-                if !started {
-                    started = true;
-                    let _ = on_event.send(DownloadEvent::Started { content_length });
-                }
-                let _ = on_event.send(DownloadEvent::Progress { chunk_length });
-            },
-            || {},
-        )
-        .await
-        .map_err(|error| safe_update_error("download", &error))?;
+    let backup = mirror_url(&update.download_url);
+    let watch_speed = backup.is_some();
+    let bytes = try_sources("primary-download", backup, |url| {
+        let mut attempt = update.clone();
+        let primary = url.is_none();
+        if let Some(url) = url {
+            attempt.download_url = url;
+        }
+        let events = &on_event;
+        async move { download_package(&attempt, events, primary && watch_speed).await }
+    })
+    .await
+    .map_err(|error| safe_update_error("download", &error))?;
     // Finished 表示已通过官方签名及签名版本核验，不能提前将下载流结束视为可安装。
     let _ = on_event.send(DownloadEvent::Finished);
     Ok(webview
@@ -299,6 +426,39 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn slow_or_failed_primary_uses_one_backup_but_current_never_does() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let backup = tauri::Url::parse(MIRROR).unwrap();
+        let calls = AtomicUsize::new(0);
+        let current = try_sources("check", Some(backup.clone()), |source| async move {
+            assert!(source.is_none());
+            Ok(None::<Update>)
+        })
+        .await
+        .unwrap();
+        assert!(current.is_none());
+
+        // 第一段速度足够，随后停滞。第二条线路也失败时不得无限重试。
+        let received = AtomicUsize::new(8192);
+        let result = try_sources("download", Some(backup.clone()), |url| {
+            calls.fetch_add(1, Ordering::Relaxed);
+            let received = &received;
+            let backup = &backup;
+            async move {
+                if let Some(url) = url {
+                    assert_eq!(&url, backup);
+                    return Err::<(), _>(Error::ReleaseNotFound);
+                }
+                slow_transfer(received, Duration::from_millis(10)).await;
+                Err(Error::Network("Slow primary download".into()))
+            }
+        })
+        .await;
+        assert!(matches!(result, Err(Error::ReleaseNotFound)));
+        assert_eq!(calls.load(Ordering::Relaxed), 2);
+    }
 
     #[tokio::test]
     async fn failed_editor_save_never_starts_the_installer() {
@@ -356,6 +516,27 @@ mod tests {
             ])
         );
         assert_eq!(config["bundle"]["createUpdaterArtifacts"], false);
+    }
+
+    #[test]
+    fn only_public_release_files_are_routed_through_the_mirror() {
+        for path in [
+            "desktop-updates/latest.json",
+            "v1.2.0/AI.Ask_1.2.0_x64-setup.exe",
+        ] {
+            let url = tauri::Url::parse(&format!("{RELEASE_ROOT}{path}")).unwrap();
+            let backup = mirror_url(&url).unwrap();
+            assert_eq!(backup.as_str(), format!("https://gh-proxy.com/{url}"));
+            assert!(mirror_url(&backup).is_none());
+        }
+        for url in [
+            "https://github.com/200hub/other/releases/download/v1/app.exe",
+            "https://github.com/200hub/ai-ask/releases/download/v1/app.exe?token=value",
+            "https://github.com/200hub/ai-ask/releases/download/v1/path/app.exe",
+            "https://example.org/200hub/ai-ask/releases/download/v1/app.exe",
+        ] {
+            assert!(mirror_url(&tauri::Url::parse(url).unwrap()).is_none());
+        }
     }
 
     #[test]
