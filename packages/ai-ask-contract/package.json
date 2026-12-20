@@ -1,7 +1,7 @@
 {
   "name": "ai-ask-contract",
   "type": "module",
-  "version": "0.0.1-beta.30",
+  "version": "0.0.1-beta.31",
   "private": true,
   "exports": {
     ".": {
