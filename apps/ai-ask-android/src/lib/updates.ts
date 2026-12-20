@@ -6,6 +6,8 @@ import { MOBILE } from './constants'
 
 const repository = '200hub/ai-ask'
 const releases = `https://github.com/${repository}/releases`
+const feed = `https://api.github.com/repos/${repository}/releases/latest`
+const mirror = 'https://gh-proxy.com/'
 export const latestReleaseUrl = `${releases}/latest`
 
 /**
@@ -37,12 +39,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * @example const update = await checkForUpdate('0.0.1-beta.9')
  */
 export async function checkForUpdate(current: string) {
-  const response = await CapacitorHttp.get({
-    url: `https://api.github.com/repos/${repository}/releases/latest`,
+  try {
+    return await queryRelease(current, feed, 6000)
+  }
+  catch {
+    return queryRelease(current, mirror + feed, MOBILE.requestTimeoutMs)
+  }
+}
+
+async function queryRelease(current: string, url: string, timeout: number) {
+  const request = CapacitorHttp.get({
+    url,
     headers: { Accept: 'application/vnd.github+json' },
     disableRedirects: true,
-    connectTimeout: MOBILE.requestTimeoutMs,
-    readTimeout: MOBILE.requestTimeoutMs,
+    connectTimeout: timeout,
+    readTimeout: timeout,
     responseType: 'json',
     webFetchExtra: capacitor.isNative()
       ? undefined
@@ -50,9 +61,14 @@ export async function checkForUpdate(current: string) {
           credentials: 'omit',
           redirect: 'error',
           cache: 'no-store',
-          signal: AbortSignal.timeout(MOBILE.requestTimeoutMs),
+          signal: AbortSignal.timeout(timeout),
         },
   })
+  // 原生的读取超时只限制单次读取，另给整次查询设置上限。迟到的结果不触发下载。
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const response = await Promise.race([request, new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Release check timed out')), timeout)
+  })]).finally(() => clearTimeout(timer))
   if (response.status !== 200)
     throw new Error(`Release check failed with HTTP ${response.status}`)
   const release: unknown = response.data
@@ -69,12 +85,13 @@ export async function checkForUpdate(current: string) {
     return null
 
   const name = `ai-ask-android-${version}.apk`
-  const url = `${releases}/download/v${encodeURIComponent(version)}/${encodeURIComponent(name)}`
-  const available = release.assets.some((asset: unknown) => isRecord(asset)
-    && asset.name === name && asset.state === 'uploaded'
-    && typeof asset.browser_download_url === 'string' && asset.browser_download_url.replaceAll('+', '%2B') === url
-    && typeof asset.size === 'number' && Number.isSafeInteger(asset.size) && asset.size > 0)
-  if (!available)
+  const assetUrl = `${releases}/download/v${encodeURIComponent(version)}/${encodeURIComponent(name)}`
+  const asset: unknown = release.assets.find((item: unknown) => isRecord(item) && item.name === name)
+  if (!isRecord(asset) || asset.state !== 'uploaded'
+    || typeof asset.browser_download_url !== 'string' || asset.browser_download_url.replaceAll('+', '%2B') !== assetUrl
+    || typeof asset.size !== 'number' || !Number.isSafeInteger(asset.size) || asset.size <= 0 || asset.size > 128 * 1024 * 1024
+    || typeof asset.digest !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(asset.digest)) {
     throw new Error('Android release asset unavailable')
-  return { version, url }
+  }
+  return { version, url: assetUrl, size: asset.size, sha256: asset.digest.slice(7) }
 }

@@ -7,6 +7,7 @@ const apk = {
   name: 'ai-ask-android-0.0.1-beta.10.apk',
   state: 'uploaded',
   size: 1024,
+  digest: `sha256:${'a'.repeat(64)}`,
   browser_download_url: 'https://github.com/200hub/ai-ask/releases/download/v0.0.1-beta.10/ai-ask-android-0.0.1-beta.10.apk',
 }
 const release = { tag_name: 'v0.0.1-beta.10', draft: false, prerelease: false, assets: [apk] }
@@ -28,7 +29,8 @@ it('reads the installed APK without contacting GitHub or substituting the worksp
 
 it('uses the public release and compares beta numbers numerically before offering the matching APK', async () => {
   get.mockResolvedValue({ status: 200, data: release })
-  await expect(checkForUpdate('0.0.1-beta.9')).resolves.toEqual({ version: '0.0.1-beta.10', url: apk.browser_download_url })
+  await expect(checkForUpdate('0.0.1-beta.9')).resolves.toMatchObject({ version: '0.0.1-beta.10', url: apk.browser_download_url, size: 1024, sha256: 'a'.repeat(64) })
+  expect(get).toHaveBeenCalledTimes(1)
   expect(get).toHaveBeenCalledWith(expect.objectContaining({
     url: 'https://api.github.com/repos/200hub/ai-ask/releases/latest',
     disableRedirects: true,
@@ -41,7 +43,7 @@ it('encodes build metadata like the release workflow when upgrading from a beta 
   const url = 'https://github.com/200hub/ai-ask/releases/download/v0.0.1%2Bandroid.2/ai-ask-android-0.0.1%2Bandroid.2.apk'
   const asset = { ...apk, name: `ai-ask-android-${version}.apk`, browser_download_url: url }
   get.mockResolvedValue({ status: 200, data: { ...release, tag_name: `v${version}`, assets: [asset] } })
-  await expect(checkForUpdate('0.0.1-beta.10')).resolves.toEqual({ version, url })
+  await expect(checkForUpdate('0.0.1-beta.10')).resolves.toMatchObject({ version, url })
 })
 
 it.each(['0.0.1-beta.10', '0.0.1-beta.10+local', '0.0.1-beta.11', '0.0.1', '1.0.0'])('never offers a reinstall or downgrade from %s', async (version) => {
@@ -61,6 +63,8 @@ it.each([
   { ...release, assets: [{ ...apk, name: 'other.apk' }] },
   { ...release, assets: [{ ...apk, state: 'starter' }] },
   { ...release, assets: [{ ...apk, size: 0 }] },
+  { ...release, assets: [{ ...apk, digest: 'sha256:bad' }] },
+  { ...release, assets: [{ ...apk, size: 1024 ** 3 }] },
   { ...release, assets: [{ ...apk, browser_download_url: apk.browser_download_url.replace('github.com', 'github.com.example.org') }] },
   { ...release, assets: [{ ...apk, browser_download_url: apk.browser_download_url.replace('beta.10', 'beta.9') }] },
 ])('rejects invalid releases and unusable or foreign APKs (%#)', async (data) => {
@@ -71,6 +75,26 @@ it.each([
 it('does not report network and HTTP failures as up to date, and allows retry', async () => {
   get.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ status: 403, data: release }).mockResolvedValueOnce({ status: 200, data: release })
   await expect(checkForUpdate('0.0.1-beta.9')).rejects.toThrow()
-  await expect(checkForUpdate('0.0.1-beta.9')).rejects.toThrow()
   await expect(checkForUpdate('0.0.1-beta.9')).resolves.toMatchObject({ version: '0.0.1-beta.10' })
+})
+
+it('falls back once for a broken GitHub response and still requires the canonical asset', async () => {
+  get.mockResolvedValueOnce({ status: 200, data: '<html>' }).mockResolvedValueOnce({ status: 200, data: release })
+  await expect(checkForUpdate('0.0.1-beta.9')).resolves.toMatchObject({ url: apk.browser_download_url })
+  expect(get.mock.calls.map(([request]) => request.url)).toEqual([
+    'https://api.github.com/repos/200hub/ai-ask/releases/latest',
+    'https://gh-proxy.com/https://api.github.com/repos/200hub/ai-ask/releases/latest',
+  ])
+})
+
+it('bounds the whole primary request even if it never settles', async () => {
+  vi.useFakeTimers()
+  try {
+    get.mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce({ status: 200, data: release })
+    const pending = checkForUpdate('0.0.1-beta.9')
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(get).toHaveBeenCalledTimes(2)
+    await expect(pending).resolves.toMatchObject({ version: '0.0.1-beta.10' })
+  }
+  finally { vi.useRealTimers() }
 })

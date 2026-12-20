@@ -2,6 +2,13 @@ import type { PluginListenerHandle } from '@capacitor/core'
 import type { notePreviews } from './home'
 import { registerPlugin } from '@capacitor/core'
 
+/** 只允许主窗口申请下载固定仓库的 APK，安装时再核验缓存和用户选定的版本。@example await AppUpdates.status() */
+export const AppUpdates = registerPlugin<{
+  status: () => Promise<{ enabled: boolean, pending?: string, ready?: string }>
+  download: (options: { version: string, size: number, sha256: string, title: string, message: string }) => Promise<void>
+  install: (options: { version: string }) => Promise<{ permission: boolean }>
+}>('AppUpdates')
+
 /** 读写 Android 私有目录中的工作区。 */
 export const WorkspaceStorage = registerPlugin<{
   read: () => Promise<{ data?: string, revision: string }>

@@ -635,6 +635,13 @@
       "readFailed": "无法读取默认翻译引擎，请重试。"
     },
     "update": {
+      "downloading": "正在后台下载 {version}…",
+      "ready": "AI Ask {version} 已下载",
+      "install": "立即更新",
+      "later": "稍后",
+      "permission": "请允许 AI Ask 安装应用，返回后再次点“立即更新”。",
+      "downloadFailed": "更新下载或校验失败，请重试。",
+      "installFailed": "无法打开安装程序，请重试或前往发布页。",
       "title": "关于 AI Ask",
       "installed": "{version}（构建 {build}）",
       "readFailed": "无法读取已安装的版本，请重试。",

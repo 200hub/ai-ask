@@ -1,6 +1,7 @@
 <script lang='ts'>
   import type { PluginListenerHandle } from '@capacitor/core'
   import type { Locale } from 'ai-ask-shared/i18n'
+  import { androidUpdate } from '$lib/android-update.svelte'
   import { errorText, getData } from '$lib/cloud'
   import { MOBILE } from '$lib/constants'
   import ModelPlatforms from '$lib/ModelPlatforms.svelte'
@@ -9,6 +10,7 @@
   import SettingsPage from '$lib/SettingsPage.svelte'
   import { translationPreferences } from '$lib/translation.svelte'
   import TranslationPage from '$lib/TranslationPage.svelte'
+  import UpdatePrompt from '$lib/UpdatePrompt.svelte'
   import { loadLanguage, publishWidgets, watchWorkspace } from '$lib/widgetBridge'
   import { hostWidgetSync } from '$lib/widgetSync'
   import { Workspace } from '$lib/workspace.svelte'
@@ -31,6 +33,7 @@
   let notesPage = $state<NotesPage>()
   let noteId = $state('')
   let widgetError = $state(false)
+  let initialized = $state(false)
   const accountScope = $derived(workspace.ready ? workspace.scope : null)
   const widgetNotes = $derived(workspace.library.notes)
   const activeNote = $derived(tab === 'notes' && noteId && widgetNotes.find(note => note.id === noteId && note.deleted_at === null))
@@ -44,6 +47,7 @@
       await workspace.initialize()
       void translationPreferences.load()
       await loadLanguage()
+      initialized = true
     }
     catch (error) {
       loadError = errorText(error, 'android.loadFailed')
@@ -83,6 +87,11 @@
 
   $effect(() => {
     document.documentElement.lang = i18n.locale.get()
+  })
+
+  $effect(() => {
+    if (initialized)
+      return untrack(() => androidUpdate.start())
   })
 
   $effect(() => {
@@ -158,6 +167,10 @@
         </button>
       {/if}
     </header>
+  {/if}
+
+  {#if androidUpdate.prompt && !androidUpdate.pending}
+    <UpdatePrompt />
   {/if}
 
   <main class='page' class:website-page={website}>

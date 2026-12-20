@@ -635,6 +635,13 @@
       "readFailed": "デフォルトの翻訳エンジンを読み込めません。再試行してください。"
     },
     "update": {
+      "downloading": "{version} をバックグラウンドでダウンロード中…",
+      "ready": "AI Ask {version} の準備ができました",
+      "install": "今すぐ更新",
+      "later": "後で",
+      "permission": "AI Ask にアプリのインストールを許可し、戻って「今すぐ更新」を再度タップしてください。",
+      "downloadFailed": "更新のダウンロードまたは検証に失敗しました。再試行してください。",
+      "installFailed": "インストーラーを開けません。再試行するか、リリースページを開いてください。",
       "title": "AI Ask について",
       "installed": "{version}（ビルド {build}）",
       "readFailed": "インストール済みのバージョンを取得できません。再試行してください。",

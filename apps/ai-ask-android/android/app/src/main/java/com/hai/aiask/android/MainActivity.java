@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ModelPagePlugin.class);
         registerPlugin(NoteWidgetsPlugin.class);
         registerPlugin(WorkspaceStoragePlugin.class);
+        registerPlugin(AppUpdatesPlugin.class);
         super.onCreate(state);
         getWindow().getDecorView().setBackgroundColor(getColor(R.color.app_window_background));
     }

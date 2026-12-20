@@ -11,6 +11,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode providers.gradleProperty('aiAskVersionCode').map { it.toInteger() }.getOrElse(1)
         versionName workspaceVersion
+        // 与发布流水线共用证书指纹，备选线路不能指定新的信任根。
+        resValue "string", "update_certificate", rootProject.file('release-cert.sha256').text.trim()
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61

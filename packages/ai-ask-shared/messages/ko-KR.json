@@ -635,6 +635,13 @@
       "readFailed": "기본 번역 엔진을 불러올 수 없습니다. 다시 시도하세요."
     },
     "update": {
+      "downloading": "백그라운드에서 {version} 다운로드 중…",
+      "ready": "AI Ask {version} 설치 준비 완료",
+      "install": "지금 업데이트",
+      "later": "나중에",
+      "permission": "AI Ask의 앱 설치를 허용한 후 돌아와서 ‘지금 업데이트’를 다시 누르세요.",
+      "downloadFailed": "업데이트 다운로드 또는 검증에 실패했습니다. 다시 시도하세요.",
+      "installFailed": "설치 프로그램을 열 수 없습니다. 다시 시도하거나 릴리스 페이지를 방문하세요.",
       "title": "AI Ask 정보",
       "installed": "{version} (빌드 {build})",
       "readFailed": "설치된 버전을 확인할 수 없습니다. 다시 시도하세요.",

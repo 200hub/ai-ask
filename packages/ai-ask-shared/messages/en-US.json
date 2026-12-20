@@ -635,6 +635,13 @@
       "readFailed": "Could not read the default translator. Try again."
     },
     "update": {
+      "downloading": "Downloading {version} in the background…",
+      "ready": "AI Ask {version} is ready to install",
+      "install": "Update now",
+      "later": "Later",
+      "permission": "Allow AI Ask to install apps, then come back and tap Update now again.",
+      "downloadFailed": "Could not download or verify the update. Please retry.",
+      "installFailed": "Could not open the installer. Retry or visit the release page.",
       "title": "About AI Ask",
       "installed": "{version} (build {build})",
       "readFailed": "Could not read the installed version. Try again.",
