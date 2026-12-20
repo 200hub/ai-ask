@@ -175,12 +175,17 @@ export class SupabaseSync {
       const { data, error } = await (register
         ? this.client.auth.signUp(credentials)
         : this.client.auth.signInWithPassword(credentials))
+      if (register && error?.code === 'email_exists')
+        throw new SupabaseSyncError('user_already_exists')
       checkError(error)
       const { user, session } = data
       if (register && session) {
         await this.client.auth.signOut({ scope: 'local' })
         throw new SupabaseSyncError('confirmation_disabled')
       }
+      // 开启邮箱确认时，重复注册可能返回 200 和空身份列表。邀请用户也可能为空，不能误判。
+      if (register && Array.isArray(user?.identities) && user.identities.length === 0 && !user.invited_at)
+        throw new SupabaseSyncError('user_already_exists')
       if (!user || !session)
         throw new SupabaseSyncError('email_not_confirmed', 'Confirm the email address and sign in')
       await this.persist(session)
