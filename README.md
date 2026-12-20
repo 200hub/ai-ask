@@ -42,7 +42,11 @@ ai-ask/
 
 已关联账号的便签在底部显示本机修改是否已同步。在「设置 → 桌面便签」中，点击便签列表右上角的同步状态可跳到云同步设置。若提示「同步已暂停，请登录」，请在该电脑上重新登录原账号。未同步的便签保留在本机，登录后继续合并。网络暂时不可用时，应用会自动重试。
 
-Windows 便签按显示器工作区和缩放恢复位置。显示器切换或远程桌面连接变化时，便签会等显示布局稳定后再定位。远程桌面单独保存窗口位置，切回本地时恢复对应物理屏的记录。
+Windows 便签按显示器设备标识、工作区和缩放恢复位置。新便签以主屏工作区为原点，位置和尺寸使用逻辑像素。仅有百分比坐标或临时显示器名称的记录会回到默认位置，可拖动后重新保存。显示器切换或远程桌面连接变化时，便签会等显示布局稳定后再定位。远程桌面单独保存窗口位置，切回本地时恢复对应物理屏的记录。
+
+桌面便签以 `deletedAt` 表示删除状态，`null` 表示正常，非负整数表示删除时间。删除状态或版本时间 `updatedAt` 缺失、无效时，原记录保留在本机文件中，不显示也不上传。若整个便签列表损坏，应用会拒绝写入，避免覆盖原始内容。
+
+划词忽略名单使用应用名称数组，临时停用的时长和截止时间使用毫秒整数。忽略名单或停用截止时间格式无效时，应用会暂停划词。请在「设置」中重新配置后启用。
 
 ### 便签透明度与重点待办提醒
 
@@ -127,7 +131,7 @@ Windows 上模型网页空白时，点击标题栏的「刷新」重新打开当
 
 发布版连接 [AI Ask Supabase 项目](https://jgmstgqtnfrzlranycvc.supabase.co)。用同一个 Supabase 账号登录桌面和 Android，以同步 Markdown、Todo 便签和平台配置。已有 Supabase 项目可应用 [同步表和版本保护 SQL](packages/ai-ask-serv/migrations/supabase-sync.sql)。SQL 复用 `desktop_notes`，并为平台配置建立单独的 RLS 表。
 
-`PUBLIC_SUPABASE_URL` 和 `PUBLIC_SUPABASE_KEY` 是分发给客户端的公开参数。构建只接受 Supabase Publishable Key 或旧版 anon key。同步表拒绝匿名请求，经认证的会话只能读写自己的行。两端的登录凭据保存在操作系统安全存储。 [Supabase 密钥说明](https://supabase.com/docs/guides/getting-started/api-keys)
+`PUBLIC_SUPABASE_URL` 和 `PUBLIC_SUPABASE_KEY` 是分发给客户端的公开参数。桌面、Android 和密码重置页只接受以 `sb_publishable_` 开头的 Supabase Publishable Key。自行构建时，如果原先使用 anon JWT，请先更换同一项目的公开密钥。同步表拒绝匿名请求，经认证的会话只能读写自己的行。两端的登录凭据保存在操作系统安全存储。 [Supabase 密钥说明](https://supabase.com/docs/guides/getting-started/api-keys)
 
 首次注册后，请在邮件中打开链接并点击「确认邮箱」，再返回应用登录。若提示邮箱已注册，请直接登录，无需等待新的确认邮件。忘记密码时，在登录页填写邮箱，点击「忘记密码」，通过邮件设置新密码。官方同步使用 [Supabase 发信钩子与 Resend API](docs/account-recovery.md)。
 
