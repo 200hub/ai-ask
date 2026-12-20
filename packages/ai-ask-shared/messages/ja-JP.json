@@ -195,6 +195,7 @@
       "signedInAs": "{email} としてサインイン済み",
       "signedOut": "サインアウトしました。",
       "confirmEmail": "登録完了！確認メールをご確認ください。",
+      "emailAlreadyRegistered": "このメールアドレスは登録済みです。ログインするか、パスワードを再設定してください。",
       "emailPlaceholder": "メールアドレスを入力",
       "passwordPlaceholder": "パスワードを入力",
       "fillFields": "メールアドレスとパスワードを入力してください。",

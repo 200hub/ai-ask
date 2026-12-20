@@ -209,6 +209,7 @@
       "signedInAs": "Signed in as {email}",
       "signedOut": "Signed out.",
       "confirmEmail": "Sign-up complete! Please check your email to confirm your account.",
+      "emailAlreadyRegistered": "This email is already registered. Sign in or reset your password.",
       "emailPlaceholder": "Enter email",
       "passwordPlaceholder": "Enter password",
       "fillFields": "Please fill in email and password.",

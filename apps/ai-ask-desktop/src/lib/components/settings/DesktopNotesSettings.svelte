@@ -167,13 +167,14 @@
       return
     const email = authEmail.trim()
     const password = authPassword
+    const register = authMode === 'signup'
 
     if (!email || !password) {
       authStatus = t('desktopNotes.auth.fillFields')
       return
     }
 
-    if (authMode === 'signup' && password.length < HAI_SYNC.PASSWORD_MIN_LENGTH) {
+    if (register && password.length < HAI_SYNC.PASSWORD_MIN_LENGTH) {
       authStatus = i18n.format('desktopNotes.auth.passwordTooShort', {
         min: HAI_SYNC.PASSWORD_MIN_LENGTH,
       })
@@ -184,7 +185,7 @@
     authStatus = ''
 
     try {
-      if (authMode === 'signup') {
+      if (register) {
         const result = await desktopNotesStore.signUp(email, password)
         if (result.authenticated) {
           authStatus = i18n.format('desktopNotes.auth.signedInAs', { email: result.email ?? email })
@@ -204,6 +205,12 @@
       authPassword = ''
     }
     catch (error) {
+      if (register && error instanceof SupabaseSyncError && error.code === 'user_already_exists') {
+        authMode = 'signin'
+        authPassword = ''
+        authStatus = t('desktopNotes.auth.emailAlreadyRegistered')
+        return
+      }
       if (error instanceof SupabaseSyncError && error.code === 'confirmation_disabled')
         authStatus = t('desktopNotes.auth.confirmationDisabled')
       else if (error instanceof SupabaseSyncError && error.code === 'email_not_confirmed')

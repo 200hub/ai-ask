@@ -42,10 +42,15 @@
         await workspace.authenticate(email.trim(), password, register)
       }
       catch (cause) {
-        if (!register || !(cause instanceof SupabaseSyncError) || cause.code !== 'email_not_confirmed')
+        if (!register || !(cause instanceof SupabaseSyncError))
+          throw cause
+        if (cause.code === 'user_already_exists')
+          feedback = t('desktopNotes.auth.emailAlreadyRegistered')
+        else if (cause.code === 'email_not_confirmed')
+          feedback = t('android.sync.confirmEmail')
+        else
           throw cause
         register = false
-        feedback = t('android.sync.confirmEmail')
       }
       password = ''
     }, 'android.sync.authFailed')
@@ -108,6 +113,7 @@
         <button type='button' class='text-button' disabled={busy} onclick={() => {
           register = !register
           error = ''
+          feedback = ''
         }}>{t(register ? 'android.sync.useExisting' : 'android.sync.createAccount')}</button>
       </div>
     </form>
