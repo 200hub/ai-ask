@@ -13,6 +13,20 @@
 
 私钥已用随机密码加密。本机恢复副本位于 `C:\Users\gudao\.config\ai-ask\release-signing`，目录禁止继承权限，仅当前用户、SYSTEM 和管理员可访问，包含加密私钥、公钥、密码及配置元数据。请将该目录另行安全备份；不要将内容复制到 Git、公开环境文件或日志。后续发布沿用同一身份；直接更换公钥会使已安装客户端无法信任新签名。
 
+## 更新线路与校验
+
+两个客户端先连接 GitHub。版本检查超过 6 秒、请求失败或发布信息无法解析时，使用第三方 GH-Proxy 重新请求，备选检查上限为 15 秒。主站正常返回当前已是最新版本时停止检查。安装包也从 GitHub 开始下载，访问失败、连接停滞或连续 10 秒平均速度低于 64 KiB/s 时从备选地址重新下载一次。切换时丢弃未完成的内容。两条线路都失败时可在设置中重试。
+
+| 资源 | 主地址 | 备选地址 |
+| --- | --- | --- |
+| 桌面清单 | `https://github.com/200hub/ai-ask/releases/download/desktop-updates/latest.json` | `https://gh-proxy.com/https://github.com/200hub/ai-ask/releases/download/desktop-updates/latest.json` |
+| Android 发布信息 | `https://api.github.com/repos/200hub/ai-ask/releases/latest` | `https://gh-proxy.com/https://api.github.com/repos/200hub/ai-ask/releases/latest` |
+| 两端的安装包 | `https://github.com/200hub/ai-ask/releases/download/v<版本>/<文件名>` | 在左侧完整地址前加 `https://gh-proxy.com/` |
+
+备选地址由客户端从固定仓库的公开路径生成。第三方可以看到访问者 IP、应用版本和文件名。发布工作流仍只向 GitHub 上传，清单和公钥配置沿用现有发布校验。桌面端保留用户的系统或自定义代理设置，并由 Tauri 插件验证安装包签名和签名中的版本。任何线路都不能关闭签名校验。
+
+Android 正式签名包使用已有的 SemVer 规则选择新版，在应用私有缓存中下载，限制为 128 MiB。完成后核对文件长度、GitHub 的 SHA-256、包名、版本名、递增的构建号及随应用固定的 `android/release-cert.sha256`。系统安装器仅在用户点击后获得已核验 APK 的临时读取权限。更新完成或缓存损坏时，下次检查清理不再适用的文件。下载状态与账号和便签数据相互独立。
+
 ## 发布与更新顺序
 
 1. 将新版本提交合并到 `main`，或推送与源码版本匹配的 `v版本号` 标签。Release 工作流按该提交构建五个桌面目标和 Android。
