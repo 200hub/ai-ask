@@ -152,11 +152,7 @@ export const DESKTOP_NOTES = {
   DEFAULT_OFFSET_Y: 120,
   DEFAULT_OFFSET_STEP: 24,
   DEFAULT_COLOR: 'sunny',
-  /** 默认参考屏幕逻辑宽度（测试/SSR 环境无 screen 对象时的回退值） */
-  DEFAULT_SCREEN_WIDTH: 1920,
-  /** 默认参考屏幕逻辑高度（测试/SSR 环境无 screen 对象时的回退值） */
-  DEFAULT_SCREEN_HEIGHT: 1080,
-  /** 旧版全局坐标的合理范围。带显示器标识的新坐标使用原生工作区验证。 */
+  /** 未绑定显示器时限制异常坐标，已绑定的位置由原生工作区验证。 */
   POSITION_SANITY_LIMIT_X: 7680,
   POSITION_SANITY_LIMIT_Y: 4320,
   WINDOW_LABEL_PREFIX: 'desktop-note-',

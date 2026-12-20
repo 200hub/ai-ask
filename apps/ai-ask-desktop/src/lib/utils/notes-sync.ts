@@ -1,4 +1,4 @@
-import type { DesktopNote, DesktopNoteRow, DesktopNotesSyncResult } from '$lib/types/desktop-note'
+import type { DesktopNote, DesktopNotesSyncResult } from '$lib/types/desktop-note'
 import type { SyncedNoteRow } from 'ai-ask-contract'
 import { i18n } from 'ai-ask-shared/i18n'
 import { mergeNoteFields, sameNoteValues, synchronizeNoteRows } from 'ai-ask-shared/note-sync'
@@ -21,12 +21,9 @@ export function noteToRow(note: DesktopNote, userId: string): SyncedNoteRow {
   }
 }
 
-function rowToNote(row: DesktopNoteRow, existingLocal?: DesktopNote): DesktopNote {
-  const rawBounds = row.bounds ?? {}
-  // 从 bounds JSONB 中提取 visible 状态（跨设备同步用）
-  const remoteVisible = typeof rawBounds.visible === 'boolean' ? rawBounds.visible : undefined
+function rowToNote(row: SyncedNoteRow, existingLocal?: DesktopNote): DesktopNote {
   const bounds = existingLocal?.bounds ?? createDefaultDesktopNoteBounds()
-  const kind = rawBounds.kind ?? existingLocal?.kind
+  const kind = row.bounds.kind ?? existingLocal?.kind
 
   return {
     id: row.id,
@@ -35,7 +32,7 @@ function rowToNote(row: DesktopNoteRow, existingLocal?: DesktopNote): DesktopNot
     ...(kind ? { kind } : {}),
     color: row.color,
     // 远端有明确 visible 状态时使用远端值；否则保留本地状态或默认 true（新便签可见）
-    visible: remoteVisible !== undefined ? remoteVisible : (existingLocal?.visible ?? true),
+    visible: row.bounds.visible ?? existingLocal?.visible ?? true,
     bounds,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -73,7 +70,7 @@ export function rebaseDesktopEdit(before: DesktopNote, current: DesktopNote, inc
 
 export function mergeRemoteIntoLocal(
   localNotes: DesktopNote[],
-  remoteRows: DesktopNoteRow[],
+  remoteRows: SyncedNoteRow[],
   afterPush = false,
 ): DesktopNote[] {
   const localMap = new Map(localNotes.map(note => [note.id, note]))

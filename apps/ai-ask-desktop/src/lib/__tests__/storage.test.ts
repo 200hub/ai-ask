@@ -96,8 +96,6 @@ vi.doMock('$lib/utils/constants', async importOriginal => ({
     DEFAULT_OFFSET_X: 120,
     DEFAULT_OFFSET_Y: 120,
     DEFAULT_OFFSET_STEP: 24,
-    DEFAULT_SCREEN_WIDTH: 1920,
-    DEFAULT_SCREEN_HEIGHT: 1080,
     POSITION_SANITY_LIMIT_X: 7680,
     POSITION_SANITY_LIMIT_Y: 4320,
     DEFAULT_COLOR: 'sunny',
@@ -197,7 +195,7 @@ describe('storage utilities', () => {
   })
 
   it('preserves cloud account ownership while normalizing notes', async () => {
-    storeData.desktop_notes = [{ id: 'owned-note', sync: { ownerId: 'https://sync.test#account-a', dirty: true } }]
+    storeData.desktop_notes = [{ id: 'owned-note', updatedAt: 42, deletedAt: null, sync: { ownerId: 'https://sync.test#account-a', dirty: true } }]
 
     expect((await getDesktopNotes())[0].sync.ownerId).toBe('https://sync.test#account-a')
   })
@@ -411,31 +409,52 @@ describe('storage utilities', () => {
     expect(storeData[STORAGE_KEYS.TRANSLATION_PLATFORMS]).toEqual(builtInTranslation)
   })
 
-  it('normalizes desktop notes before returning them', async () => {
+  it('selects the newest copy of a repeated ID and the last copy on ties', async () => {
     storeData.desktop_notes = [
-      {
-        id: 'note-1',
-        title: 'Daily',
-        content: 'Hello',
-        color: 'sky',
-        visible: true,
-        bounds: { leftPercent: 0.01, topPercent: 0.02, rightPercent: 0.11, bottomPercent: 0.13 },
-        createdAt: 1,
-        updatedAt: 2,
-        sync: { dirty: false, deleted: false },
-      },
-      {
-        id: '',
-      },
+      { id: 'same', updatedAt: 2, deletedAt: null, content: 'first' },
+      { id: 'same', updatedAt: 2, deletedAt: null, content: 'second' },
+      { id: 'same', updatedAt: 1, deletedAt: null, content: 'old' },
     ]
+    expect(await getDesktopNotes()).toMatchObject([{ id: 'same', content: 'second' }])
+  })
 
+  it('uses only the current deletion field without inventing a fresh timestamp', async () => {
+    storeData.desktop_notes = [
+      { id: 'active', updatedAt: 550, deletedAt: null, sync: { deleted: true, dirty: false } },
+      { id: 'removed', updatedAt: 550, deletedAt: 500, sync: { deleted: false } },
+      { id: 'unsupported', updatedAt: 550, sync: { deleted: true } },
+      { id: 'broken', updatedAt: 550, deletedAt: '500' },
+      { id: 'no-revision', deletedAt: null },
+      { id: '', deletedAt: null },
+    ]
     const notes = await getDesktopNotes()
+    expect(notes.map(note => [note.id, note.deletedAt])).toEqual([['active', null], ['removed', 500]])
+    expect(storeData.desktop_notes).toHaveLength(6)
+    expect(saveSpy).not.toHaveBeenCalled()
+  })
 
-    expect(notes).toHaveLength(1)
-    // 旧版百分比数据迁移到新像素坐标：x=0.01*1920=19, width=(0.11-0.01)*1920=192 → 钳到 MIN_WIDTH=240
-    expect(notes[0].bounds.x).toBe(19)
-    expect(notes[0].bounds.width).toBe(240)
+  it('prefers logical pixels and ignores percent-only cached placements', async () => {
+    const percent = { leftPercent: 0.01, topPercent: 0.02, rightPercent: 0.11, bottomPercent: 0.13 }
+    const pixels = { x: 410.5, y: 60, width: 390, height: 240, monitor: 'windows:panel' }
+    storeData.desktop_notes = [
+      { id: 'note-1', updatedAt: 550, color: 'sky', deletedAt: null, bounds: { ...percent, ...pixels } },
+      { id: 'note-2', updatedAt: 550, deletedAt: null, bounds: percent },
+    ]
+    const notes = await getDesktopNotes()
+    expect(notes[0].bounds).toEqual(pixels)
     expect(notes[0].color).toBe('sky')
+    expect(notes[1].bounds).toEqual({ x: 120, y: 120, width: 320, height: 280 })
+    storeData.note_bounds_cache = percent
+    expect(await loadNoteBounds('cache')).toBeNull()
+    storeData.note_bounds_cache = { ...percent, ...pixels }
+    expect(await loadNoteBounds('cache')).toEqual(pixels)
+  })
+
+  it('rejects invalid cached geometry instead of coercing it into a new position', async () => {
+    for (const invalid of [{ x: null }, { x: '20' }, { width: false }, { height: -1 }, { monitor: {}, x: -21333 }]) {
+      storeData.note_bounds_bad = { x: 120, y: 120, width: 320, height: 280, ...invalid }
+      expect(await loadNoteBounds('bad')).toBeNull()
+    }
   })
 
   it('normalizes invalid desktop note bounds into a valid rectangle', async () => {

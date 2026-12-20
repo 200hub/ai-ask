@@ -2,18 +2,6 @@ import type { DesktopNoteBounds, DesktopNoteGeometry } from '$lib/types/desktop-
 
 import { DESKTOP_NOTES } from '$lib/utils/constants'
 
-interface LegacyPercentBounds {
-  leftPercent?: number
-  topPercent?: number
-  rightPercent?: number
-  bottomPercent?: number
-}
-
-function hasFiniteLegacyPercentBounds(value: LegacyPercentBounds): boolean {
-  return [value.leftPercent, value.topPercent, value.rightPercent, value.bottomPercent]
-    .every(item => typeof item === 'number' && Number.isFinite(item))
-}
-
 export function createDefaultDesktopNoteBounds(index = 0): DesktopNoteBounds {
   return {
     x: DESKTOP_NOTES.DEFAULT_OFFSET_X + index * DESKTOP_NOTES.DEFAULT_OFFSET_STEP,
@@ -32,14 +20,16 @@ export function isDesktopNotePositionSane(x: number, y: number, monitor?: string
     ))
 }
 
-export function isDesktopNoteBoundsUsable(bounds: DesktopNoteBounds | null | undefined): bounds is DesktopNoteBounds {
+export function isDesktopNoteBoundsUsable(bounds: Partial<DesktopNoteBounds> | null | undefined): bounds is DesktopNoteBounds {
   if (!bounds) {
     return false
   }
 
-  return isDesktopNotePositionSane(bounds.x, bounds.y, bounds.monitor)
-    && Number.isFinite(bounds.width)
-    && Number.isFinite(bounds.height)
+  return (bounds.monitor === undefined || (typeof bounds.monitor === 'string' && bounds.monitor.length > 0))
+    && typeof bounds.x === 'number' && typeof bounds.y === 'number'
+    && isDesktopNotePositionSane(bounds.x, bounds.y, bounds.monitor)
+    && typeof bounds.width === 'number' && Number.isFinite(bounds.width)
+    && typeof bounds.height === 'number' && Number.isFinite(bounds.height)
     && bounds.width >= DESKTOP_NOTES.MIN_WIDTH
     && bounds.height >= DESKTOP_NOTES.MIN_HEIGHT
 }
@@ -80,41 +70,20 @@ export function desktopNoteBoundsEqual(first: DesktopNoteBounds, second: Desktop
 /**
  * 归一化桌面便签 bounds。
  *
- * 规则：
- * - 兼容旧版百分比数据；
- * - width/height 始终提升到最小尺寸；
- * - 位置超出合理范围时回退到 fallback，避免保存/恢复离谱脏坐标。
+ * 只接受逻辑像素，未绑定显示器的便签以主屏工作区为基准。
+ * @example normalizeDesktopNoteBounds({ x: 100, y: 100, width: 320, height: 280 })
  */
 export function normalizeDesktopNoteBounds(
   value: unknown,
   fallback: DesktopNoteBounds = createDefaultDesktopNoteBounds(),
 ): DesktopNoteBounds {
-  const candidate = value as Partial<DesktopNoteBounds> & LegacyPercentBounds | null | undefined
-
-  if (!candidate) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return { ...fallback }
   }
-
-  if (hasFiniteLegacyPercentBounds(candidate)) {
-    const left = candidate.leftPercent as number
-    const top = candidate.topPercent as number
-    const right = candidate.rightPercent as number
-    const bottom = candidate.bottomPercent as number
-
-    return normalizeDesktopNoteBounds({
-      x: Math.round(left * DESKTOP_NOTES.DEFAULT_SCREEN_WIDTH),
-      y: Math.round(top * DESKTOP_NOTES.DEFAULT_SCREEN_HEIGHT),
-      width: Math.round((right - left) * DESKTOP_NOTES.DEFAULT_SCREEN_WIDTH),
-      height: Math.round((bottom - top) * DESKTOP_NOTES.DEFAULT_SCREEN_HEIGHT),
-    }, fallback)
-  }
-
-  const rawX = Number(candidate.x)
-  const rawY = Number(candidate.y)
-  const rawWidth = Number(candidate.width)
-  const rawHeight = Number(candidate.height)
+  const candidate = value as Partial<DesktopNoteBounds>
+  const { x = Number.NaN, y = Number.NaN, width = Number.NaN, height = Number.NaN } = candidate
   const monitor = typeof candidate.monitor === 'string' && candidate.monitor ? candidate.monitor : undefined
-  const validPosition = isDesktopNotePositionSane(rawX, rawY, monitor)
+  const validPosition = isDesktopNotePositionSane(x, y, monitor)
   const normalizedMonitor = validPosition ? monitor : fallback.monitor
   const monitorBounds = normalizeMonitorBounds(candidate.monitorBounds)
   const preferredMonitor = typeof candidate.preferredMonitor === 'string' && candidate.preferredMonitor
@@ -122,10 +91,10 @@ export function normalizeDesktopNoteBounds(
     : undefined
 
   return {
-    x: validPosition ? (monitor ? rawX : Math.round(rawX)) : fallback.x,
-    y: validPosition ? (monitor ? rawY : Math.round(rawY)) : fallback.y,
-    width: Number.isFinite(rawWidth) ? Math.max(monitor ? rawWidth : Math.round(rawWidth), DESKTOP_NOTES.MIN_WIDTH) : fallback.width,
-    height: Number.isFinite(rawHeight) ? Math.max(monitor ? rawHeight : Math.round(rawHeight), DESKTOP_NOTES.MIN_HEIGHT) : fallback.height,
+    x: validPosition ? (monitor ? x : Math.round(x)) : fallback.x,
+    y: validPosition ? (monitor ? y : Math.round(y)) : fallback.y,
+    width: Number.isFinite(width) ? Math.max(monitor ? width : Math.round(width), DESKTOP_NOTES.MIN_WIDTH) : fallback.width,
+    height: Number.isFinite(height) ? Math.max(monitor ? height : Math.round(height), DESKTOP_NOTES.MIN_HEIGHT) : fallback.height,
     ...(normalizedMonitor ? { monitor: normalizedMonitor } : {}),
     ...(preferredMonitor ? { preferredMonitor } : {}),
     ...(Object.keys(monitorBounds).length ? { monitorBounds } : {}),
@@ -133,28 +102,12 @@ export function normalizeDesktopNoteBounds(
 }
 
 /**
- * 用于 per-note key：只有当原始输入本身可信时才接受。
- *
- * 这样可以避免把 `-21333` 这类脏坐标“修正成默认值”后反过来覆盖内存中的好坐标。
+ * 独立缓存只接受有效矩形，避免无效记录覆盖便签本身的位置。
+ * @example normalizeStoredDesktopNoteBounds({ x: null }) // null
  */
 export function normalizeStoredDesktopNoteBounds(value: unknown): DesktopNoteBounds | null {
-  const candidate = value as Partial<DesktopNoteBounds> & LegacyPercentBounds | null | undefined
-  if (!candidate) {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
     return null
-  }
-
-  if (hasFiniteLegacyPercentBounds(candidate)) {
-    return normalizeDesktopNoteBounds(candidate)
-  }
-
-  const x = Number(candidate.x)
-  const y = Number(candidate.y)
-  const width = Number(candidate.width)
-  const height = Number(candidate.height)
-
-  if (!isDesktopNotePositionSane(x, y, candidate.monitor) || !Number.isFinite(width) || !Number.isFinite(height)) {
-    return null
-  }
-
-  return normalizeDesktopNoteBounds(candidate)
+  const candidate = value as Partial<DesktopNoteBounds>
+  return isDesktopNoteBoundsUsable(candidate) ? normalizeDesktopNoteBounds(candidate) : null
 }

@@ -81,36 +81,20 @@ impl DesktopNoteBounds {
             .or(self.monitor.as_deref())
     }
 
-    fn legacy_profile(&self) -> Option<(&str, NoteGeometry)> {
-        let id = self.preferred_monitor()?;
-        if id.starts_with("windows:") {
-            return None;
-        }
-        if self.preferred_monitor.is_none() && self.monitor_bounds.is_empty() {
-            return Some((id, self.geometry()));
-        }
-        self.monitor_bounds
-            .get(id)
-            .copied()
-            .map(|geometry| (id, geometry))
+    fn is_unassigned(&self) -> bool {
+        self.monitor.is_none() && self.preferred_monitor.is_none() && self.monitor_bounds.is_empty()
     }
 
     fn record(&mut self, display: &Display, geometry: NoteGeometry, displays: &[Display]) {
-        let mut preferred = self.preferred_monitor().map(str::to_owned);
-        if let Some((old_id, old_geometry)) = self.legacy_profile() {
-            let old_id = old_id.to_owned();
-            let migrated_id = displays
-                .iter()
-                .find(|candidate| candidate.persistable && candidate.matches_legacy_id(&old_id))
-                .map_or(old_id.as_str(), |candidate| candidate.id.as_str());
-            self.monitor_bounds.remove(&old_id);
-            self.monitor_bounds
-                .entry(migrated_id.to_owned())
-                .or_insert(old_geometry);
-            preferred = Some(migrated_id.to_owned());
-        } else if let Some(id) = &self.monitor {
-            let saved = self.geometry();
-            self.monitor_bounds.entry(id.clone()).or_insert(saved);
+        // Windows 的显示名称可能被重新分配，只有设备标识可以保留为首选屏幕。
+        let usable_id = |id: &&str| !cfg!(target_os = "windows") || id.starts_with("windows:");
+        let preferred = self
+            .preferred_monitor()
+            .filter(usable_id)
+            .map(str::to_owned);
+        if let Some(id) = self.monitor.as_deref().filter(usable_id) {
+            let previous = self.geometry();
+            self.monitor_bounds.entry(id.to_owned()).or_insert(previous);
         }
         let can_select_monitor = preferred
             .as_ref()
@@ -212,15 +196,6 @@ impl Display {
             scale: monitor.scale_factor(),
             primary: primary.is_some_and(|primary| primary.position() == monitor.position()),
         }
-    }
-
-    fn matches_legacy_id(&self, id: &str) -> bool {
-        self.id == id
-            || (!self.remote
-                && self
-                    .name
-                    .as_ref()
-                    .is_some_and(|name| name.eq_ignore_ascii_case(id)))
     }
 
     fn matches_monitor(&self, monitor: &Monitor) -> bool {
@@ -329,7 +304,6 @@ impl PhysicalGeometry {
 struct ResolvedGeometry<'a> {
     display: &'a Display,
     geometry: PhysicalGeometry,
-    migration: Option<NoteGeometry>,
 }
 
 fn window_geometry<'a>(
@@ -340,90 +314,42 @@ fn window_geometry<'a>(
         .iter()
         .find(|display| display.primary)
         .or_else(|| displays.first())?;
-    let active = |id: &str| displays.iter().find(|display| display.id == id);
-    let legacy_target = |id: &str| {
+    let active = |id: &str| {
         displays
             .iter()
-            .find(|display| display.persistable && display.matches_legacy_id(id))
+            .find(|display| display.persistable && display.id == id)
     };
-    let saved = bounds.geometry();
-    let (display, logical, migrate) = if primary.remote {
-        let display = bounds
-            .preferred_monitor()
-            .and_then(active)
-            .or_else(|| bounds.monitor.as_deref().and_then(active))
-            .unwrap_or(primary);
-        (
-            display,
-            bounds
-                .monitor_bounds
-                .get(&display.id)
-                .copied()
-                .unwrap_or_default(),
-            false,
-        )
-    } else if bounds.monitor_bounds.is_empty()
-        && bounds.preferred_monitor.is_none()
-        && !bounds
-            .monitor
-            .as_deref()
-            .is_some_and(|id| id.starts_with("windows:"))
-    {
-        if let Some((id, _)) = bounds.legacy_profile() {
-            let target = legacy_target(id);
-            (target.unwrap_or(primary), saved, target.is_some())
-        } else {
-            // Old notes saved absolute logical coordinates at the note window's DPI.
-            let x = finite(saved.x, DEFAULT_OFFSET);
-            let y = finite(saved.y, DEFAULT_OFFSET);
-            let target = displays
-                .iter()
-                .find(|display| display.contains_point(x * display.scale, y * display.scale));
-            let (x, y) = target.map_or((DEFAULT_OFFSET, DEFAULT_OFFSET), |display| {
-                (
-                    x - f64::from(display.origin.x) / display.scale,
-                    y - f64::from(display.origin.y) / display.scale,
-                )
-            });
-            (
-                target.unwrap_or(primary),
-                NoteGeometry { x, y, ..saved },
-                target.is_some(),
-            )
+    let latest = bounds.monitor.as_deref().and_then(active);
+    let alternate = || {
+        if primary.remote || bounds.preferred_monitor().is_none() {
+            return None;
         }
-    } else if let Some((display, logical)) = bounds
-        .legacy_profile()
-        .and_then(|(id, logical)| legacy_target(id).map(|display| (display, logical)))
-    {
-        (
-            display,
-            logical,
-            !bounds.monitor_bounds.contains_key(&display.id),
-        )
-    } else {
-        let latest = bounds.monitor.as_deref().and_then(active);
-        let alternate = || {
-            bounds.preferred_monitor().and_then(|_| {
-                latest.filter(|display| !display.primary).or_else(|| {
-                    displays.iter().find(|display| {
-                        !display.primary && bounds.monitor_bounds.contains_key(&display.id)
-                    })
-                })
+        latest.filter(|display| !display.primary).or_else(|| {
+            displays.iter().find(|display| {
+                display.persistable
+                    && !display.primary
+                    && bounds.monitor_bounds.contains_key(&display.id)
             })
-        };
-        let display = bounds
-            .preferred_monitor()
-            .and_then(active)
-            .or_else(alternate)
-            .or(latest)
-            .unwrap_or(primary);
-        let logical = bounds
+        })
+    };
+    let display = bounds
+        .preferred_monitor()
+        .and_then(active)
+        .or_else(alternate)
+        .or(latest)
+        .unwrap_or(primary);
+    // 新建便签以主屏工作区为原点。已绑定的便签只能使用目标显示器自己的位置。
+    let logical = if bounds.is_unassigned() {
+        bounds.geometry()
+    } else if display.persistable {
+        bounds
             .monitor_bounds
             .get(&display.id)
             .copied()
-            .or_else(|| (bounds.monitor.as_ref() == Some(&display.id)).then_some(saved))
-            .unwrap_or_default();
-        (display, logical, false)
+            .or_else(|| (bounds.monitor.as_ref() == Some(&display.id)).then(|| bounds.geometry()))
+            .unwrap_or_default()
+    } else {
+        NoteGeometry::default()
     };
 
     let width = (finite(logical.width, DEFAULT_WIDTH).max(MIN_WIDTH) * display.scale)
@@ -445,7 +371,6 @@ fn window_geometry<'a>(
             position: PhysicalPosition::new(x.round() as i32, y.round() as i32),
             size: PhysicalSize::new(width, height),
         },
-        migration: migrate.then_some(logical),
     })
 }
 
@@ -453,7 +378,6 @@ fn window_geometry<'a>(
 struct WindowPlacement {
     display_id: String,
     geometry: PhysicalGeometry,
-    migration: Option<NoteGeometry>,
 }
 
 const PLACEMENT_CORRECTIONS: u8 = 2;
@@ -477,7 +401,7 @@ struct Placement {
 impl Placement {
     fn request(
         &mut self,
-        mut requested: WindowPlacement,
+        requested: WindowPlacement,
         corrections: Option<u8>,
         constrained: bool,
         apply: impl FnOnce(&PhysicalGeometry) -> tauri::Result<()>,
@@ -487,7 +411,6 @@ impl Placement {
         apply(&requested.geometry)?;
         let corrections = if constrained {
             // 工作区放不下原生最小尺寸时，只确认实际位置，避免反复调整或覆盖已保存档案。
-            requested.migration = None;
             Some(0)
         } else {
             corrections
@@ -547,11 +470,30 @@ struct DesktopNoteRevision {
     updated_at: Option<u64>,
 }
 
-fn apply_note_patches(notes: &mut Vec<Value>, patches: Vec<DesktopNotePatch>) {
+// 与前端使用同一毫秒范围。删除标记缺失的记录留在原处，不参与编辑和同步。
+fn note_revision(note: &Value) -> Option<u64> {
+    const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
+    let deleted = note.get("deletedAt")?;
+    if !deleted.is_null() && !deleted.as_u64().is_some_and(|v| v <= MAX_SAFE_INTEGER) {
+        return None;
+    }
+    note.get("updatedAt")
+        .and_then(Value::as_u64)
+        .filter(|v| *v <= MAX_SAFE_INTEGER)
+}
+
+// 仅把通过整批校验的快照交给 Store，失败时上层继续保留待写草稿。
+fn apply_note_patches(
+    mut notes: Vec<Value>,
+    patches: Vec<DesktopNotePatch>,
+) -> Result<Vec<Value>, &'static str> {
+    const INVALID_NOTE: &str = "Desktop note revision or deletion state is invalid";
     for patch in patches {
         let current = notes
             .iter_mut()
-            .find(|note| note.get("id").and_then(Value::as_str) == Some(patch.note_id.as_str()));
+            .filter(|note| note.get("id").and_then(Value::as_str) == Some(patch.note_id.as_str()))
+            // 与前端列表一致，重复 ID 取最新版本，同版本取最后一条。
+            .max_by_key(|note| note_revision(note));
         let Some(current) = current else {
             if patch
                 .if_unchanged
@@ -562,30 +504,27 @@ fn apply_note_patches(notes: &mut Vec<Value>, patches: Vec<DesktopNotePatch>) {
             let mut created = patch.updates;
             if created.contains_key("createdAt") {
                 created.insert("id".into(), Value::String(patch.note_id));
-                notes.insert(0, Value::Object(created));
+                let created = Value::Object(created);
+                note_revision(&created).ok_or(INVALID_NOTE)?;
+                notes.insert(0, created);
             }
             continue;
         };
-        let Some(current) = current.as_object_mut() else {
-            continue;
-        };
-        let current_revision = current.get("updatedAt").and_then(Value::as_u64);
+        let current_revision = note_revision(current).ok_or(INVALID_NOTE)?;
+        let fields = current.as_object_mut().ok_or(INVALID_NOTE)?;
         if let Some(expected) = patch.if_unchanged {
-            if expected.updated_at.is_none() || expected.updated_at != current_revision {
+            if expected.updated_at != Some(current_revision) {
                 continue;
             }
-            current.extend(patch.updates);
+            fields.extend(patch.updates);
         } else {
-            if current
-                .get("deletedAt")
-                .is_some_and(|value| !value.is_null())
-            {
+            if fields.get("deletedAt") != Some(&Value::Null) {
                 continue;
             }
             for (key, value) in patch.updates {
                 if key == "sync" {
                     if let Some(sync) = value.as_object() {
-                        let current_sync = current
+                        let current_sync = fields
                             .entry("sync")
                             .or_insert_with(|| Value::Object(Map::new()));
                         if let Some(current_sync) = current_sync.as_object_mut() {
@@ -601,16 +540,17 @@ fn apply_note_patches(notes: &mut Vec<Value>, patches: Vec<DesktopNotePatch>) {
                     }
                 }
                 if key == "updatedAt" {
-                    let requested = value.as_u64().unwrap_or_default();
-                    let revision =
-                        requested.max(current_revision.unwrap_or_default().saturating_add(1));
-                    current.insert(key, Value::from(revision));
+                    let requested = value.as_u64().ok_or(INVALID_NOTE)?;
+                    let revision = requested.max(current_revision + 1);
+                    fields.insert(key, Value::from(revision));
                 } else {
-                    current.insert(key, value);
+                    fields.insert(key, value);
                 }
             }
         }
+        note_revision(current).ok_or(INVALID_NOTE)?;
     }
+    Ok(notes)
 }
 
 #[tauri::command]
@@ -621,11 +561,13 @@ pub async fn persist_desktop_note_patches(
 ) -> Result<(), String> {
     let _transaction = state.persistence.lock().await;
     let store = app.store(STORE_PATH).map_err(|error| error.to_string())?;
-    let mut notes = match store.get(NOTES_KEY) {
+    let notes = match store.get(NOTES_KEY) {
+        None => Vec::new(),
         Some(Value::Array(notes)) => notes,
-        _ => Vec::new(),
+        // 只有缺少键才是首次保存。列表损坏时拒绝整批补丁，供窗口保留草稿并重试。
+        Some(_) => return Err("Desktop notes storage is invalid".into()),
     };
-    apply_note_patches(&mut notes, patches);
+    let notes = apply_note_patches(notes, patches)?;
     store.set(NOTES_KEY, Value::Array(notes));
     store.save().map_err(|error| error.to_string())
 }
@@ -651,7 +593,6 @@ fn place_window(
         let requested = WindowPlacement {
             display_id: resolved.display.id.clone(),
             geometry: resolved.geometry,
-            migration: resolved.migration,
         };
         placement.request(requested, corrections, constrained, |geometry| {
             window.set_position(geometry.position)?;
@@ -719,22 +660,16 @@ fn restore_window(
             verify_after,
             corrections,
         } if Instant::now() >= *verify_after => {
-            let mut observed =
+            let observed =
                 current_window_geometry(window, &topology.displays)?.map(|(display, geometry)| {
                     WindowPlacement {
                         display_id: display.id.clone(),
                         geometry,
-                        migration: None,
                     }
                 });
-            let matches = observed.as_mut().is_some_and(|actual| {
-                if actual.display_id != requested.display_id
-                    || !actual.geometry.matches_request(&requested.geometry)
-                {
-                    return false;
-                }
-                actual.migration = requested.migration;
-                true
+            let matches = observed.as_ref().is_some_and(|actual| {
+                actual.display_id == requested.display_id
+                    && actual.geometry.matches_request(&requested.geometry)
             });
             let baseline = if matches {
                 observed
@@ -755,7 +690,10 @@ fn restore_window(
                 }
             };
             if let Some(baseline) = baseline {
-                placement.status = PlacementStatus::Ready(Some(baseline));
+                // 第一次定位成功后采集实际工作区位置。后续自动恢复不能覆盖各屏幕的用户设置。
+                let initial =
+                    matches && placement.desired.is_unassigned() && *corrections != Some(0);
+                placement.status = PlacementStatus::Ready((!initial).then_some(baseline));
                 let _ = window.emit_to(window.label(), CAPTURE_EVENT, ());
             }
         }
@@ -992,22 +930,18 @@ pub async fn capture_desktop_note_bounds(
         if !display.persistable || topology_generation() != displays.generation {
             return Ok(None);
         }
-        let logical = if let Some(requested) = requested
+        if requested
             .as_ref()
-            .filter(|request| request.display_id == display.id && request.geometry == geometry)
+            .is_some_and(|request| request.display_id == display.id && request.geometry == geometry)
         {
-            let Some(migration) = requested.migration else {
-                return Ok(None);
-            };
-            migration
-        } else {
-            let (x, y) = display.logical_offset(geometry.position);
-            NoteGeometry {
-                x,
-                y,
-                width: (f64::from(geometry.size.width) / display.scale).max(MIN_WIDTH),
-                height: (f64::from(geometry.size.height) / display.scale).max(MIN_HEIGHT),
-            }
+            return Ok(None);
+        }
+        let (x, y) = display.logical_offset(geometry.position);
+        let logical = NoteGeometry {
+            x,
+            y,
+            width: (f64::from(geometry.size.width) / display.scale).max(MIN_WIDTH),
+            height: (f64::from(geometry.size.height) / display.scale).max(MIN_HEIGHT),
         };
         placement
             .desired
@@ -1137,7 +1071,6 @@ mod tests {
                 position: PhysicalPosition::new(120, 160),
                 size: PhysicalSize::new(320, 280),
             },
-            migration: None,
         };
         let mut placement = Placement {
             desired: bounds(None, 120.0, 120.0),
@@ -1217,27 +1150,35 @@ mod tests {
     }
 
     #[test]
-    fn clamps_note_inside_primary_work_area_when_saved_display_is_disconnected() {
+    fn uses_default_position_when_saved_display_is_disconnected() {
         let displays = [display("primary", 0, 1.0, true)];
         let PhysicalGeometry { position, size } =
             window_geometry(&bounds(Some("missing"), 2700.0, 900.0), &displays)
                 .unwrap()
                 .geometry;
-        assert_eq!(position, PhysicalPosition::new(1600, 800));
+        assert_eq!(position, PhysicalPosition::new(120, 160));
         assert_eq!(size, PhysicalSize::new(320, 280));
     }
 
     #[test]
-    fn keeps_legacy_absolute_coordinates_on_a_negative_origin_display() {
+    fn new_notes_use_primary_work_area_offsets_and_cannot_land_on_a_negative_origin_display() {
         let displays = [
-            display("primary", 0, 1.0, true),
-            display("left", -1920, 1.5, false),
+            display("windows:main", 0, 1.0, true),
+            display("windows:left", -1920, 1.5, false),
         ];
-        let position = window_geometry(&bounds(None, -600.0, 240.0), &displays)
-            .unwrap()
-            .geometry
-            .position;
-        assert_eq!(position, PhysicalPosition::new(-900, 360));
+        let initial = window_geometry(&bounds(None, 120.0, 240.0), &displays).unwrap();
+        assert_eq!(initial.geometry.position, PhysicalPosition::new(120, 280));
+        let clamped = window_geometry(&bounds(None, -600.0, 240.0), &displays).unwrap();
+        assert_eq!(clamped.display.id, "windows:main");
+        assert_eq!(clamped.geometry.position, PhysicalPosition::new(0, 280));
+    }
+
+    #[test]
+    fn clamps_selected_monitor_geometry_to_the_work_area() {
+        let displays = [display("windows:main", 0, 1.0, true)];
+        let note = bounds(Some("windows:main"), 2700.0, 900.0);
+        let resolved = window_geometry(&note, &displays).unwrap();
+        assert_eq!(resolved.geometry.position, PhysicalPosition::new(1600, 800));
     }
 
     #[test]
@@ -1304,7 +1245,6 @@ mod tests {
         let fallback = window_geometry(&note, std::slice::from_ref(&replacement)).unwrap();
         assert_eq!(fallback.display.id, replacement.id);
         assert_eq!(fallback.geometry.position, PhysicalPosition::new(120, 160));
-        assert_eq!(fallback.migration, None);
         let replacement_geometry = NoteGeometry {
             x: 147.0,
             y: 178.0,
@@ -1321,6 +1261,19 @@ mod tests {
             note.preferred_monitor.as_deref(),
             Some(original.id.as_str())
         );
+    }
+
+    #[test]
+    fn preserves_the_last_known_monitor_when_first_recording_a_remote_position() {
+        let remote = display("windows:rdp:display1", 0, 1.0, true);
+        let mut note = bounds(Some("windows:panel"), 580.0, 340.0);
+        note.record(
+            &remote,
+            NoteGeometry::default(),
+            std::slice::from_ref(&remote),
+        );
+        assert_eq!(note.monitor_bounds["windows:panel"].x, 580.0);
+        assert_eq!(note.preferred_monitor(), Some("windows:panel"));
     }
 
     #[test]
@@ -1343,7 +1296,6 @@ mod tests {
         note.record(&physical, local_geometry, local_displays);
         let fallback = window_geometry(&note, remote_displays).unwrap();
         assert_eq!(fallback.geometry.position, PhysicalPosition::new(180, 220));
-        assert_eq!(fallback.migration, None);
 
         note.record(&remote, remote_geometry, remote_displays);
         assert_eq!(note.preferred_monitor(), Some(physical.id.as_str()));
@@ -1367,13 +1319,12 @@ mod tests {
         let mut note = bounds(Some(alias), 580.0, 340.0);
         let fallback = window_geometry(&note, remote_displays).unwrap();
         assert_eq!(fallback.geometry.position, PhysicalPosition::new(120, 160));
-        assert_eq!(fallback.migration, None);
 
         note.record(&remote, NoteGeometry::default(), remote_displays);
-        assert_eq!(note.preferred_monitor(), Some(alias));
-        assert_eq!(note.monitor_bounds[alias].x, 580.0);
+        assert_eq!(note.monitor_bounds[&remote.id], NoteGeometry::default());
+        assert!(!note.monitor_bounds.contains_key(&physical.id));
         let local = window_geometry(&note, std::slice::from_ref(&physical)).unwrap();
-        assert_eq!(local.geometry.position, PhysicalPosition::new(580, 380));
+        assert_eq!(local.geometry.position, PhysicalPosition::new(120, 160));
     }
 
     #[test]
@@ -1392,7 +1343,7 @@ mod tests {
     }
 
     #[test]
-    fn unidentified_display_cannot_claim_a_saved_legacy_alias() {
+    fn unidentified_display_cannot_claim_a_saved_alias() {
         let alias = r"\\.\DISPLAY2";
         let main = display("windows:main", 0, 1.0, true);
         let mut unverified = display("unidentified:1920,0", 1920, 1.0, false);
@@ -1402,7 +1353,6 @@ mod tests {
         let note = bounds(Some(alias), 455.0, 238.0);
         let resolved = window_geometry(&note, &displays).unwrap();
         assert_eq!(resolved.display.id, main.id);
-        assert_eq!(resolved.migration, None);
     }
 
     #[test]
@@ -1439,42 +1389,89 @@ mod tests {
     }
 
     #[test]
-    fn migrates_old_alias_without_overwriting_its_geometry_from_another_display() {
+    #[cfg(target_os = "windows")]
+    fn temporary_display_names_cannot_override_a_saved_device_profile() {
         let main = display("windows:main", 0, 1.0, true);
         let mut projector = display("windows:projector", 1920, 1.0, false);
         let alias = r"\\.\DISPLAY2";
         projector.name = Some(alias.into());
         let mut note = bounds(Some(alias), 455.0, 238.0);
-        let original = note.geometry();
-        note.record(&main, NoteGeometry::default(), std::slice::from_ref(&main));
-        assert_eq!(note.monitor_bounds[alias], original);
-        let extended = [main, projector.clone()];
-        let resolved = window_geometry(&note, &extended).unwrap();
-        assert_eq!(resolved.display.id, projector.id);
-        assert_eq!(resolved.migration, Some(original));
-        note.record(resolved.display, resolved.migration.unwrap(), &extended);
-        assert_eq!(note.monitor_bounds[&projector.id], original);
+        let displays = [main.clone(), projector.clone()];
+        let initial = window_geometry(&note, &displays).unwrap();
+        assert_eq!(initial.display.id, main.id);
+        assert_eq!(initial.geometry.position, PhysicalPosition::new(120, 160));
+
+        note.record(&main, NoteGeometry::default(), &displays);
         assert!(!note.monitor_bounds.contains_key(alias));
+        assert!(!note.monitor_bounds.contains_key(&projector.id));
+        assert_eq!(note.preferred_monitor(), Some(main.id.as_str()));
+    }
+
+    #[test]
+    fn patches_target_the_same_latest_duplicate_as_the_note_list() {
+        let notes = vec![
+            json!({"id":"a","content":"old","updatedAt":1,"deletedAt":null}),
+            json!({"id":"a","content":"new","updatedAt":2,"deletedAt":null}),
+        ];
+        let patches = serde_json::from_value(json!([
+            {"noteId":"a","updates":{"updatedAt":3,"content":"edited"}}
+        ]))
+        .unwrap();
+        let notes = apply_note_patches(notes, patches).unwrap();
+        assert_eq!(notes[0]["content"], "old");
+        assert_eq!(notes[1]["content"], "edited");
+    }
+
+    #[test]
+    fn unsupported_records_do_not_shadow_active_notes_or_accept_late_edits() {
+        let notes = vec![
+            json!({"id":"a","content":"active","updatedAt":1,"deletedAt":null}),
+            json!({"id":"a","content":"unsupported","updatedAt":3}),
+            json!({"id":"b","content":"invalid","updatedAt":2,"deletedAt":false}),
+        ];
+        let patches = serde_json::from_value(json!([
+            {"noteId":"a","updates":{"updatedAt":2,"content":"edited"}}
+        ]))
+        .unwrap();
+        let notes = apply_note_patches(notes, patches).unwrap();
+        assert_eq!(notes[0]["content"], "edited");
+        assert_eq!(notes[1]["content"], "unsupported");
+        assert_eq!(notes[2]["content"], "invalid");
+        let late = serde_json::from_value(json!([
+            {"noteId":"b","updates":{"updatedAt":3,"content":"late"}}
+        ]))
+        .unwrap();
+        assert!(apply_note_patches(notes, late).is_err());
+    }
+
+    #[test]
+    fn refuses_an_invalid_revision_instead_of_saving_an_unreadable_note() {
+        let notes = vec![json!({"id":"a","updatedAt":9007199254740991_u64,"deletedAt":null})];
+        let patches = serde_json::from_value(json!([
+            {"noteId":"a","updates":{"updatedAt":1,"content":"edited"}}
+        ]))
+        .unwrap();
+        assert!(apply_note_patches(notes, patches).is_err());
     }
 
     #[test]
     fn patch_preserves_other_notes_and_concurrent_fields() {
-        let mut notes = vec![
-            json!({"id":"a","content":"before","visible":true,"updatedAt":7,"sync":{"dirty":false}}),
+        let notes = vec![
+            json!({"id":"a","content":"before","visible":true,"updatedAt":7,"deletedAt":null,"sync":{"dirty":false}}),
             json!({"id":"b","content":"untouched","updatedAt":5}),
         ];
         let patches = serde_json::from_value(json!([
             {"noteId":"a","updates":{"content":"- [x] done","updatedAt":8,"sync":{"dirty":true}}},
             {"noteId":"a","updates":{"visible":false,"updatedAt":8}},
-            {"noteId":"c","updates":{"content":"new note","createdAt":9,"updatedAt":9}}
+            {"noteId":"c","updates":{"content":"new note","createdAt":9,"updatedAt":9,"deletedAt":null}}
         ]))
         .unwrap();
-        apply_note_patches(&mut notes, patches);
+        let notes = apply_note_patches(notes, patches).unwrap();
         assert_eq!(notes[0]["id"], "c");
         assert_eq!(
             notes[1],
             json!({
-                "id":"a","content":"- [x] done","visible":false,"updatedAt":9,"sync":{"dirty":true}
+                "id":"a","content":"- [x] done","visible":false,"updatedAt":9,"deletedAt":null,"sync":{"dirty":true}
             })
         );
         assert_eq!(notes[2]["content"], "untouched");
@@ -1482,25 +1479,25 @@ mod tests {
 
     #[test]
     fn editor_uses_first_base_after_acknowledgement_only() {
-        let mut notes = vec![json!({"id":"a","updatedAt":1,"sync":{"dirty":false}})];
+        let notes = vec![json!({"id":"a","updatedAt":1,"deletedAt":null,"sync":{"dirty":false}})];
         let patches = serde_json::from_value(json!([
             {"noteId":"a","updates":{"content":"first","updatedAt":2,"sync":{"dirty":true,"base":{"content":""}}}},
             {"noteId":"a","updates":{"content":"second","updatedAt":3,"sync":{"dirty":true,"base":{"content":"first"}}}}
         ])).unwrap();
-        apply_note_patches(&mut notes, patches);
+        let notes = apply_note_patches(notes, patches).unwrap();
         assert_eq!(notes[0]["content"], "second");
         assert_eq!(notes[0]["sync"]["base"]["content"], "");
     }
 
     #[test]
     fn late_sync_and_editor_writes_preserve_newer_changes_and_tombstones() {
-        let mut notes = vec![json!({"id":"a","content":"newer","updatedAt":7})];
+        let notes = vec![json!({"id":"a","content":"newer","updatedAt":7,"deletedAt":null})];
         let patches = serde_json::from_value(json!([
             {"noteId":"a","updates":{"content":"older","updatedAt":6},"ifUnchanged":{"updatedAt":5}},
             {"noteId":"a","updates":{"deletedAt":8,"visible":false,"updatedAt":8}},
             {"noteId":"a","updates":{"content":"late","updatedAt":9}}
         ])).unwrap();
-        apply_note_patches(&mut notes, patches);
+        let notes = apply_note_patches(notes, patches).unwrap();
         assert_eq!(notes[0]["content"], "newer");
         assert_eq!(notes[0]["deletedAt"], 8);
         assert_eq!(notes[0]["visible"], false);

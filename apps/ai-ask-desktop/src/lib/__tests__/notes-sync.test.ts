@@ -1,5 +1,7 @@
-import type { DesktopNote, DesktopNoteRow } from '$lib/types/desktop-note'
+import type { DesktopNote } from '$lib/types/desktop-note'
+import type { SyncedNoteRow } from 'ai-ask-contract'
 import * as syncModule from '$lib/utils/notes-sync'
+import { noteRowSchema } from 'ai-ask-contract'
 import { watchSyncChanges } from 'ai-ask-shared/sync-watch'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -17,8 +19,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   getCurrentUser.mockResolvedValue({ id: 'user-1' })
   list.mockResolvedValue({ success: true, data: [] })
-  const saved = new Map<string, DesktopNoteRow>()
-  push.mockImplementation(async ({ notes }: { notes: DesktopNoteRow[] }) => {
+  const saved = new Map<string, SyncedNoteRow>()
+  push.mockImplementation(async ({ notes }: { notes: SyncedNoteRow[] }) => {
     for (const note of notes)
       saved.set(note.id, note)
     return { success: true, data: [...saved.values()] }
@@ -44,7 +46,7 @@ function createLocalNote(overrides: Partial<DesktopNote> = {}): DesktopNote {
 }
 
 // 创建测试用远端行
-function createRemoteRow(overrides: Partial<DesktopNoteRow> = {}): DesktopNoteRow {
+function createRemoteRow(overrides: Partial<SyncedNoteRow> = {}): SyncedNoteRow {
   const now = Date.now()
   return {
     id: overrides.id ?? 'note-1',
@@ -52,7 +54,7 @@ function createRemoteRow(overrides: Partial<DesktopNoteRow> = {}): DesktopNoteRo
     title: overrides.title ?? 'Remote Note',
     content: overrides.content ?? 'Remote Content',
     color: overrides.color ?? 'mint',
-    bounds: overrides.bounds ?? { x: 192, y: 194, width: 403, height: 356 },
+    bounds: overrides.bounds ?? {},
     created_at: overrides.created_at ?? now,
     updated_at: overrides.updated_at ?? now,
     deleted_at: overrides.deleted_at ?? null,
@@ -75,7 +77,7 @@ it('rebases drafts saved during a remote hide so reopening the note remains an i
 
 describe('mergeRemoteIntoLocal', () => {
   it('reads the to-do kind from remote metadata while retaining device position', () => {
-    const bounds = { x: 20, y: 40, width: 320, height: 280, monitor: 'DISPLAY2' }
+    const bounds = { x: 20, y: 40, width: 320, height: 280, monitor: 'windows:panel' }
     const local = createLocalNote({ bounds, updatedAt: 1000 })
     const remote = createRemoteRow({ bounds: { visible: true, kind: 'todo' }, content: '- [x] Done', updated_at: 2000 })
 
@@ -91,7 +93,7 @@ describe('mergeRemoteIntoLocal', () => {
       createLocalNote({ id: 'local-1', updatedAt: 1000 }),
     ]
 
-    const remoteRows: DesktopNoteRow[] = [
+    const remoteRows: SyncedNoteRow[] = [
       createRemoteRow({ id: 'remote-1', updated_at: 2000 }),
     ]
 
@@ -107,7 +109,7 @@ describe('mergeRemoteIntoLocal', () => {
       createLocalNote({ id: 'note-1', content: 'old local', updatedAt: 1000, visible: true }),
     ]
 
-    const remoteRows: DesktopNoteRow[] = [
+    const remoteRows: SyncedNoteRow[] = [
       createRemoteRow({ id: 'note-1', content: 'new remote', updated_at: 2000 }),
     ]
 
@@ -127,7 +129,7 @@ describe('mergeRemoteIntoLocal', () => {
       createLocalNote({ id: 'note-1', content: 'new local', updatedAt: 3000 }),
     ]
 
-    const remoteRows: DesktopNoteRow[] = [
+    const remoteRows: SyncedNoteRow[] = [
       createRemoteRow({ id: 'note-1', content: 'old remote', updated_at: 1000 }),
     ]
 
@@ -142,7 +144,7 @@ describe('mergeRemoteIntoLocal', () => {
       createLocalNote({ id: 'note-1', content: 'local version', updatedAt: 1000 }),
     ]
 
-    const remoteRows: DesktopNoteRow[] = [
+    const remoteRows: SyncedNoteRow[] = [
       createRemoteRow({ id: 'note-1', content: 'remote version', updated_at: 1000 }),
     ]
 
@@ -159,15 +161,13 @@ describe('mergeRemoteIntoLocal', () => {
       createLocalNote({ id: 'note-1', bounds: localBounds, updatedAt: 1000 }),
     ]
 
-    const remoteRows: DesktopNoteRow[] = [
-      createRemoteRow({
-        id: 'note-1',
-        bounds: remoteBoundsData,
-        updated_at: 2000,
-      }),
-    ]
-
-    const merged = syncModule.mergeRemoteIntoLocal(localNotes, remoteRows)
+    const remote = noteRowSchema.parse({
+      ...createRemoteRow({ updated_at: 2000 }),
+      bounds: { ...remoteBoundsData, visible: false },
+    })
+    expect(remote.bounds).toEqual({ visible: false })
+    const merged = syncModule.mergeRemoteIntoLocal(localNotes, [remote])
+    expect(merged[0].visible).toBe(false)
     // 远端较新时仍保留本地 bounds（位置按设备本地保存）
     expect(merged[0].bounds).toEqual(localBounds)
   })
@@ -176,7 +176,7 @@ describe('mergeRemoteIntoLocal', () => {
     const remoteBounds = { x: 499, y: 497, width: 595, height: 400 }
 
     const merged = syncModule.mergeRemoteIntoLocal([], [
-      createRemoteRow({ id: 'new-note', bounds: remoteBounds }),
+      noteRowSchema.parse({ ...createRemoteRow({ id: 'new-note' }), bounds: remoteBounds }),
     ])
 
     expect(merged).toHaveLength(1)
@@ -194,7 +194,7 @@ describe('mergeRemoteIntoLocal', () => {
       createLocalNote({ id: 'note-1', updatedAt: 1000 }),
     ]
 
-    const remoteRows: DesktopNoteRow[] = [
+    const remoteRows: SyncedNoteRow[] = [
       createRemoteRow({ id: 'note-1', deleted_at: deletedAt, updated_at: 2000 }),
     ]
 
@@ -226,7 +226,7 @@ describe('mergeRemoteIntoLocal', () => {
       }),
     ]
 
-    const remoteRows: DesktopNoteRow[] = [
+    const remoteRows: SyncedNoteRow[] = [
       createRemoteRow({
         id: 'note-1',
         content: 'remote active',

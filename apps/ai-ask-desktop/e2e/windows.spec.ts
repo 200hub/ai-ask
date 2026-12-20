@@ -1062,6 +1062,25 @@ test('native failed editor acknowledgement cancels exit and a retry preserves th
   }
 })
 
+test('native note patches refuse to overwrite a malformed notebook', async () => {
+  await seedConfig()
+  const path = resolve(dataDirectory!, 'config.json')
+  const config = JSON.parse(await readFile(path, 'utf8'))
+  const invalid = { unexpected: [{ id: 'preserved', content: '保留原始内容' }] }
+  config.desktop_notes = invalid
+  await writeFile(path, JSON.stringify(config))
+  const app = await openApp(test.info())
+  try {
+    const patches = [{ noteId: 'new', updates: { createdAt: 1, updatedAt: 1, deletedAt: null } }]
+    await expect(invoke(app.main, 'persist_desktop_note_patches', { patches })).rejects.toThrow('Desktop notes storage is invalid')
+    await requestGracefulExit(app)
+    expect(JSON.parse(await readFile(path, 'utf8')).desktop_notes).toEqual(invalid)
+  }
+  finally {
+    await app.close()
+  }
+})
+
 test('native sticky storage initialization failures can retry without losing the saved note', async () => {
   const testInfo = test.info()
   await seedExitNotes()

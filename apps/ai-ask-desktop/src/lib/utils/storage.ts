@@ -65,63 +65,49 @@ function normalizeDesktopNoteSync(value: unknown): DesktopNoteSyncState {
   }
 }
 
-function normalizeDeletedAt(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
-    return value
-  }
-  return null
+function isNoteTimestamp(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
-function createDefaultDesktopNote(partial?: Partial<DesktopNote>): DesktopNote {
-  const now = Date.now()
-
-  // 兼容旧版数据迁移：从 sync.deleted + sync.issueNumber 等字段迁移
-  const legacySync = partial?.sync as Record<string, unknown> | undefined
-  let deletedAt = normalizeDeletedAt(partial?.deletedAt)
-  if (deletedAt === null && legacySync?.deleted === true) {
-    deletedAt = now // 旧版 deleted=true → 转为软删除时间戳
+function normalizeDesktopNote(partial: Partial<DesktopNote>): DesktopNote | null {
+  const { id, deletedAt, updatedAt } = partial
+  if (typeof id !== 'string' || !id.trim())
+    return null
+  // 原生补丁需要明确的版本和删除状态。无效记录保留在原处，不能临时编造时间再上传。
+  if (!isNoteTimestamp(updatedAt) || (deletedAt !== null && !isNoteTimestamp(deletedAt))) {
+    logger.warn('Skipping desktop note with invalid revision or deletion state')
+    return null
   }
-
   return {
-    id: partial?.id ?? `note-${now}`,
-    title: partial?.title ?? '',
-    content: partial?.content ?? '',
-    ...(partial?.kind === 'todo' ? { kind: 'todo' } : {}),
-    color: normalizeDesktopNoteColor(partial?.color),
-    visible: partial?.visible ?? true,
-    bounds: normalizeDesktopNoteBounds(partial?.bounds),
-    createdAt: partial?.createdAt ?? now,
-    updatedAt: partial?.updatedAt ?? now,
+    id,
+    title: partial.title ?? '',
+    content: partial.content ?? '',
+    ...(partial.kind === 'todo' ? { kind: 'todo' } : {}),
+    color: normalizeDesktopNoteColor(partial.color),
+    visible: partial.visible ?? true,
+    bounds: normalizeDesktopNoteBounds(partial.bounds),
+    createdAt: isNoteTimestamp(partial.createdAt) ? partial.createdAt : updatedAt,
+    updatedAt,
     deletedAt,
-    sync: normalizeDesktopNoteSync(partial?.sync),
+    sync: normalizeDesktopNoteSync(partial.sync),
   }
 }
 
 function normalizeDesktopNotes(value: unknown): DesktopNote[] {
   if (!Array.isArray(value)) {
-    if (value !== undefined && value !== null)
+    if (value !== undefined)
       throw new Error('Desktop notes storage is invalid')
     return []
   }
 
-  const normalized = value
-    .map((entry) => {
-      if (!entry || typeof entry !== 'object') {
-        return null
-      }
-
-      const candidate = entry as Partial<DesktopNote>
-      if (typeof candidate.id !== 'string' || candidate.id.trim().length === 0) {
-        return null
-      }
-
-      return createDefaultDesktopNote(candidate)
-    })
-    .filter((item): item is DesktopNote => item !== null)
-
-  // 以 id 去重：保留 updatedAt 更新的那条，避免重复 key 触发 Svelte each_key_duplicate
+  // 同一 ID 只显示最新版本，避免 Svelte 列表键重复。
   const deduped = new Map<string, DesktopNote>()
-  for (const note of normalized) {
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object')
+      continue
+    const note = normalizeDesktopNote(entry)
+    if (!note)
+      continue
     const existing = deduped.get(note.id)
     if (!existing || note.updatedAt >= existing.updatedAt) {
       deduped.set(note.id, note)
@@ -432,7 +418,7 @@ export async function loadNoteBounds(noteId: string): Promise<DesktopNoteBounds 
     }
     const normalized = normalizeStoredDesktopNoteBounds(raw)
     if (!normalized) {
-      logger.warn('Ignoring invalid note bounds from storage', { noteId, raw })
+      logger.warn('Ignoring invalid note bounds from storage', { noteId })
       return null
     }
     return normalized

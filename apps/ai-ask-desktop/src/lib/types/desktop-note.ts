@@ -14,7 +14,7 @@ export type DesktopNoteKind = NonNullable<SyncedNoteRow['bounds']['kind']>
 
 /**
  * 逻辑像素位置和大小。带 monitor 时，位置相对于该显示器的工作区。
- * 旧数据没有 monitor，位置相对于虚拟桌面原点。
+ * 新建便签未绑定 monitor 时，以主屏工作区为原点。
  */
 export interface DesktopNoteGeometry {
   x: number
@@ -47,7 +47,7 @@ export interface DesktopNote {
   id: string
   title: string
   content: string
-  /** 未指定时兼容旧版 Markdown 便签。 */
+  /** 省略时按 Markdown 处理，与共享同步契约一致。 */
   kind?: DesktopNoteKind
   color: DesktopNoteColor
   /** 窗口是否可见（编码在 bounds JSONB 中随云端同步） */
@@ -66,11 +66,6 @@ export interface DesktopNotePatch {
   updates: Partial<Omit<DesktopNote, 'sync'>> & { sync?: Partial<DesktopNoteSyncState> }
   ifUnchanged?: { updatedAt: number | null }
 }
-
-/**
- * Hai 同步服务便签行结构
- */
-export type DesktopNoteRow = SyncedNoteRow & { bounds: Partial<DesktopNoteBounds> }
 
 /**
  * 同步结果

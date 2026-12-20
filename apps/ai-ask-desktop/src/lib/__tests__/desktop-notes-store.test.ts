@@ -320,7 +320,7 @@ describe('desktopNotesStore', () => {
       await desktopNotesStore.init()
       await desktopNotesStore.openNoteWindow('test-note-5')
 
-      // 前端将百分比 bounds 转为像素后传给 Rust
+      // 传给原生窗口的位置和尺寸均使用逻辑像素
       expect(mockInvoke).toHaveBeenCalledWith('ensure_desktop_note_window', {
         payload: {
           noteId: 'test-note-5',
