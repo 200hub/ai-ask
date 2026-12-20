@@ -10,7 +10,7 @@ export function desktopEnvironmentDefines(mode: string, envDir: string): Record<
     throw new Error(environment.error.message)
   const supabaseKey = environment.data.PUBLIC_SUPABASE_KEY
   if (supabaseKey && !isSupabasePublishableKey(supabaseKey))
-    throw new Error('PUBLIC_SUPABASE_KEY must be a Supabase publishable or anon key')
+    throw new Error('PUBLIC_SUPABASE_KEY must be a Supabase publishable key (sb_publishable_...)')
 
   return Object.fromEntries(
     Object.entries(environment.data)

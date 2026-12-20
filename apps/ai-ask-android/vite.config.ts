@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
     throw new Error(loaded.error.message)
   const supabaseKey = loaded.data.PUBLIC_SUPABASE_KEY
   if (supabaseKey && !isSupabasePublishableKey(supabaseKey))
-    throw new Error('PUBLIC_SUPABASE_KEY must be a Supabase publishable or anon key')
+    throw new Error('PUBLIC_SUPABASE_KEY must be a Supabase publishable key (sb_publishable_...)')
   const define = Object.fromEntries(publicKeys.flatMap((key) => {
     const value = loaded.data[key]
     return value !== undefined ? [[`import.meta.env.${key}`, JSON.stringify(value)]] : []

@@ -15,8 +15,9 @@ let environmentDirectory: string
 beforeEach(async () => {
   environmentDirectory = await mkdtemp(join(tmpdir(), TEMPORARY_PREFIX))
   vi.stubEnv('PUBLIC_API_BASE', undefined)
+  vi.stubEnv('PUBLIC_SUPABASE_KEY', undefined)
   vi.stubEnv('HAI_BUILD_SECRET', undefined)
-  await writeFile(join(environmentDirectory, '.env'), 'PUBLIC_API_BASE=https://base.example.invalid/api/v1\n')
+  await writeFile(join(environmentDirectory, '.env'), 'PUBLIC_API_BASE=https://base.example.invalid/api/v1\nPUBLIC_SUPABASE_KEY=\n')
   await writeFile(join(environmentDirectory, '.env.dev'), 'PUBLIC_API_BASE=https://development.example.invalid/api/v1\n')
   await writeFile(join(environmentDirectory, '.env.prod'), `PUBLIC_API_BASE=${PUBLIC_PRODUCTION_URL}\nHAI_BUILD_SECRET=${PRIVATE_MARKER}\n`)
   const loadEnvironment = core.config.loadEnvFiles.bind(core.config)
@@ -46,6 +47,15 @@ describe('desktop public build configuration', () => {
     expect(production.envDir).toBe(false)
     expect(production.envPrefix).toEqual(['PUBLIC_', 'VITE_'])
     expect(JSON.stringify(production.define)).not.toContain(PRIVATE_MARKER)
+  })
+
+  it.each(['development', 'test', 'production'])('checks Supabase keys in %s mode', async (mode) => {
+    const command = mode === 'production' ? 'build' : 'serve'
+    vi.stubEnv('PUBLIC_SUPABASE_KEY', 'fixture.eyJyb2xlIjoiYW5vbiJ9.signature')
+    await expect(configure(command, mode)).rejects.toThrow('PUBLIC_SUPABASE_KEY')
+    vi.stubEnv('PUBLIC_SUPABASE_KEY', 'sb_publishable_test')
+    const { define } = await configure(command, mode)
+    expect(define?.['import.meta.env.PUBLIC_SUPABASE_KEY']).toBe(JSON.stringify('sb_publishable_test'))
   })
 
   it('keeps process values above every dotenv override without exposing private settings', async () => {
