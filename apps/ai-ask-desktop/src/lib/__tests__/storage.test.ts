@@ -242,31 +242,56 @@ describe('storage utilities', () => {
     expect(saveSpy).toHaveBeenCalled()
   })
 
-  it('normalizes legacy ignored apps values', async () => {
-    storeData[STORAGE_KEYS.CONFIG] = {
+  it('uses typed toolbar preferences without rewriting the configuration on read', async () => {
+    const stored = {
       ...DEFAULT_CONFIG,
-      selectionToolbarIgnoredApps: 'notepad.exe, chrome.exe\n Edge.exe;;',
-    }
-
-    saveSpy.mockClear()
-
-    const config = await getConfig()
-
-    expect(config.selectionToolbarIgnoredApps).toEqual(['notepad.exe', 'chrome.exe', 'Edge.exe'])
-    expect(saveSpy).toHaveBeenCalled()
-  })
-
-  it('normalizes temporary disable numeric fields', async () => {
-    storeData[STORAGE_KEYS.CONFIG] = {
-      ...DEFAULT_CONFIG,
+      selectionToolbarIgnoredApps: 'notepad.exe, chrome.exe',
       selectionToolbarTemporaryDisableDurationMs: '300000',
       selectionToolbarTemporaryDisabledUntil: '1700000000000',
     }
+    storeData.app_config = stored
+    expect(await getConfig()).toMatchObject({
+      selectionToolbarIgnoredApps: [],
+      selectionToolbarEnabled: false,
+      selectionToolbarTemporaryDisableDurationMs: DEFAULT_CONFIG.selectionToolbarTemporaryDisableDurationMs,
+      selectionToolbarTemporaryDisabledUntil: null,
+    })
+    expect(storeData.app_config).toBe(stored)
+    expect(saveSpy).not.toHaveBeenCalled()
+  })
 
+  it('keeps only valid app names and positive integer milliseconds', async () => {
+    storeData.app_config = {
+      selectionToolbarIgnoredApps: [' Editor.exe ', 'editor.exe', {}, 5, ' ', 'browser.exe'],
+      selectionToolbarTemporaryDisableDurationMs: 300_000,
+      selectionToolbarTemporaryDisabledUntil: 1_700_000_000_000,
+    }
+    expect(await getConfig()).toMatchObject({
+      selectionToolbarIgnoredApps: ['Editor.exe', 'browser.exe'],
+      selectionToolbarTemporaryDisableDurationMs: 300_000,
+      selectionToolbarTemporaryDisabledUntil: 1_700_000_000_000,
+    })
+    storeData.app_config = { selectionToolbarIgnoredApps: null, selectionToolbarTemporaryDisabledUntil: 0.5 }
+    expect(await getConfig()).toMatchObject({ selectionToolbarIgnoredApps: [], selectionToolbarTemporaryDisabledUntil: null })
+  })
+
+  it('never overwrites malformed settings with first-run defaults', async () => {
+    storeData.app_config = false
+    await expect(updateConfig({ theme: 'dark' })).rejects.toThrow('Application configuration storage is invalid')
+    expect(storeData.app_config).toBe(false)
+    expect(saveSpy).not.toHaveBeenCalled()
+  })
+
+  it('keeps synchronization off when a different service was configured', async () => {
+    storeData.app_config = {
+      desktopNotesServerUrl: 'https://other.example.test',
+      desktopNotesSyncEnabled: true,
+      desktopNotesLastSyncedAt: 100,
+    }
     const config = await getConfig()
-
-    expect(config.selectionToolbarTemporaryDisableDurationMs).toBe(300_000)
-    expect(config.selectionToolbarTemporaryDisabledUntil).toBe(1_700_000_000_000)
+    expect(config).not.toHaveProperty('desktopNotesServerUrl')
+    expect(config).toMatchObject({ desktopNotesSyncEnabled: false, desktopNotesLastSyncedAt: null })
+    expect(saveSpy).not.toHaveBeenCalled()
   })
 
   it('updates config while normalizing proxy settings', async () => {

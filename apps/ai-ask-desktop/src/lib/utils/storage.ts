@@ -117,109 +117,29 @@ function normalizeDesktopNotes(value: unknown): DesktopNote[] {
   return Array.from(deduped.values())
 }
 
-function normalizeProxyConfig(
-  proxy: (ProxyConfig | { type?: string, host?: string, port?: string }) | null | undefined,
-): ProxyConfig {
-  if (!proxy) {
+function normalizeProxyConfig(proxy: ProxyConfig | undefined): ProxyConfig {
+  if (proxy?.type !== 'custom')
     return { type: 'system' }
-  }
-
-  const proxyType = (proxy as { type?: string }).type ?? 'system'
-
-  if (proxyType === 'custom') {
-    return {
-      type: 'custom',
-      host: (proxy as { host?: string }).host,
-      port: (proxy as { port?: string }).port,
-    }
-  }
-
-  if (proxyType === 'system') {
-    return { type: 'system' }
-  }
-
-  // 旧版值（例如 none）迁移为系统代理。
-  return { type: 'system' }
+  return { type: 'custom', host: proxy.host, port: proxy.port }
 }
 
 function normalizeIgnoredAppsConfig(value: unknown): string[] {
-  const candidates: string[] = []
-
-  if (Array.isArray(value)) {
-    for (const entry of value) {
-      if (typeof entry === 'string') {
-        candidates.push(entry)
-      }
-      else if (entry != null) {
-        candidates.push(String(entry))
-      }
-    }
-  }
-  else if (typeof value === 'string') {
-    candidates.push(...value.split(/[\n,;]+/))
-  }
-
-  const seen = new Set<string>()
-  const normalized: string[] = []
-
-  for (const raw of candidates) {
-    const trimmed = raw.trim()
-    if (!trimmed) {
+  if (!Array.isArray(value))
+    return []
+  const apps = new Map<string, string>()
+  for (const entry of value) {
+    if (typeof entry !== 'string')
       continue
-    }
-    const key = trimmed.toLowerCase()
-    if (seen.has(key)) {
-      continue
-    }
-    seen.add(key)
-    normalized.push(trimmed)
+    const name = entry.trim()
+    const key = name.toLowerCase()
+    if (name && !apps.has(key))
+      apps.set(key, name)
   }
-
-  return normalized
+  return Array.from(apps.values())
 }
 
-function normalizePositiveDuration(value: unknown, fallback: number): number {
-  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
-    return value
-  }
-
-  if (typeof value === 'string' && value.trim().length > 0) {
-    const parsed = Number(value)
-    if (Number.isFinite(parsed) && parsed > 0) {
-      return parsed
-    }
-  }
-
-  return fallback
-}
-
-function normalizeOptionalTimestamp(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
-    return value
-  }
-
-  if (typeof value === 'string' && value.trim().length > 0) {
-    const parsed = Number(value)
-    if (Number.isFinite(parsed) && parsed > 0) {
-      return parsed
-    }
-  }
-
-  return null
-}
-
-function areStringArraysEqual(a: string[], b: string[]): boolean {
-  if (a.length !== b.length) {
-    return false
-  }
-
-  for (let index = 0; index < a.length; index += 1) {
-    if (a[index] !== b[index]) {
-      return false
-    }
-  }
-
-  return true
+function positiveMilliseconds(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
 /**
@@ -257,62 +177,37 @@ export async function getConfig(): Promise<AppConfig> {
     const storeInstance = await initStore()
     const config = await storeInstance.get<AppConfig>(STORAGE_KEYS.CONFIG)
 
-    if (!config) {
+    if (config === undefined) {
       // 首次运行，返回默认配置
       await saveConfig(DEFAULT_CONFIG)
       return DEFAULT_CONFIG
     }
-    if (typeof config !== 'object' || Array.isArray(config))
+    if (!config || typeof config !== 'object' || Array.isArray(config))
       throw new TypeError('Application configuration storage is invalid')
 
-    // 合并默认配置（防止新增配置项时出现undefined）
-    const rawConfig: Record<string, unknown> = { ...config }
-    const previousServer = rawConfig.desktopNotesServerUrl
-    delete rawConfig.desktopNotesServerUrl
-    const merged: AppConfig = { ...DEFAULT_CONFIG, ...rawConfig }
-    merged.proxy = normalizeProxyConfig(config?.proxy ?? merged.proxy)
-
-    let needsSave = previousServer !== undefined
-    if (previousServer && previousServer !== HAI_SYNC.DEFAULT_SERVER_URL) {
+    // 多个窗口会同时读配置。读取时只校验内存副本，避免将过时快照写回。
+    const { desktopNotesServerUrl, ...settings } = config as AppConfig & { desktopNotesServerUrl?: unknown }
+    const merged: AppConfig = { ...DEFAULT_CONFIG, ...settings }
+    merged.proxy = normalizeProxyConfig(merged.proxy)
+    // 切换服务必须重新确认同步，不能把其他服务上的启用状态沿用到本服务。
+    if (desktopNotesServerUrl && desktopNotesServerUrl !== HAI_SYNC.DEFAULT_SERVER_URL) {
       merged.desktopNotesSyncEnabled = false
       merged.desktopNotesLastSyncedAt = null
     }
     for (const { kind } of GLOBAL_SHORTCUT_SETTINGS) {
-      if (typeof merged[kind] !== 'string') {
+      if (typeof merged[kind] !== 'string')
         merged[kind] = DEFAULT_CONFIG[kind]
-        needsSave = true
-      }
     }
-
-    const normalizedIgnored = normalizeIgnoredAppsConfig(
-      rawConfig.selectionToolbarIgnoredApps ?? merged.selectionToolbarIgnoredApps,
-    )
-    if (!areStringArraysEqual(normalizedIgnored, merged.selectionToolbarIgnoredApps)) {
-      merged.selectionToolbarIgnoredApps = normalizedIgnored
-      needsSave = true
+    const disabledUntil = positiveMilliseconds(merged.selectionToolbarTemporaryDisabledUntil)
+    // 无法确认划词排除范围时先停用，避免在用户曾排除的应用中继续取词。
+    if (!Array.isArray(merged.selectionToolbarIgnoredApps)
+      || (merged.selectionToolbarTemporaryDisabledUntil !== null && disabledUntil === null)) {
+      merged.selectionToolbarEnabled = false
     }
-
-    const normalizedDuration = normalizePositiveDuration(
-      rawConfig.selectionToolbarTemporaryDisableDurationMs,
-      DEFAULT_CONFIG.selectionToolbarTemporaryDisableDurationMs,
-    )
-    if (normalizedDuration !== merged.selectionToolbarTemporaryDisableDurationMs) {
-      merged.selectionToolbarTemporaryDisableDurationMs = normalizedDuration
-      needsSave = true
-    }
-
-    const normalizedUntil = normalizeOptionalTimestamp(
-      rawConfig.selectionToolbarTemporaryDisabledUntil,
-    )
-    if (normalizedUntil !== merged.selectionToolbarTemporaryDisabledUntil) {
-      merged.selectionToolbarTemporaryDisabledUntil = normalizedUntil
-      needsSave = true
-    }
-
-    if (needsSave) {
-      await saveConfig(merged)
-    }
-
+    merged.selectionToolbarIgnoredApps = normalizeIgnoredAppsConfig(merged.selectionToolbarIgnoredApps)
+    merged.selectionToolbarTemporaryDisableDurationMs = positiveMilliseconds(merged.selectionToolbarTemporaryDisableDurationMs)
+      ?? DEFAULT_CONFIG.selectionToolbarTemporaryDisableDurationMs
+    merged.selectionToolbarTemporaryDisabledUntil = disabledUntil
     return merged
   }
   catch (error) {
