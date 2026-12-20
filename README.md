@@ -128,7 +128,7 @@ Windows 上模型网页空白时，点击标题栏的「刷新」重新打开当
 
 `PUBLIC_SUPABASE_URL` 和 `PUBLIC_SUPABASE_KEY` 是分发给客户端的公开参数。构建只接受 Supabase Publishable Key 或旧版 anon key。同步表拒绝匿名请求，经认证的会话只能读写自己的行。两端的登录凭据保存在操作系统安全存储。 [Supabase 密钥说明](https://supabase.com/docs/guides/getting-started/api-keys)
 
-注册后，请在邮件中打开链接并点击「确认邮箱」，再返回应用登录。忘记密码时，在登录页填写邮箱，点击「忘记密码」，通过邮件设置新密码。官方同步使用 [Supabase 发信钩子与 Resend API](docs/account-recovery.md)。
+首次注册后，请在邮件中打开链接并点击「确认邮箱」，再返回应用登录。若提示邮箱已注册，请直接登录，无需等待新的确认邮件。忘记密码时，在登录页填写邮箱，点击「忘记密码」，通过邮件设置新密码。官方同步使用 [Supabase 发信钩子与 Resend API](docs/account-recovery.md)。
 
 ## 配置
 
