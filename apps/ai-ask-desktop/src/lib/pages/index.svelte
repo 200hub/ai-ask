@@ -29,8 +29,6 @@
   let openSettingsUnlisten: UnlistenFn | null = null
   let sessionQueryUnlisten: UnlistenFn | null = null
   let translationHotkeyUnlisten: UnlistenFn | null = null
-  let selectionTranslateUnlisten: UnlistenFn | null = null
-  let selectionExplainUnlisten: UnlistenFn | null = null
   let selectionCollectUnlisten: UnlistenFn | null = null
   let openPlatformUnlisten: UnlistenFn | null = null
   let beforeExitUnlisten: UnlistenFn | null = null
@@ -81,7 +79,7 @@
       .catch(error => logger.warn('Failed to listen for sync status requests', error))
     void registerOpenSettingsListener()
     void registerTranslationHotkeyListener()
-    void registerSelectionToolbarListeners()
+    void registerSelectionCollectListener()
     void registerOpenPlatformListener()
     void registerBeforeExitListener()
     void initializeStores()
@@ -97,12 +95,6 @@
     translationHotkeyUnlisten?.()
     translationHotkeyUnlisten = null
 
-    selectionTranslateUnlisten?.()
-    selectionTranslateUnlisten = null
-
-    selectionExplainUnlisten?.()
-    selectionExplainUnlisten = null
-
     selectionCollectUnlisten?.()
     selectionCollectUnlisten = null
 
@@ -113,44 +105,8 @@
     beforeExitUnlisten = null
   })
 
-  function extractSelectionText(payload: SelectionToolbarEventPayload | null | undefined): string | null {
-    const raw = payload?.text ?? ''
-    const trimmed = raw.trim()
-    return trimmed.length > 0 ? trimmed : null
-  }
-
-  async function handleSelectionToolbarTranslate(payload: SelectionToolbarEventPayload | null) {
-    const text = extractSelectionText(payload)
-    if (!text) {
-      logger.debug('Selection toolbar translate request skipped: empty payload')
-      return
-    }
-
-    try {
-      await executeTranslation(text)
-    }
-    catch (error) {
-      logger.error('Failed to handle selection toolbar translate request:', error)
-    }
-  }
-
-  async function handleSelectionToolbarExplain(payload: SelectionToolbarEventPayload | null) {
-    const text = extractSelectionText(payload)
-    if (!text) {
-      logger.debug('Selection toolbar explain request skipped: empty payload')
-      return
-    }
-
-    try {
-      await executeExplanation(text)
-    }
-    catch (error) {
-      logger.error('Failed to handle selection toolbar explain request:', error)
-    }
-  }
-
   async function handleSelectionToolbarCollect(payload: SelectionToolbarEventPayload | null) {
-    const text = extractSelectionText(payload)
+    const text = typeof payload?.text === 'string' ? payload.text.trim() : ''
     if (!text) {
       logger.debug('Selection toolbar collect request skipped: empty payload')
       return
@@ -168,31 +124,7 @@
     }
   }
 
-  async function registerSelectionToolbarListeners() {
-    try {
-      selectionTranslateUnlisten = await listen<SelectionToolbarEventPayload>(
-        'selection-toolbar:translate',
-        (event) => {
-          void handleSelectionToolbarTranslate(event.payload ?? null)
-        },
-      )
-    }
-    catch (error) {
-      logger.error('Failed to listen for selection-toolbar:translate event:', error)
-    }
-
-    try {
-      selectionExplainUnlisten = await listen<SelectionToolbarEventPayload>(
-        'selection-toolbar:explain',
-        (event) => {
-          void handleSelectionToolbarExplain(event.payload ?? null)
-        },
-      )
-    }
-    catch (error) {
-      logger.error('Failed to listen for selection-toolbar:explain event:', error)
-    }
-
+  async function registerSelectionCollectListener() {
     try {
       selectionCollectUnlisten = await listen<SelectionToolbarEventPayload>(
         'selection-toolbar:collect',
@@ -342,30 +274,26 @@
     })
 
     if (payload.platformType === 'translation') {
-      // 切换到翻译视图
+      if (payload.text && payload.action === 'translate')
+        return executeTranslation(payload.text, payload.platformId)
+
       const platform = translationStore.getPlatformById(payload.platformId)
-      if (platform) {
+      if (platform?.enabled) {
         translationStore.setCurrentPlatform(platform.id)
         appState.switchToTranslationView()
         window.dispatchEvent(new CustomEvent('ensureTranslationVisible'))
-
-        if (payload.text && payload.action === 'translate') {
-          void executeTranslation(payload.text, platform.id)
-        }
       }
       else {
         logger.warn('Translation platform not found', { platformId: payload.platformId })
       }
     }
     else {
-      // 切换到 AI 聊天视图
-      const platform = platformsStore.getPlatformById(payload.platformId)
-      if (platform) {
-        appState.switchToChatView(platform)
+      if (payload.text && payload.action === 'explain')
+        return executeExplanation(payload.text, payload.platformId)
 
-        if (payload.text && payload.action === 'explain') {
-          void executeExplanation(payload.text, platform.id)
-        }
+      const platform = platformsStore.getPlatformById(payload.platformId)
+      if (platform?.enabled) {
+        appState.switchToChatView(platform)
       }
       else {
         logger.warn('AI platform not found', { platformId: payload.platformId })

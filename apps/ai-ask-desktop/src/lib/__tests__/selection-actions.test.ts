@@ -65,8 +65,6 @@ const aiPlatform: AIPlatform = {
 
 const platformsStoreMock = {
   getPlatformById: vi.fn<(id: string) => AIPlatform | null>(),
-  enabledPlatforms: [aiPlatform],
-  selectionToolbarPlatforms: [aiPlatform],
 }
 
 vi.mock('$lib/stores/platforms.svelte', () => ({
@@ -102,8 +100,6 @@ beforeEach(async () => {
   platformsStoreMock.getPlatformById.mockImplementation((id: string) =>
     id === aiPlatform.id ? aiPlatform : null,
   )
-  platformsStoreMock.enabledPlatforms = [aiPlatform]
-  platformsStoreMock.selectionToolbarPlatforms = [aiPlatform]
 
   configStoreMock.config = { ...DEFAULT_CONFIG }
   configStoreMock.config.currentTranslator = translationPlatform.id
@@ -129,7 +125,7 @@ beforeEach(async () => {
 describe('selection-actions', () => {
   it('注入翻译文本时使用共享模板并定位正确的 WebView', async () => {
     // 执行翻译（现在是异步的，立即返回）
-    await selectionActions.executeTranslation('Hello world')
+    await selectionActions.executeTranslation('Hello world', translationPlatform.id)
 
     // 视图应该立即切换
     expect(appStateMock.switchToTranslationView).toHaveBeenCalledOnce()
@@ -174,7 +170,7 @@ describe('selection-actions', () => {
   it('当翻译平台不可用时提示用户启用平台', async () => {
     translationStoreMock.getPlatformById.mockReturnValueOnce(null)
 
-    await selectionActions.executeTranslation('Hello world')
+    await selectionActions.executeTranslation('Hello world', translationPlatform.id)
 
     expect(appStateMock.setError).toHaveBeenCalledWith(
       'errors.selectionToolbar.noTranslatorConfigured',
@@ -190,7 +186,7 @@ describe('selection-actions', () => {
       .mockRejectedValueOnce(new Error('boom')) // evaluate_child_webview_script
 
     // 执行翻译（现在是异步的，立即返回）
-    await selectionActions.executeTranslation('Text to translate')
+    await selectionActions.executeTranslation('Text to translate', translationPlatform.id)
 
     // 等待异步错误处理完成
     await vi.waitFor(
@@ -207,7 +203,7 @@ describe('selection-actions', () => {
     configStoreMock.config.locale = 'en-US'
 
     // 执行解释（现在是异步的，立即返回）
-    await selectionActions.executeExplanation('Why is the sky blue?')
+    await selectionActions.executeExplanation('Why is the sky blue?', aiPlatform.id)
 
     // 视图应该立即切换
     expect(appStateMock.switchToChatView).toHaveBeenCalledWith(aiPlatform)
@@ -256,13 +252,8 @@ describe('selection-actions', () => {
 
   it('当没有可用的 AI 平台时提示用户启用平台', async () => {
     platformsStoreMock.getPlatformById.mockReturnValue(null)
-    platformsStoreMock.enabledPlatforms = []
-    platformsStoreMock.selectionToolbarPlatforms = []
-    configStoreMock.config.selectionToolbarDefaultPlatformId = null
-    configStoreMock.config.lastUsedPlatform = null
-    configStoreMock.config.defaultPlatform = null
 
-    await selectionActions.executeExplanation('Need explanation')
+    await selectionActions.executeExplanation('Need explanation', aiPlatform.id)
 
     expect(appStateMock.switchToChatView).not.toHaveBeenCalled()
     expect(generateInjectionScriptMock).not.toHaveBeenCalled()
@@ -290,22 +281,31 @@ describe('selection-actions', () => {
     configStoreMock.config.lastUsedPlatform = null
     configStoreMock.config.defaultPlatform = fallbackPlatform.id
 
-    platformsStoreMock.getPlatformById.mockImplementation((id: string) => {
-      if (id === toolbarDisabledPlatform.id) {
-        return toolbarDisabledPlatform
-      }
-      if (id === fallbackPlatform.id) {
-        return fallbackPlatform
-      }
-      return null
-    })
+    vi.doMock('$lib/utils/storage', () => ({
+      getConfig: async () => ({ ...configStoreMock.config, selectionToolbarUseFloatingWindow: false }),
+      getAIPlatforms: async () => [toolbarDisabledPlatform, fallbackPlatform],
+    }))
+    try {
+      const { requestExplanation } = await import('$lib/utils/selection-bridge')
+      await requestExplanation('Test toolbar filtering')
+      expect(invokeMock).toHaveBeenCalledExactlyOnceWith('open_platform_in_main_window', {
+        platformId: fallbackPlatform.id,
+        platformType: 'ai',
+        action: 'explain',
+        text: 'Test toolbar filtering',
+      })
+    }
+    finally {
+      vi.doUnmock('$lib/utils/storage')
+    }
+  })
 
-    platformsStoreMock.enabledPlatforms = [toolbarDisabledPlatform, fallbackPlatform]
-    platformsStoreMock.selectionToolbarPlatforms = [fallbackPlatform]
-
-    await selectionActions.executeExplanation('Test toolbar filtering')
-
-    expect(appStateMock.switchToChatView).toHaveBeenCalledWith(fallbackPlatform)
+  it('拒绝已停用的目标平台，不在主窗口重新选择平台', async () => {
+    platformsStoreMock.getPlatformById.mockReturnValueOnce({ ...aiPlatform, enabled: false })
+    await selectionActions.executeExplanation('Explain this', aiPlatform.id)
+    expect(appStateMock.setError).toHaveBeenCalledWith('errors.selectionToolbar.noAiPlatform')
+    expect(appStateMock.switchToChatView).not.toHaveBeenCalled()
+    expect(invokeMock).not.toHaveBeenCalled()
   })
 
   it('aI 注入失败时会反馈错误', async () => {
@@ -315,7 +315,7 @@ describe('selection-actions', () => {
       .mockResolvedValueOnce({ success: false, error: 'SUBMISSION_NOT_CONFIRMED' })
 
     // 执行解释（现在是异步的，立即返回）
-    await selectionActions.executeExplanation('Explain this')
+    await selectionActions.executeExplanation('Explain this', aiPlatform.id)
 
     // 等待异步错误处理完成
     await vi.waitFor(

@@ -384,11 +384,7 @@ export const QIANWEN_TEMPLATES: InjectionTemplate[] = [
         extractScript: `() => {
                     const cards = document.querySelectorAll('.answer-common-card');
                     const card = cards[cards.length - 1];
-                    const legacyTools = document.querySelectorAll('div[class*="answerToolsContent-"]');
-                    const legacy = legacyTools[legacyTools.length - 1]
-                      ?.closest('div[class*="containerWrap-"]')
-                      ?.querySelector('.tongyi-markdown');
-                    const message = card ? card.querySelector('.qk-markdown-complete') : legacy;
+                    const message = card?.querySelector('.qk-markdown-complete');
                     if (!message) {
                         return '';
                     }

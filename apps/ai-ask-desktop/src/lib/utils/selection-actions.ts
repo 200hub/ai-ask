@@ -1,5 +1,4 @@
 import type { ClickAction, FillTextAction, InjectionAction, InjectionTemplate } from '$lib/types/injection'
-import type { AIPlatform } from '$lib/types/platform'
 import { i18n } from '$lib/i18n'
 import { appState } from '$lib/stores/app.svelte'
 import { configStore } from '$lib/stores/config.svelte'
@@ -15,9 +14,8 @@ import { invoke } from '@tauri-apps/api/core'
 
 const t = i18n.t
 
-export async function executeTranslation(selectedText: string, platformId?: string): Promise<void> {
-  const translatorId = platformId ?? configStore.config.currentTranslator
-  const translator = translatorId ? translationStore.getPlatformById(translatorId) : null
+export async function executeTranslation(selectedText: string, platformId: string): Promise<void> {
+  const translator = translationStore.getPlatformById(platformId)
   if (!translator?.enabled) {
     appState.setError(t('errors.selectionToolbar.noTranslatorConfigured'))
     return
@@ -37,8 +35,8 @@ export async function executeTranslation(selectedText: string, platformId?: stri
   )
 }
 
-export async function executeExplanation(selectedText: string, platformId?: string): Promise<void> {
-  const platform = platformId ? platformsStore.getPlatformById(platformId) : resolveExplainPlatform()
+export async function executeExplanation(selectedText: string, platformId: string): Promise<void> {
+  const platform = platformsStore.getPlatformById(platformId)
   if (!platform?.enabled || platform.selectionToolbarAvailable === false) {
     appState.setError(t('errors.selectionToolbar.noAiPlatform'))
     return
@@ -115,18 +113,4 @@ async function injectInMainWindow(
     logger.error('Failed to inject selection in main window', { id, error })
     appState.setError(t(errorKey))
   }
-}
-
-function resolveExplainPlatform(): AIPlatform | undefined {
-  const { selectionToolbarDefaultPlatformId, lastUsedPlatform, defaultPlatform } = configStore.config
-  for (const id of [selectionToolbarDefaultPlatformId, lastUsedPlatform, defaultPlatform]) {
-    if (id) {
-      const platform = platformsStore.getPlatformById(id)
-      if (platform?.enabled && platform.selectionToolbarAvailable !== false) {
-        return platform
-      }
-    }
-  }
-
-  return platformsStore.selectionToolbarPlatforms[0]
 }

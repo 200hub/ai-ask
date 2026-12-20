@@ -2705,6 +2705,41 @@ test('native remote providers cannot access desktop IPC or load local URLs', asy
   }
 })
 
+test('native selection collection reports a denied clipboard write without trying a second copy', async () => {
+  await seedConfig()
+  const app = await openApp(test.info())
+  try {
+    // 在主窗口注入拒绝写入的夹具，不操作使用者的系统剪贴板。
+    await app.main.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async () => {
+            const { dataset } = document.body
+            dataset.writeAttempts = String(Number(dataset.writeAttempts ?? 0) + 1)
+            throw new DOMException('E2E simulated clipboard denial', 'NotAllowedError')
+          },
+        },
+      })
+      document.execCommand = () => {
+        document.body.dataset.copyFallback = 'called'
+        return true
+      }
+    })
+    await invoke(app.main, 'show_selection_toolbar', { text: 'Clipboard fixture', position: { x: 400, y: 360 } })
+    const toolbar = await findWindow(app.context, 'selection-toolbar')
+    const collect = toolbar.getByRole('button', { name: '收藏', exact: true })
+    await expect(collect).toBeEnabled()
+    await collect.dispatchEvent('click')
+    await expect(app.main.locator('.error-toast')).toContainText('复制到剪贴板失败')
+    await expect(app.main.locator('body')).toHaveAttribute('data-write-attempts', '1')
+    await expect(app.main.locator('body')).not.toHaveAttribute('data-copy-fallback')
+  }
+  finally {
+    await app.close()
+  }
+})
+
 test('native translation and explanation display the current request', async () => {
   const testInfo = test.info()
   await seedConfig()

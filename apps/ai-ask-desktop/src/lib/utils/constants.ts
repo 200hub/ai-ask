@@ -305,20 +305,6 @@ export const CODE_LANGUAGE_LABEL_MAX_LENGTH = 32
 // 语言标签最大长度：防止把整段描述性文字误识别为语言（仅接受短 token）
 
 /**
- * 剪贴板相关常量（Clipboard related constants）
- */
-export const CLIPBOARD = {
-  /** 复制后等待剪贴板内容变化的最长时间（毫秒） */
-  WAIT_TIMEOUT_MS: 5000,
-  /** 轮询检测剪贴板变化的时间间隔（毫秒） */
-  POLL_INTERVAL_MS: 120,
-  /** 认为剪贴板内容有效所需的最少非空白字符数 */
-  MIN_NON_WHITESPACE: 1,
-  /** 使用 execCommand 回退方案时隐藏 textarea 的屏幕位置（像素） */
-  OFFSCREEN_POSITION_PX: -9999,
-} as const
-
-/**
  * 调试 / 注入 UI 相关常量
  * 为顶部浮动调试控件预留的逻辑像素高度
  */

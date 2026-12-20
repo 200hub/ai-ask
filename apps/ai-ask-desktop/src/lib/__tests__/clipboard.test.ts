@@ -1,83 +1,37 @@
 import { copyTextToClipboard } from '$lib/utils/clipboard'
-
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-const originalNavigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
-let originalExecCommand: typeof document.execCommand | undefined
-
-function mockNavigator(writeTextImpl: ReturnType<typeof vi.fn>): void {
-  Object.defineProperty(globalThis, 'navigator', {
-    configurable: true,
-    value: {
-      clipboard: {
-        writeText: writeTextImpl,
-      },
-    } as unknown as Navigator,
-  })
-}
-
-function restoreNavigator(): void {
-  if (originalNavigatorDescriptor) {
-    Object.defineProperty(globalThis, 'navigator', originalNavigatorDescriptor)
-  }
-  else {
-    delete (globalThis as { navigator?: Navigator }).navigator
-  }
-}
-
-function mockExecCommand(spy: ReturnType<typeof vi.fn>): void {
-  Object.defineProperty(document, 'execCommand', {
-    configurable: true,
-    value: spy,
-  })
-}
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 describe('copyTextToClipboard', () => {
-  beforeEach(() => {
-    originalExecCommand = document.execCommand
-  })
-
   afterEach(() => {
-    restoreNavigator()
-    if (originalExecCommand) {
-      Object.defineProperty(document, 'execCommand', {
-        configurable: true,
-        value: originalExecCommand,
-      })
-    }
-    else {
-      delete (document as { execCommand?: typeof document.execCommand }).execCommand
-    }
-    document.body.innerHTML = ''
-    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    document.body.replaceChildren()
   })
 
-  it('uses navigator.clipboard when available', async () => {
+  it('copies nonempty text through the Clipboard API exactly once', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
-    mockNavigator(writeText)
-
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    await copyTextToClipboard('')
     await copyTextToClipboard('Hello')
-
+    expect(writeText).toHaveBeenCalledOnce()
     expect(writeText).toHaveBeenCalledWith('Hello')
   })
 
-  it('falls back to execCommand when navigator.clipboard fails', async () => {
-    const writeText = vi.fn().mockRejectedValue(new Error('denied'))
-    const execCommand = vi.fn().mockReturnValue(true)
-    mockNavigator(writeText)
-    mockExecCommand(execCommand)
-
-    await copyTextToClipboard('Fallback')
-
-    expect(writeText).toHaveBeenCalledTimes(1)
-    expect(execCommand).toHaveBeenCalledWith('copy')
+  it('propagates permission failures without disturbing focus or selection', async () => {
+    const denied = new Error('denied')
+    const writeText = vi.fn().mockRejectedValue(denied)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const input = document.createElement('input')
+    document.body.append(input)
+    input.focus()
+    await expect(copyTextToClipboard('Text')).rejects.toBe(denied)
+    expect(document.activeElement).toBe(input)
+    expect(document.querySelector('textarea')).toBeNull()
+    expect(writeText).toHaveBeenCalledOnce()
   })
 
-  it('throws when no clipboard mechanism succeeds', async () => {
-    const execCommand = vi.fn().mockReturnValue(false)
-    mockExecCommand(execCommand)
-    mockNavigator(vi.fn().mockRejectedValue(new Error('denied')))
-
-    await expect(copyTextToClipboard('Fail')).rejects.toThrow('document.execCommand copy failed')
+  it('reports an unavailable clipboard without creating a hidden editor', async () => {
+    vi.stubGlobal('navigator', {})
+    await expect(copyTextToClipboard('Text')).rejects.toThrow('Clipboard API unavailable')
+    expect(document.body.childElementCount).toBe(0)
   })
 })

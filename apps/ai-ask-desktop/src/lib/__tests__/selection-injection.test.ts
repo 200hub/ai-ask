@@ -135,6 +135,13 @@ describe('floating selection injection', () => {
     expect(editor.firstElementChild).toBe(paragraph)
   })
 
+  it('does not report an obsolete Qianwen message as the current answer', () => {
+    document.body.innerHTML = '<div class="containerWrap-a"><div class="tongyi-markdown">stale</div><div class="answerToolsContent-a"></div></div>'
+    const extract = QIANWEN_TEMPLATES[0].actions.find(action => action.type === 'extract')!
+    const run = compileFunction(`return (${extract.extractScript})();`, ['document'])
+    expect(run(document)).toBe('')
+  })
+
   it('extracts only the last completed Qianwen response', () => {
     document.body.innerHTML = `
       <div class="answer-common-card"><div class="qk-markdown-complete">Previous answer</div></div>
