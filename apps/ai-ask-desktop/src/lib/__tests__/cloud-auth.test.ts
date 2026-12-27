@@ -288,6 +288,19 @@ describe('hai typed authentication', () => {
     expect(observer).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps a pending external binding separate from a signed-in session', async () => {
+    const observer = vi.fn()
+    cloud.onAuthStateChange(observer)
+    mocks.actions.login.mockResolvedValueOnce({
+      success: true,
+      data: { bindingRequired: true, ticket: 'pending', expiresAt: Date.now() + 60000, username: 'fixture' },
+    })
+    await expect(cloud.signInWithEmail('user@example.test', 'Example123!')).rejects.toThrow('需要绑定')
+    expect(observer).not.toHaveBeenCalled()
+    expect(vault.size).toBe(0)
+    expect(client.auth.clear).not.toHaveBeenCalled()
+  })
+
   it('does not announce success when login or registration is rejected', async () => {
     const observer = vi.fn()
     cloud.onAuthStateChange(observer)

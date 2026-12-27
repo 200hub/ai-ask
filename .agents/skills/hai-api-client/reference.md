@@ -39,9 +39,13 @@ export async function loadAuthPolicy(baseUrl: string) {
 
 操作的第一个参数按契约传业务输入。没有业务输入时，可用 `undefined` 占位后传 `options`。使用 `options.signal` 取消本次调用，`options.context.autoRefresh: false` 跳过本次调用的自动刷新。 `context.keepalive` 设置 Fetch 离页选项；浏览器仍可限制大小及发送时机。敏感操作传 `context.reauthentication`，允许重试时可用 `context.reauthorize` 提供新票据，返回 `null` 取消重试。
 
+`apiClient.sse(url, options)` 可独立使用，返回异步迭代器。认证和取消由调用方通过 headers 和 signal 提供，不自动读登录状态、刷新令牌或跟随重定向。只连接可信地址。按事件的 id 保存进度，用 cursor 恢复。默认发送 Last-Event-ID，cursorParam 指定查询参数名，勿把凭据放进游标。data 始终为文本。
+
+默认 45 秒无完整帧或注释心跳会断开重试。网络中断、提前结束和 5xx 默认最多额外尝试 3 次，从 500 毫秒开始指数退避并加随机抖动，最长 30 秒。204、取消或退出循环正常结束。4xx（包括 410）、格式错误、单帧超限或耗尽次数会抛错。可检查 code 和 HTTP status。410 时先重新读取快照。用 heartbeatTimeoutMs、maxRetries、retryDelayMs、maxFrameBytes 调整，单帧上限默认 256 KiB。原有契约流调用不变。
+
 标准业务结果先判断 `success`。自定义裸 JSON 或 SSE 成功时返回值或异步迭代器，调用或建立流失败时返回 `HaiResult<never>` 的失败分支。数字用 `typeof result === 'number'` 区分，流用 `Symbol.asyncIterator in result` 判断。流建立后的错误通过迭代抛出。可转换为 JSON Schema 的 Zod 输出按线上 JSON 校验，失败返回 `VALIDATION_FAILED`。
 
-`timeout` 默认 30000 毫秒，覆盖等待响应头、完整 JSON 和失败响应正文。用调用方的 `signal` 停止读取已经建立的流。超时发生在写入操作时，先查询服务端结果再决定是否重试。
+`timeout` 默认 30000 毫秒，覆盖等待响应头、完整 JSON 和失败响应正文。请求期限到达时返回 `TIMEOUT`，调用方中止时返回 `CANCELLED`。观察器用 `errorCode` 区分。自定义 `fetch` 仍应响应信号以释放资源，客户端停止等待后底层操作可能仍在执行。用调用方的 `signal` 停止读取已经建立的流。超时发生在写入操作时，先查询服务端结果再决定是否重试。
 
 ### 调用按需发布的契约
 
@@ -55,7 +59,11 @@ export async function loadAuthPolicy(baseUrl: string) {
 | `apiClient.tokenStorage.memory()` | 新建的进程内存保存访问和刷新令牌 | SSR 或 Node.js 测试，按请求或用例隔离。 |
 | `capacitor.createTokenStorage()` | Capacitor 的原生安全存储 | Android 或 iOS 应用显式注入。安装对应的原生插件。 |
 
-浏览器 Cookie 模式自动发送 `credentials: 'include'`。跨域服务端允许指定的页面 Origin 和凭据，Cookie 属性应与部署域名匹配。使用 Serv 的后端在 `serv.createApp` 选项中提供已初始化的 `iam` 和 `refreshCookie: {}`，浏览器调用配置中的刷新路径。原生实例在 `init({ baseUrl, auth: { storage, terminalType: 'app' } })` 中传入安全存储。Capacitor 公共工厂依赖 Android/iOS 原生安全存储插件。Node.js SSR 的全局 Fetch 不带浏览器的 Cookie jar，入站身份由应用按请求注入。持久凭据保存在对应的安全适配器中。
+浏览器 Cookie 模式自动发送 `credentials: 'include'`。跨域服务端允许指定的页面 Origin 和凭据，Cookie 属性应与部署域名匹配。使用 Serv 的后端在 `serv.createApp` 选项中提供 `auth: { iam }` 和 `refreshCookie: {}`，浏览器调用配置中的刷新路径。Node.js SSR 的全局 Fetch 不带浏览器的 Cookie jar，入站身份由应用按请求注入。
+
+同一 Serv 同时服务浏览器和原生应用时，两端沿用项目的 `refreshCookie.nativeTokenTransport` 约定。独立 `mobile-app` 配合 `api` 使用 `clientName: 'hai-mobile-app'`，Fullstack 移动端使用 `<项目名>-app`。仅在原生宿主设置 `headers: { 'x-hai-token-transport': 'body' }` 和 `auth.storage: capacitor.createTokenStorage()`。服务端同时核对请求标记、客户端名称和允许的原生 Origin。`auth.terminalType` 只设置 `x-hai-terminal`，不能单独切换刷新方式。浏览器保留 Cookie 流程。原生应用安装对应的安全存储插件，分别验证登录、重启后刷新和退出。
+
+跨域接入时按独立 `api` 模板合并 CORS 请求头。在 YAML 的允许列表上补齐 `x-request-client`、`x-hai-terminal`、`x-hai-token-transport` 和 `x-hai-reauthentication`，保留授权、内容类型和自定义头。Web 配置明确的页面 Origin 并允许凭据，原生来源填入 `cors.nativeOrigins`。分别检查 OPTIONS、登录、重启后刷新和退出。Web 的刷新凭据仅由浏览器 Cookie 管理，原生应用从安全存储读取并通过请求体续期。Serv 刷新 Cookie 使用 `SameSite=Strict`。Web 页面与 API 应同站部署，例如同协议同主机的不同端口。跨站部署可通过站内反向代理转发 API。
 
 `client.auth.setTokens(tokens)` 和 `client.auth.clear()` 等待适配器完成，适配器失败时 Promise 拒绝。成功登录和注册可用认证动作自动提交。若直接调用 `client.iam.auth.login(input)`，应用先检查结果，再把 `data.tokens` 交给 `client.auth.setTokens(tokens)`。退出时先请求 IAM 撤销会话并清除 Cookie，再清理客户端的本地凭据。 `close()` 结束运行期、清理订阅和等待在途的凭据操作，宿主保存并按自身策略清理注入的适配器。
 
@@ -100,10 +108,12 @@ export async function loadAuthPolicy(baseUrl: string) {
 
 非 2xx 响应中有效的失败 HaiResult 保留业务码、消息和 traceId，脱敏使用实际 HTTP 状态。测试 409、422、429 和 5xx，另外验证 HTTP 200 业务失败。UI 包装 Error 时通过 cause 保留 HaiError。日志级别与诊断用 [日志与错误诊断](../hai-app-create/logging.md)。
 
-Serv/Kit 对已经验证绑定、签名和 MAC 但超过时窗的请求返回加密 HTTP 400。API Client 将 `TransportTimeError`（`hai:crypto:071`）映射为 `VALIDATION_FAILED`，在 `cause.transportCode` 和 `cause.serverTime` 存入诊断。`serverTime` 是 Unix 毫秒，可提示用户校时。
+Serv/Kit 对已经验证绑定、签名和 MAC 但超过时窗的请求返回加密 HTTP 400。API Client 将 `TransportTimeError`（`hai:crypto:071`）映射为 `VALIDATION_FAILED`，在 `cause.transportCode` 和 `cause.serverTime` 存入诊断。`serverTime` 是 Unix 毫秒，可提示用户校时。优先保留加密响应里的服务端 `error.traceId`，缺失时沿用请求编号。
 
 ## 配置驱动认证页面
 
-初始化时提供 `auth: {}` 启用默认 Cookie 适配器，或显式选择安全适配器。 `apiClient.createAuthActions(client)` 绑定该实例的标准 IAM 路由，然后可把动作交给 `AuthPanel` 或自定义表单。页面先通过 `publicConfig()` 取得允许的登录方式，再发起登录或注册；成功时动作已提交本地凭据。登录输入使用 `identifier` 和 `password`，`method` 默认为 `password`，也可为 `ldap`、`email` 或 `sms`。验证码模式传 `code`，类型所需的 `password` 可填空字符串。需要交互挑战时先按用途调用 `createCaptcha({ operation })`，再提交求解所得的 `captcha`。敏感操作通过 `reauthenticate(password, operation)` 取得 `data.ticket`。
+初始化时提供 `auth: {}` 启用默认 Cookie 适配器，或显式选择安全适配器。 `apiClient.createAuthActions(client)` 绑定该实例的标准 IAM 路由，然后可把动作交给 `AuthPanel` 或自定义表单。页面先通过 `publicConfig()` 取得允许的登录方式，再发起登录或注册；取得完整会话时动作已提交本地凭据。登录输入使用 `identifier` 和 `password`，`method` 默认为 `password`，也可为 `ldap`、`email` 或 `sms`。验证码模式传 `code`，类型所需的 `password` 可填空字符串。需要交互挑战时先按用途调用 `createCaptcha({ operation })`，再提交求解所得的 `captcha`。敏感操作通过 `reauthenticate(password, operation)` 取得 `data.ticket`。
+
+LDAP 登录用 `actions.login({ method: 'ldap', providerId, identifier, password })`。OAuth2 用 `actions.startOAuth2({ providerId })` 发起授权，回调时用 `actions.loginWithOAuth2` 提交 `code`、`state`、`verifier` 和可选的 `iss`。若返回 `bindingRequired`，用 `actions.bindExternal({ ticket, password })` 提交单次票据和原账号密码。
 
 用 `client.iam.auth.currentUser()` 的 `roles` 和 `permissions` 控制页面显示。Serv 或 Kit 在每次请求按已验证的身份核对路由权限及目标资源。业务调用的 401 需要结合错误码判断会话或再次验证状态，403 提示权限不足并保留登录状态。对敏感操作把用途票据传给该次调用的 `context.reauthentication`。自定义业务继续使用与宿主共享的路由树，例如 `client.reports.exports.create({ reportId, format: 'pdf' })`。此名称和参数取决于应用的契约。

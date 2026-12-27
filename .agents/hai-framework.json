@@ -1,7 +1,7 @@
 {
-  "version": "1.0.0-beta.42",
+  "version": "1.0.0-rc.1",
   "source": "@h-ai/cli",
-  "integrity": "sha512-taP3Sogj7elKn1yMwU9qbmkyupWquePbt8ltjP2+Y6OsvGz2QvYLCv2rY1oLYnduq3zklggkfpxpKuDYMnNlIg==",
+  "integrity": "sha512-8Egx26kVCVwlw1QpUk50+z/xXn7blMWUfpVRJchYTncxqbWXOF+eQQL9pTf2p6m/MH064hyStxqDH3gjsgSAEQ==",
   "skills": [
     "hai-api-client",
     "hai-api-contract",
@@ -14,6 +14,7 @@
     "hai-change-plan",
     "hai-ci",
     "hai-core",
+    "hai-credential",
     "hai-crypto",
     "hai-framework-sync",
     "hai-iam",

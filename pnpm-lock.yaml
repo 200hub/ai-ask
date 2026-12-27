@@ -195,11 +195,11 @@ importers:
         specifier: ^10.0.0
         version: 10.0.0(@typescript-eslint/typescript-estree@8.72.2(typescript@6.0.3))(@typescript-eslint/utils@8.72.2(eslint@10.14.0(jiti@1.21.7))(typescript@6.0.3))(@vue/compiler-sfc@3.5.46)(eslint-plugin-svelte@3.24.1(eslint@10.14.0(jiti@1.21.7))(svelte@5.57.3(@typescript-eslint/types@8.58.1)))(eslint@10.14.0(jiti@1.21.7))(svelte-eslint-parser@1.10.1(svelte@5.57.3(@typescript-eslint/types@8.58.1)))(ts-declaration-location@1.0.7(typescript@6.0.3))(typescript@6.0.3)(vitest@5.1.0(@types/node@24.19.2)(jsdom@31.0.0(@napi-rs/canvas@1.2.1))(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1)))
       '@h-ai/cli':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1
       '@h-ai/core':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.2
@@ -252,14 +252,14 @@ importers:
         specifier: 8.0.1
         version: 8.0.1(@capacitor/core@8.6.0)
       '@h-ai/api-client':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42(@orpc/server@1.16.4(ws@8.23.0))(ws@8.23.0)
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1(@orpc/server@1.16.4(ws@8.23.4))(ws@8.23.4)
       '@h-ai/capacitor':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42(@aparajita/capacitor-secure-storage@8.0.1)(@capacitor/app@8.1.2(@capacitor/core@8.6.0))(@capacitor/core@8.6.0)(@capacitor/preferences@8.0.1(@capacitor/core@8.6.0))(@orpc/server@1.16.4(ws@8.23.0))(ws@8.23.0)
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1(@aparajita/capacitor-secure-storage@8.0.1)(@capacitor/app@8.1.2(@capacitor/core@8.6.0))(@capacitor/core@8.6.0)(@capacitor/preferences@8.0.1(@capacitor/core@8.6.0))(@orpc/server@1.16.4(ws@8.23.4))(ws@8.23.4)
       '@h-ai/core':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1
       '@lucide/svelte':
         specifier: ^1.72.0
         version: 1.72.0(svelte@5.57.3(@typescript-eslint/types@8.58.1))
@@ -301,14 +301,14 @@ importers:
   apps/ai-ask-desktop:
     dependencies:
       '@h-ai/api-client':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42(@orpc/server@1.16.4(ws@8.23.0))(ws@8.23.0)
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1(@orpc/server@1.16.4(ws@8.23.4))(ws@8.23.4)
       '@h-ai/core':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1
       '@h-ai/ui':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42(svelte@5.57.3(@typescript-eslint/types@8.58.1))
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1(svelte@5.57.3(@typescript-eslint/types@8.58.1))
       '@lucide/svelte':
         specifier: ^1.72.0
         version: 1.72.0(svelte@5.57.3(@typescript-eslint/types@8.58.1))
@@ -395,11 +395,11 @@ importers:
   packages/ai-ask-contract:
     dependencies:
       '@h-ai/api-contract':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1
       '@h-ai/core':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1
       zod:
         specifier: ^4.1.12
         version: 4.6.7
@@ -407,26 +407,26 @@ importers:
   packages/ai-ask-serv:
     dependencies:
       '@h-ai/cache':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1
       '@h-ai/core':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1
       '@h-ai/crypto':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1
       '@h-ai/iam':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42(@h-ai/reach@1.0.0-beta.42(@types/node@24.19.2))(@h-ai/storage@1.0.0-beta.42)(@types/node@24.19.2)
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1(@h-ai/reach@1.0.0-rc.1(@types/node@24.19.2))(@h-ai/storage@1.0.0-rc.1)(@types/node@24.19.2)
       '@h-ai/reach':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42(@types/node@24.19.2)
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1(@types/node@24.19.2)
       '@h-ai/reldb':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42(@types/node@24.19.2)
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1(@types/node@24.19.2)
       '@h-ai/serv':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42(@h-ai/iam@1.0.0-beta.42(@h-ai/reach@1.0.0-beta.42(@types/node@24.19.2))(@h-ai/storage@1.0.0-beta.42)(@types/node@24.19.2))(@h-ai/reach@1.0.0-beta.42(@types/node@24.19.2))(@h-ai/storage@1.0.0-beta.42)(@oxc-project/types@0.156.0)(@types/node@24.19.2)(change-case@5.4.4)(esbuild@0.28.2)(lightningcss@1.33.0)(rolldown@1.2.19)(rollup@4.68.7)(tailwindcss@4.3.5)(typescript@6.0.3)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1(@h-ai/iam@1.0.0-rc.1(@h-ai/reach@1.0.0-rc.1(@types/node@24.19.2))(@h-ai/storage@1.0.0-rc.1)(@types/node@24.19.2))(@h-ai/reach@1.0.0-rc.1(@types/node@24.19.2))(@h-ai/storage@1.0.0-rc.1)(@oxc-project/types@0.156.0)(@types/node@24.19.2)(change-case@5.4.4)(esbuild@0.28.2)(lightningcss@1.33.0)(rolldown@1.2.19)(rollup@4.68.7)(tailwindcss@4.3.5)(typescript@6.0.3)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))
       ai-ask-contract:
         specifier: workspace:*
         version: link:../ai-ask-contract
@@ -435,20 +435,20 @@ importers:
         version: 13.2.0
     devDependencies:
       '@h-ai/api-client':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42(@orpc/server@1.16.4(ws@8.23.0))(ws@8.23.0)
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1(@orpc/server@1.16.4(ws@8.23.4))(ws@8.23.4)
 
   packages/ai-ask-shared:
     dependencies:
       '@h-ai/api-client':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42(@orpc/server@1.16.4(ws@8.23.0))(ws@8.23.0)
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1(@orpc/server@1.16.4(ws@8.23.4))(ws@8.23.4)
       '@h-ai/core':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1
       '@h-ai/ui':
-        specifier: 1.0.0-beta.42
-        version: 1.0.0-beta.42(svelte@5.57.3(@typescript-eslint/types@8.58.1))
+        specifier: 1.0.0-rc.1
+        version: 1.0.0-rc.1(svelte@5.57.3(@typescript-eslint/types@8.58.1))
       '@supabase/supabase-js':
         specifier: 2.120.0
         version: 2.120.0
@@ -1108,21 +1108,21 @@ packages:
     peerDependencies:
       vue: '>=3.3.0'
 
-  '@h-ai/api-client@1.0.0-beta.42':
-    resolution: {integrity: sha512-U3iFtWZ/T81Q3hcvak7LbUijYaoH5Xo6G3F849QX3tKDcAG6eGCb7G4q/nKMc1/mt7r8uUtzmqocB7fBSIL9mQ==}
+  '@h-ai/api-client@1.0.0-rc.1':
+    resolution: {integrity: sha512-G8oYgi/4e+RDTKxIKu3569a2tH94QO1zOkX5glerzXad5EN1HICn9p7FqIfxVL7fKAm9PaApHmJw16xR+ELoig==}
     engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
 
-  '@h-ai/api-contract@1.0.0-beta.42':
-    resolution: {integrity: sha512-6+ONJL9KBB1TMBGylrnhsesj0Y/urIR6kId/CAHWFbxZ1bgaB6mqrp3EePYkrjwKdQh6uuzUlZDREe7pU6hiGg==}
+  '@h-ai/api-contract@1.0.0-rc.1':
+    resolution: {integrity: sha512-yT4LItcl547QmaYfIf+5/5k0lwvdInTmW1D3Db7gJOijAcdlVnUEETjlBAtXP+dYNXVXMA5BuIO/KsuHAaAB0g==}
     engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
 
-  '@h-ai/audit@1.0.0-beta.42':
-    resolution: {integrity: sha512-WrJGiethG4+C42YZ1u5Z8yVesSPDir/N0w660WFblz9KGY+AkI6V5Laqn3bexEkJMPFhbgCM+9H/j0mY/PQnLQ==}
+  '@h-ai/audit@1.0.0-rc.1':
+    resolution: {integrity: sha512-Y5NvRpRfaYBw7xNzfayMm3mKAQuSM0/DlJaYd+JtCBnOnAhajrtlExGifKp3ie/tQkEQ5BHMdbzArN9xnV77Rg==}
     engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
     peerDependencies:
-      '@h-ai/reach': 1.0.0-beta.42
-      '@h-ai/scheduler': 1.0.0-beta.42
-      '@h-ai/storage': 1.0.0-beta.42
+      '@h-ai/reach': 1.0.0-rc.1
+      '@h-ai/scheduler': 1.0.0-rc.1
+      '@h-ai/storage': 1.0.0-rc.1
     peerDependenciesMeta:
       '@h-ai/reach':
         optional: true
@@ -1131,12 +1131,12 @@ packages:
       '@h-ai/storage':
         optional: true
 
-  '@h-ai/cache@1.0.0-beta.42':
-    resolution: {integrity: sha512-lZkcSos56S3nZN7MIgKNEamBr+9uH7cqsdkzRCCQEqPKI3iWSdjooSVh7AofNmgGIVbeaB4c4kN+7vaJsAP+jA==}
+  '@h-ai/cache@1.0.0-rc.1':
+    resolution: {integrity: sha512-3EHgqKD7rbj0wYSDIdhecckKfuF6KVn8LOGnaCAnhzPXI69L65S9ZogHo2i8T/TeoCVAVsHzV91SscVOGW7IfA==}
     engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
 
-  '@h-ai/capacitor@1.0.0-beta.42':
-    resolution: {integrity: sha512-lIC+8d+kB52QG179FjObwdW/A/UFilPF9hdQwLj2AYNAC4EvqGznO0HOXwisQnIySVhCEB6O3rWFbH//H16Hgg==}
+  '@h-ai/capacitor@1.0.0-rc.1':
+    resolution: {integrity: sha512-clCZkKXb0pLTdF015qD+9VZ6r0IEQvV8i84u6XfvV4hwP5j/hHzGWlU9pZ+nYMf17mp3OX4DjKCDT9aSrglyRQ==}
     engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
     peerDependencies:
       '@aparajita/capacitor-secure-storage': ^8.0.1
@@ -1161,24 +1161,28 @@ packages:
       '@capacitor/status-bar':
         optional: true
 
-  '@h-ai/cli@1.0.0-beta.42':
-    resolution: {integrity: sha512-taP3Sogj7elKn1yMwU9qbmkyupWquePbt8ltjP2+Y6OsvGz2QvYLCv2rY1oLYnduq3zklggkfpxpKuDYMnNlIg==}
+  '@h-ai/cli@1.0.0-rc.1':
+    resolution: {integrity: sha512-8Egx26kVCVwlw1QpUk50+z/xXn7blMWUfpVRJchYTncxqbWXOF+eQQL9pTf2p6m/MH064hyStxqDH3gjsgSAEQ==}
     engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
     hasBin: true
 
-  '@h-ai/core@1.0.0-beta.42':
-    resolution: {integrity: sha512-877Nc95fSXoES6pmkaJKMb2twRwpGe6VxsAHYg1q+fP37l1sHzc1GiXBt7yhqig1fUnXdCzhsnS3qpY+qGMlqA==}
+  '@h-ai/core@1.0.0-rc.1':
+    resolution: {integrity: sha512-YwGy/0wXLjZbEzaNXSH+rZSeEvxxqE8qJVV0+0olT7W991NopqZWROvwbv8bhXW7yYsAlT5yjcNsrLyQMtH+4A==}
     engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
 
-  '@h-ai/crypto@1.0.0-beta.42':
-    resolution: {integrity: sha512-uXG/bvgBWX9sy226nz9Pu5ldvFat8s3edW5nlxJOHDeI+i5bmf0l3/Yp4jJvCxQM2dmM7fre+P9S+M5yZkmWnA==}
+  '@h-ai/credential@1.0.0-rc.1':
+    resolution: {integrity: sha512-MnxrV7zBfrbeBLIjPZk034cuQkF+B2qpyYMJaYV2iU7+49jOvlhxBYdo6EpOAWd39GVoDAtnDs94h2YBR2GCnw==}
     engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
 
-  '@h-ai/iam@1.0.0-beta.42':
-    resolution: {integrity: sha512-HCzXrsKkHEXoI9M7wjMQZ7jA3dMms6DP32hMe16eqU3eanE3xsMZf1OTzGu08j0HFAhuHoBp06e0iTCmjqwYww==}
+  '@h-ai/crypto@1.0.0-rc.1':
+    resolution: {integrity: sha512-KfY49tqGCJ/8hjxZ6aeivkba+7CZWy3aw/eCaDgtReJusYZA4uYBuOKJw6qkYXuuKnR20Eb6ULoleDXSVhGTXg==}
+    engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
+
+  '@h-ai/iam@1.0.0-rc.1':
+    resolution: {integrity: sha512-y/Irc9EqiaZmjJ9PLr1wVdZ1HXsGA909B2WU2Z1agI+rQPO7Py2ba4u0xjrHlepsxTL+dN617mxXq2wrrqnpww==}
     engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
     peerDependencies:
-      '@h-ai/reach': 1.0.0-beta.42
+      '@h-ai/reach': 1.0.0-rc.1
       ldapts: ^9.2.0
     peerDependenciesMeta:
       '@h-ai/reach':
@@ -1186,22 +1190,22 @@ packages:
       ldapts:
         optional: true
 
-  '@h-ai/reach@1.0.0-beta.42':
-    resolution: {integrity: sha512-p3owuRwBDzja84B3hKA9Mn/TGjn6xM8xijTZIgrYKvCR4wImp8TgJN5yrNkINOqdSM/LAYPe1Ene9mXDBmZrYw==}
+  '@h-ai/reach@1.0.0-rc.1':
+    resolution: {integrity: sha512-HsNk2vy9hqYHuIxCP/m4jrmREO1K/yQlfwFt4xruM7iie/+xdgXMTca6Pgv2/+mxLS9zF5j3o/PAWGS6slntig==}
     engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
 
-  '@h-ai/reldb@1.0.0-beta.42':
-    resolution: {integrity: sha512-pzES6gTaRGIjCrMN18zLWXnC9/kG8TPqLSk4AppeVv2OzEbw6w0ftgP+7aRghDO/gQD/5eXX+RHeU4Stv29VlA==}
+  '@h-ai/reldb@1.0.0-rc.1':
+    resolution: {integrity: sha512-pnbLVpPOIO+U/uaiS89982pZJY5oHR49p0B8zDiDbIvByAZuQFVXHwbrViKn4aaFCiYhXRLgjHMWuTth5N+f+w==}
     engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
 
-  '@h-ai/serv@1.0.0-beta.42':
-    resolution: {integrity: sha512-45XRqBmU3v+GT6072JSRO8dcOQFxWQp18L43Icf9eZG9m/oyVPxFo5m1uXTcIXLqA4Qhzba9IWzIbTeZTuRJmg==}
+  '@h-ai/serv@1.0.0-rc.1':
+    resolution: {integrity: sha512-mRP+z3sf0WMCJEchXFgjgAJcOUz3g1mEpSfvL3hjpWclZmbdekV4dTEwd5MnGtHS7Imqpy6/YW6/OCaZAnwp6Q==}
     engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
     peerDependencies:
-      '@h-ai/ai': 1.0.0-beta.42
-      '@h-ai/iam': 1.0.0-beta.42
-      '@h-ai/payment': 1.0.0-beta.42
-      '@h-ai/storage': 1.0.0-beta.42
+      '@h-ai/ai': 1.0.0-rc.1
+      '@h-ai/iam': 1.0.0-rc.1
+      '@h-ai/payment': 1.0.0-rc.1
+      '@h-ai/storage': 1.0.0-rc.1
     peerDependenciesMeta:
       '@h-ai/ai':
         optional: true
@@ -1212,12 +1216,12 @@ packages:
       '@h-ai/storage':
         optional: true
 
-  '@h-ai/storage@1.0.0-beta.42':
-    resolution: {integrity: sha512-TafV52QJ4UEVFIfQFbsw60nqeq+BSGJ/brmFG3k5cszxPJijzYo/idJwd4PSPNiKUCqzsqSrjk8sOQkBGl0j9w==}
+  '@h-ai/storage@1.0.0-rc.1':
+    resolution: {integrity: sha512-cvqPWyJm/9weHlFUM+kV/GElG3iBbQjcRIM44VpDMT7bhZGoNVpPk5qzw3g652XNqEseC28v6+MpQNH4E3lTxw==}
     engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
 
-  '@h-ai/ui@1.0.0-beta.42':
-    resolution: {integrity: sha512-JYWzL318IFANPJ3rqqyCIErVjImDS0iX2gyRthX0uBcvsig+grH9L0YPPOXt2M4O6aaVd7SvB6BBD7BNGyLnPw==}
+  '@h-ai/ui@1.0.0-rc.1':
+    resolution: {integrity: sha512-2JdTaOzQE6j/YQOsI29g71doExIYiYOGLlyZ8S/vCgLKEKc89F5J1vlTQMubbgo4cfz23Ep6Qng9IriH0UY4Kg==}
     engines: {node: ^22.23.4 || ^24.22.1 || ^26.12.1}
     peerDependencies:
       svelte: ^5.57.3
@@ -2901,8 +2905,8 @@ packages:
   crelt@1.0.7:
     resolution: {integrity: sha512-aK6BbWfhf4U/wCcLHKPJl/xa6VkVstRaPywWtMKGwuOLc/wZTyQYuoxgvZnNsBvv7Kg3YTBQYYBCggcviQczuA==}
 
-  cron-parser@5.6.1:
-    resolution: {integrity: sha512-QBm4o1PwZiuY7KFbVvW7FLC8bozy7YWzv+Fz6KRS7sQghzcbDZCGxr/Bc5b6TQreAoSwuWVP491dIcK0THCX6A==}
+  cron-parser@5.10.7:
+    resolution: {integrity: sha512-ST6Y7vq40qyah/5sGTKpj2DpABiRL9khy8xC+amICUXbwAWXzzzWs11wxyV/hG+SVQHMLyUKRxBZpqElsJo8+Q==}
     engines: {node: '>=18'}
 
   cross-spawn@7.0.6:
@@ -3717,8 +3721,8 @@ packages:
   help-me@5.0.0:
     resolution: {integrity: sha512-7xgomUX6ADmcYzFik0HzAxh/73YlKR9bmFzf51CZwR+b6YtzU2m0u49hQCqV6SvlqIqsaxovfwdvbnsw3b/zpg==}
 
-  hono@4.13.19:
-    resolution: {integrity: sha512-KmXvQAXwcAHV+muzbIwoJ23niEB5nMoDVr9WcRkU8mvjUECm/1+7v4Jgp7P7a+H6MLFrh+vXrGonGrGS+RQfkA==}
+  hono@4.13.28:
+    resolution: {integrity: sha512-LasKPaq2ZPkVTAOZj374th7lD1UXJx3Pl6dBmGzMi1KAoLd9JIiRABP8mlA3oKKF5JQmVD3EtBMUjVY6CtCwtw==}
     engines: {node: '>=16.9.0'}
 
   hookable@6.1.2:
@@ -3874,6 +3878,9 @@ packages:
   jiti@1.21.7:
     resolution: {integrity: sha512-/imKNG4EbWNrVjoNC/1H5/9GFy+tqjGBHCaSsN+P2RnPqjsLmv6UD3Ej+Kj8nBWaRAwyk7kK5ZUc+OEatnTR3A==}
     hasBin: true
+
+  jose@6.3.1:
+    resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
 
   joycon@3.1.1:
     resolution: {integrity: sha512-34wB/Y7MW7bzjKRjUKTa46I2Z7eV62Rkhva+KkopW7Qvv/OSWBqvkSY7vusOPrNuZcUG3tApvdVgNB8POj3SPw==}
@@ -4338,18 +4345,14 @@ packages:
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
 
-  mysql2@3.24.6:
-    resolution: {integrity: sha512-enu73KhbAua2L3dIxjc6qg6ZJ7H3pt1BImZASWNWY5xSsmJ1ZuUPULTDGXgmJbI61vb+nJAG19IZclIq19UidQ==}
+  mysql2@3.27.0:
+    resolution: {integrity: sha512-KpQtTHxL5zxnAgkxeTGxqD7IJozLIXleWLXw814ic07jY/+1N6r2CFjdvzdwGmN8hmKRbkFzWSPigEhpubliLw==}
     engines: {node: '>= 8.0'}
     peerDependencies:
       '@types/node': '>= 8'
 
   mz@2.7.0:
     resolution: {integrity: sha512-z81GNO7nnYMEhrGh9LeymoE4+Yr0Wn5McHIZMK5cfQCl+NDX08sCZgUc9/6MHni9IWuFLm1Z3HTCXu2z9fN62Q==}
-
-  named-placeholders@1.1.6:
-    resolution: {integrity: sha512-Tz09sEL2EEuv5fFowm419c1+a/jSMiBjI9gHxVLrVdbUkkNUUfjsVYs9pVZu5oCon/kmRh9TfLEObFtkVxmY0w==}
-    engines: {node: '>=8.0.0'}
 
   nanoid@3.3.11:
     resolution: {integrity: sha512-N8SpfPUnUp1bK+PMYW8qSWdl9U+wwNWI4QKxOYDy9JAro3WMX7p2OeVRF9v+347pnakNevPmiHhNmZ2HbFA76w==}
@@ -4404,6 +4407,9 @@ packages:
   nth-check@2.1.1:
     resolution: {integrity: sha512-lqjrjmaOoAnWfMmBPL+XNnynZh2+swxiX3WUE0s4yEHI6m+AwrK2UZOimIRl3X/4QctVqS8AiZjFqyOGrMXb/w==}
 
+  oauth4webapi@3.8.9:
+    resolution: {integrity: sha512-gyn4jpaxyYFm1epl3mwqc1sFShLjT9eq/63JW+Nvk286Lz6FC72pVv/SyhJHxo+sQiHEcjIHs4TtFKX/+Md07A==}
+
   object-assign@4.1.1:
     resolution: {integrity: sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==}
     engines: {node: '>=0.10.0'}
@@ -4441,6 +4447,9 @@ packages:
 
   openapi-types@12.1.3:
     resolution: {integrity: sha512-N4YtSYJqghVu4iek2ZUvcN/0aqH1kRDuNqzcycDxhOUpg7GdvLa2F3DgS6yBNhInhv2r/6I0Flkn7CqL8+nIcw==}
+
+  openid-client@6.9.1:
+    resolution: {integrity: sha512-wysSRjtNRRpu1S/HCVaQ7LRPSNc42lhS1szB1SihVTcA2kAarpzKyvAd+sjFX41ky7iDblGerORC8ASwpt3zqA==}
 
   optionator@0.9.4:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
@@ -4984,6 +4993,7 @@ packages:
 
   sm-crypto@0.5.9:
     resolution: {integrity: sha512-zJAkvi6TQ0Y0lJJ2p5k/oZq5VQBcOEF/egYAlleaklApVtRHpblDSHvk2V8LxsjbdYd11PaZOWId7zJhfG1xrg==}
+    deprecated: 本仓库已不再维护，不再修复任何问题（包括安全问题），请迁移到仍在维护的国密实现
 
   sonic-boom@4.2.1:
     resolution: {integrity: sha512-w6AxtubXa2wTXAUsZMMWERrsIRAdrK0Sc+FUytWvYAhBJLyuI4llrMIC1DtlNSdI99EI86KZum2MMq3EAZlF9Q==}
@@ -5027,8 +5037,8 @@ packages:
     resolution: {integrity: sha512-UcjcJOWknrNkF6PLX83qcHM6KHgVKNkV62Y8a5uYDVv9ydGQVwAHMKqHdJje1VTWpljG0WYpCDhrCdAOYH4TWg==}
     engines: {node: '>= 10.x'}
 
-  sql-escaper@1.9.1:
-    resolution: {integrity: sha512-4p522TVYaJXTbMlYgAwacjyg3EJyYe9KYWYlYJVwZG1YjtzxU5m5iSzsZoGI69Po7j3i/2tKlpZQi7uvhTL+WA==}
+  sql-escaper@1.10.6:
+    resolution: {integrity: sha512-ayQ91lFQje78cQMzDTJnJiFIQ3qP/VCKOhvIobRibXZ1jKdkRdi9Wvwa+iecG3dXjvB3L3Fce9SVBSTiQppYLA==}
     engines: {bun: '>=1.0.0', deno: '>=2.0.0', node: '>=12.0.0'}
 
   stackblur-canvas@2.7.0:
@@ -5626,8 +5636,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -6444,15 +6454,15 @@ snapshots:
       '@floating-ui/utils': 0.2.12
       vue: 3.5.46(typescript@6.0.3)
 
-  '@h-ai/api-client@1.0.0-beta.42(@orpc/server@1.16.4(ws@8.23.0))(ws@8.23.0)':
+  '@h-ai/api-client@1.0.0-rc.1(@orpc/server@1.16.4(ws@8.23.4))(ws@8.23.4)':
     dependencies:
-      '@h-ai/api-contract': 1.0.0-beta.42
-      '@h-ai/core': 1.0.0-beta.42
-      '@h-ai/crypto': 1.0.0-beta.42
+      '@h-ai/api-contract': 1.0.0-rc.1
+      '@h-ai/core': 1.0.0-rc.1
+      '@h-ai/crypto': 1.0.0-rc.1
       '@orpc/client': 1.16.4
       '@orpc/contract': 1.16.4
       '@orpc/openapi-client': 1.16.4
-      '@orpc/zod': 1.16.4(@orpc/contract@1.16.4)(@orpc/server@1.16.4(ws@8.23.0))(ws@8.23.0)(zod@4.6.7)
+      '@orpc/zod': 1.16.4(@orpc/contract@1.16.4)(@orpc/server@1.16.4(ws@8.23.4))(ws@8.23.4)(zod@4.6.7)
       zod: 4.6.7
     transitivePeerDependencies:
       - '@opentelemetry/api'
@@ -6462,41 +6472,41 @@ snapshots:
       - supports-color
       - ws
 
-  '@h-ai/api-contract@1.0.0-beta.42':
+  '@h-ai/api-contract@1.0.0-rc.1':
     dependencies:
-      '@h-ai/core': 1.0.0-beta.42
-      '@h-ai/storage': 1.0.0-beta.42
+      '@h-ai/core': 1.0.0-rc.1
+      '@h-ai/storage': 1.0.0-rc.1
       '@orpc/contract': 1.16.4
       zod: 4.6.7
     transitivePeerDependencies:
       - '@opentelemetry/api'
 
-  '@h-ai/audit@1.0.0-beta.42(@h-ai/reach@1.0.0-beta.42(@types/node@24.19.2))(@h-ai/storage@1.0.0-beta.42)(@types/node@24.19.2)':
+  '@h-ai/audit@1.0.0-rc.1(@h-ai/reach@1.0.0-rc.1(@types/node@24.19.2))(@h-ai/storage@1.0.0-rc.1)(@types/node@24.19.2)':
     dependencies:
-      '@h-ai/core': 1.0.0-beta.42
-      '@h-ai/reldb': 1.0.0-beta.42(@types/node@24.19.2)
+      '@h-ai/core': 1.0.0-rc.1
+      '@h-ai/reldb': 1.0.0-rc.1(@types/node@24.19.2)
       zod: 4.6.7
     optionalDependencies:
-      '@h-ai/reach': 1.0.0-beta.42(@types/node@24.19.2)
-      '@h-ai/storage': 1.0.0-beta.42
+      '@h-ai/reach': 1.0.0-rc.1(@types/node@24.19.2)
+      '@h-ai/storage': 1.0.0-rc.1
     transitivePeerDependencies:
       - '@types/node'
       - pg-native
 
-  '@h-ai/cache@1.0.0-beta.42':
+  '@h-ai/cache@1.0.0-rc.1':
     dependencies:
-      '@h-ai/core': 1.0.0-beta.42
+      '@h-ai/core': 1.0.0-rc.1
       ioredis: 6.0.0
       zod: 4.6.7
     transitivePeerDependencies:
       - supports-color
 
-  '@h-ai/capacitor@1.0.0-beta.42(@aparajita/capacitor-secure-storage@8.0.1)(@capacitor/app@8.1.2(@capacitor/core@8.6.0))(@capacitor/core@8.6.0)(@capacitor/preferences@8.0.1(@capacitor/core@8.6.0))(@orpc/server@1.16.4(ws@8.23.0))(ws@8.23.0)':
+  '@h-ai/capacitor@1.0.0-rc.1(@aparajita/capacitor-secure-storage@8.0.1)(@capacitor/app@8.1.2(@capacitor/core@8.6.0))(@capacitor/core@8.6.0)(@capacitor/preferences@8.0.1(@capacitor/core@8.6.0))(@orpc/server@1.16.4(ws@8.23.4))(ws@8.23.4)':
     dependencies:
       '@capacitor/core': 8.6.0
       '@capacitor/preferences': 8.0.1(@capacitor/core@8.6.0)
-      '@h-ai/api-client': 1.0.0-beta.42(@orpc/server@1.16.4(ws@8.23.0))(ws@8.23.0)
-      '@h-ai/core': 1.0.0-beta.42
+      '@h-ai/api-client': 1.0.0-rc.1(@orpc/server@1.16.4(ws@8.23.4))(ws@8.23.4)
+      '@h-ai/core': 1.0.0-rc.1
     optionalDependencies:
       '@aparajita/capacitor-secure-storage': 8.0.1
       '@capacitor/app': 8.1.2(@capacitor/core@8.6.0)
@@ -6508,9 +6518,9 @@ snapshots:
       - supports-color
       - ws
 
-  '@h-ai/cli@1.0.0-beta.42':
+  '@h-ai/cli@1.0.0-rc.1':
     dependencies:
-      '@h-ai/core': 1.0.0-beta.42
+      '@h-ai/core': 1.0.0-rc.1
       cac: 7.1.0
       chalk: 6.0.1
       fast-wrap-ansi: 0.2.2
@@ -6520,7 +6530,7 @@ snapshots:
       prompts: 2.4.2
       yaml: 2.9.1
 
-  '@h-ai/core@1.0.0-beta.42':
+  '@h-ai/core@1.0.0-rc.1':
     dependencies:
       nanoid: 6.0.2
       zod: 4.6.7
@@ -6529,27 +6539,38 @@ snapshots:
       pino: 10.4.0
       yaml: 2.9.1
 
-  '@h-ai/crypto@1.0.0-beta.42':
+  '@h-ai/credential@1.0.0-rc.1(@types/node@24.19.2)':
     dependencies:
-      '@h-ai/core': 1.0.0-beta.42
+      '@h-ai/core': 1.0.0-rc.1
+      '@h-ai/reldb': 1.0.0-rc.1(@types/node@24.19.2)
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - '@types/node'
+      - pg-native
+
+  '@h-ai/crypto@1.0.0-rc.1':
+    dependencies:
+      '@h-ai/core': 1.0.0-rc.1
       sm-crypto: 0.5.9
       zod: 4.6.7
     optionalDependencies:
-      '@h-ai/cache': 1.0.0-beta.42
+      '@h-ai/cache': 1.0.0-rc.1
     transitivePeerDependencies:
       - supports-color
 
-  '@h-ai/iam@1.0.0-beta.42(@h-ai/reach@1.0.0-beta.42(@types/node@24.19.2))(@h-ai/storage@1.0.0-beta.42)(@types/node@24.19.2)':
+  '@h-ai/iam@1.0.0-rc.1(@h-ai/reach@1.0.0-rc.1(@types/node@24.19.2))(@h-ai/storage@1.0.0-rc.1)(@types/node@24.19.2)':
     dependencies:
-      '@h-ai/audit': 1.0.0-beta.42(@h-ai/reach@1.0.0-beta.42(@types/node@24.19.2))(@h-ai/storage@1.0.0-beta.42)(@types/node@24.19.2)
-      '@h-ai/cache': 1.0.0-beta.42
-      '@h-ai/core': 1.0.0-beta.42
-      '@h-ai/crypto': 1.0.0-beta.42
-      '@h-ai/reldb': 1.0.0-beta.42(@types/node@24.19.2)
+      '@h-ai/audit': 1.0.0-rc.1(@h-ai/reach@1.0.0-rc.1(@types/node@24.19.2))(@h-ai/storage@1.0.0-rc.1)(@types/node@24.19.2)
+      '@h-ai/cache': 1.0.0-rc.1
+      '@h-ai/core': 1.0.0-rc.1
+      '@h-ai/credential': 1.0.0-rc.1(@types/node@24.19.2)
+      '@h-ai/crypto': 1.0.0-rc.1
+      '@h-ai/reldb': 1.0.0-rc.1(@types/node@24.19.2)
       altcha: 3.7.0
+      openid-client: 6.9.1
       zod: 4.6.7
     optionalDependencies:
-      '@h-ai/reach': 1.0.0-beta.42(@types/node@24.19.2)
+      '@h-ai/reach': 1.0.0-rc.1(@types/node@24.19.2)
     transitivePeerDependencies:
       - '@h-ai/scheduler'
       - '@h-ai/storage'
@@ -6557,11 +6578,11 @@ snapshots:
       - pg-native
       - supports-color
 
-  '@h-ai/reach@1.0.0-beta.42(@types/node@24.19.2)':
+  '@h-ai/reach@1.0.0-rc.1(@types/node@24.19.2)':
     dependencies:
-      '@h-ai/cache': 1.0.0-beta.42
-      '@h-ai/core': 1.0.0-beta.42
-      '@h-ai/reldb': 1.0.0-beta.42(@types/node@24.19.2)
+      '@h-ai/cache': 1.0.0-rc.1
+      '@h-ai/core': 1.0.0-rc.1
+      '@h-ai/reldb': 1.0.0-rc.1(@types/node@24.19.2)
       zod: 4.6.7
     optionalDependencies:
       nodemailer: 10.6.1
@@ -6570,36 +6591,36 @@ snapshots:
       - pg-native
       - supports-color
 
-  '@h-ai/reldb@1.0.0-beta.42(@types/node@24.19.2)':
+  '@h-ai/reldb@1.0.0-rc.1(@types/node@24.19.2)':
     dependencies:
-      '@h-ai/core': 1.0.0-beta.42
+      '@h-ai/core': 1.0.0-rc.1
       better-sqlite3: 13.2.0
       zod: 4.6.7
     optionalDependencies:
-      mysql2: 3.24.6(@types/node@24.19.2)
+      mysql2: 3.27.0(@types/node@24.19.2)
       pg: 8.23.1
     transitivePeerDependencies:
       - '@types/node'
       - pg-native
 
-  '@h-ai/serv@1.0.0-beta.42(@h-ai/iam@1.0.0-beta.42(@h-ai/reach@1.0.0-beta.42(@types/node@24.19.2))(@h-ai/storage@1.0.0-beta.42)(@types/node@24.19.2))(@h-ai/reach@1.0.0-beta.42(@types/node@24.19.2))(@h-ai/storage@1.0.0-beta.42)(@oxc-project/types@0.156.0)(@types/node@24.19.2)(change-case@5.4.4)(esbuild@0.28.2)(lightningcss@1.33.0)(rolldown@1.2.19)(rollup@4.68.7)(tailwindcss@4.3.5)(typescript@6.0.3)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))':
+  '@h-ai/serv@1.0.0-rc.1(@h-ai/iam@1.0.0-rc.1(@h-ai/reach@1.0.0-rc.1(@types/node@24.19.2))(@h-ai/storage@1.0.0-rc.1)(@types/node@24.19.2))(@h-ai/reach@1.0.0-rc.1(@types/node@24.19.2))(@h-ai/storage@1.0.0-rc.1)(@oxc-project/types@0.156.0)(@types/node@24.19.2)(change-case@5.4.4)(esbuild@0.28.2)(lightningcss@1.33.0)(rolldown@1.2.19)(rollup@4.68.7)(tailwindcss@4.3.5)(typescript@6.0.3)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
-      '@h-ai/api-contract': 1.0.0-beta.42
-      '@h-ai/audit': 1.0.0-beta.42(@h-ai/reach@1.0.0-beta.42(@types/node@24.19.2))(@h-ai/storage@1.0.0-beta.42)(@types/node@24.19.2)
-      '@h-ai/core': 1.0.0-beta.42
-      '@h-ai/crypto': 1.0.0-beta.42
-      '@hono/node-server': 2.1.11(hono@4.13.19)
+      '@h-ai/api-contract': 1.0.0-rc.1
+      '@h-ai/audit': 1.0.0-rc.1(@h-ai/reach@1.0.0-rc.1(@types/node@24.19.2))(@h-ai/storage@1.0.0-rc.1)(@types/node@24.19.2)
+      '@h-ai/core': 1.0.0-rc.1
+      '@h-ai/crypto': 1.0.0-rc.1
+      '@hono/node-server': 2.1.11(hono@4.13.28)
       '@orpc/contract': 1.16.4
-      '@orpc/openapi': 1.16.4(ws@8.23.0)
-      '@orpc/server': 1.16.4(ws@8.23.0)
-      '@orpc/zod': 1.16.4(@orpc/contract@1.16.4)(@orpc/server@1.16.4(ws@8.23.0))(ws@8.23.0)(zod@4.6.7)
+      '@orpc/openapi': 1.16.4(ws@8.23.4)
+      '@orpc/server': 1.16.4(ws@8.23.4)
+      '@orpc/zod': 1.16.4(@orpc/contract@1.16.4)(@orpc/server@1.16.4(ws@8.23.4))(ws@8.23.4)(zod@4.6.7)
       '@scalar/api-reference': 1.82.1(@oxc-project/types@0.156.0)(change-case@5.4.4)(esbuild@0.28.2)(lightningcss@1.33.0)(rolldown@1.2.19)(rollup@4.68.7)(tailwindcss@4.3.5)(typescript@6.0.3)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7)
-      hono: 4.13.19
-      ws: 8.23.0
+      hono: 4.13.28
+      ws: 8.23.4
       zod: 4.6.7
     optionalDependencies:
-      '@h-ai/iam': 1.0.0-beta.42(@h-ai/reach@1.0.0-beta.42(@types/node@24.19.2))(@h-ai/storage@1.0.0-beta.42)(@types/node@24.19.2)
-      '@h-ai/storage': 1.0.0-beta.42
+      '@h-ai/iam': 1.0.0-rc.1(@h-ai/reach@1.0.0-rc.1(@types/node@24.19.2))(@h-ai/storage@1.0.0-rc.1)(@types/node@24.19.2)
+      '@h-ai/storage': 1.0.0-rc.1
     transitivePeerDependencies:
       - '@farmfe/core'
       - '@h-ai/reach'
@@ -6644,26 +6665,26 @@ snapshots:
       - vite
       - webpack
 
-  '@h-ai/storage@1.0.0-beta.42':
+  '@h-ai/storage@1.0.0-rc.1':
     dependencies:
       '@aws-sdk/client-s3': 3.1175.0
       '@aws-sdk/lib-storage': 3.1175.0(@aws-sdk/client-s3@3.1175.0)
       '@aws-sdk/s3-request-presigner': 3.1175.0
-      '@h-ai/core': 1.0.0-beta.42
+      '@h-ai/core': 1.0.0-rc.1
       zod: 4.6.7
 
-  '@h-ai/ui@1.0.0-beta.42(svelte@5.57.3(@typescript-eslint/types@8.58.1))':
+  '@h-ai/ui@1.0.0-rc.1(svelte@5.57.3(@typescript-eslint/types@8.58.1))':
     dependencies:
       '@ag-ui/core': 1.0.5(zod@4.6.7)
-      '@h-ai/api-contract': 1.0.0-beta.42
-      '@h-ai/core': 1.0.0-beta.42
+      '@h-ai/api-contract': 1.0.0-rc.1
+      '@h-ai/core': 1.0.0-rc.1
       '@internationalized/date': 3.12.4
       '@rrweb/record': 2.3.1
       '@rrweb/replay': 2.2.2
       '@shikijs/langs': 4.6.0
       altcha: 3.7.0
       bits-ui: 2.21.0(@internationalized/date@3.12.4)(svelte@5.57.3(@typescript-eslint/types@8.58.1))
-      cron-parser: 5.6.1
+      cron-parser: 5.10.7
       driver.js: 1.10.2
       html2canvas: 1.4.1
       jspdf: 4.2.1
@@ -6690,9 +6711,9 @@ snapshots:
       '@tanstack/vue-virtual': 3.13.52(vue@3.5.46(typescript@6.0.3))
       vue: 3.5.46(typescript@6.0.3)
 
-  '@hono/node-server@2.1.11(hono@4.13.19)':
+  '@hono/node-server@2.1.11(hono@4.13.28)':
     dependencies:
-      hono: 4.13.19
+      hono: 4.13.28
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -6999,12 +7020,12 @@ snapshots:
 
   '@orpc/interop@1.16.4': {}
 
-  '@orpc/json-schema@1.16.4(ws@8.23.0)':
+  '@orpc/json-schema@1.16.4(ws@8.23.4)':
     dependencies:
       '@orpc/contract': 1.16.4
       '@orpc/interop': 1.16.4
-      '@orpc/openapi': 1.16.4(ws@8.23.0)
-      '@orpc/server': 1.16.4(ws@8.23.0)
+      '@orpc/openapi': 1.16.4(ws@8.23.4)
+      '@orpc/server': 1.16.4(ws@8.23.4)
       '@orpc/shared': 1.16.4
       json-schema-typed: 8.0.2
     transitivePeerDependencies:
@@ -7022,13 +7043,13 @@ snapshots:
     transitivePeerDependencies:
       - '@opentelemetry/api'
 
-  '@orpc/openapi@1.16.4(ws@8.23.0)':
+  '@orpc/openapi@1.16.4(ws@8.23.4)':
     dependencies:
       '@orpc/client': 1.16.4
       '@orpc/contract': 1.16.4
       '@orpc/interop': 1.16.4
       '@orpc/openapi-client': 1.16.4
-      '@orpc/server': 1.16.4(ws@8.23.0)
+      '@orpc/server': 1.16.4(ws@8.23.4)
       '@orpc/shared': 1.16.4
       '@orpc/standard-server': 1.16.4
       json-schema-typed: 8.0.2
@@ -7039,7 +7060,7 @@ snapshots:
       - fastify
       - ws
 
-  '@orpc/server@1.16.4(ws@8.23.0)':
+  '@orpc/server@1.16.4(ws@8.23.4)':
     dependencies:
       '@orpc/client': 1.16.4
       '@orpc/contract': 1.16.4
@@ -7053,7 +7074,7 @@ snapshots:
       '@orpc/standard-server-peer': 1.16.4
       cookie: 1.1.1
     optionalDependencies:
-      ws: 8.23.0
+      ws: 8.23.4
     transitivePeerDependencies:
       - '@opentelemetry/api'
       - fastify
@@ -7108,12 +7129,12 @@ snapshots:
     transitivePeerDependencies:
       - '@opentelemetry/api'
 
-  '@orpc/zod@1.16.4(@orpc/contract@1.16.4)(@orpc/server@1.16.4(ws@8.23.0))(ws@8.23.0)(zod@4.6.7)':
+  '@orpc/zod@1.16.4(@orpc/contract@1.16.4)(@orpc/server@1.16.4(ws@8.23.4))(ws@8.23.4)(zod@4.6.7)':
     dependencies:
       '@orpc/contract': 1.16.4
-      '@orpc/json-schema': 1.16.4(ws@8.23.0)
-      '@orpc/openapi': 1.16.4(ws@8.23.0)
-      '@orpc/server': 1.16.4(ws@8.23.0)
+      '@orpc/json-schema': 1.16.4(ws@8.23.4)
+      '@orpc/openapi': 1.16.4(ws@8.23.4)
+      '@orpc/server': 1.16.4(ws@8.23.4)
       '@orpc/shared': 1.16.4
       escape-string-regexp: 5.0.0
       wildcard-match: 5.1.6
@@ -8633,7 +8654,7 @@ snapshots:
 
   crelt@1.0.7: {}
 
-  cron-parser@5.6.1:
+  cron-parser@5.10.7:
     dependencies:
       luxon: 3.7.2
 
@@ -9639,7 +9660,7 @@ snapshots:
 
   help-me@5.0.0: {}
 
-  hono@4.13.19: {}
+  hono@4.13.28: {}
 
   hookable@6.1.2: {}
 
@@ -9762,6 +9783,8 @@ snapshots:
 
   jiti@1.21.7:
     optional: true
+
+  jose@6.3.1: {}
 
   joycon@3.1.1: {}
 
@@ -10473,7 +10496,7 @@ snapshots:
 
   ms@2.1.3: {}
 
-  mysql2@3.24.6(@types/node@24.19.2):
+  mysql2@3.27.0(@types/node@24.19.2):
     dependencies:
       '@types/node': 24.19.2
       aws-ssl-profiles: 1.1.2
@@ -10481,8 +10504,7 @@ snapshots:
       iconv-lite: 0.7.3
       long: 5.3.2
       lru.min: 1.1.5
-      named-placeholders: 1.1.6
-      sql-escaper: 1.9.1
+      sql-escaper: 1.10.6
     optional: true
 
   mz@2.7.0:
@@ -10490,11 +10512,6 @@ snapshots:
       any-promise: 1.3.0
       object-assign: 4.1.1
       thenify-all: 1.6.0
-
-  named-placeholders@1.1.6:
-    dependencies:
-      lru.min: 1.1.5
-    optional: true
 
   nanoid@3.3.11: {}
 
@@ -10539,6 +10556,8 @@ snapshots:
     dependencies:
       boolbase: 1.0.0
 
+  oauth4webapi@3.8.9: {}
+
   object-assign@4.1.1: {}
 
   object-deep-merge@2.0.1: {}
@@ -10572,6 +10591,11 @@ snapshots:
       is-wsl: 2.2.0
 
   openapi-types@12.1.3: {}
+
+  openid-client@6.9.1:
+    dependencies:
+      jose: 6.3.1
+      oauth4webapi: 3.8.9
 
   optionator@0.9.4:
     dependencies:
@@ -11245,7 +11269,7 @@ snapshots:
 
   split2@4.2.0: {}
 
-  sql-escaper@1.9.1:
+  sql-escaper@1.10.6:
     optional: true
 
   stackblur-canvas@2.7.0:
@@ -11789,7 +11813,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.23.0: {}
+  ws@8.23.4: {}
 
   xcode@4.0.0:
     dependencies:

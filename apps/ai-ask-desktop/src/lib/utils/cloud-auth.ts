@@ -1,8 +1,8 @@
 import type { TokenStorage } from '@h-ai/api-client'
-import type { HaiResult } from '@h-ai/core'
 import { apiClient } from '@h-ai/api-client'
 import { invoke } from '@tauri-apps/api/core'
 import { syncContract } from 'ai-ask-contract'
+import { i18n } from 'ai-ask-shared/i18n'
 import { SupabaseSync, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
 import { HAI_SYNC } from './constants'
 import { logger } from './logger'
@@ -19,6 +19,7 @@ interface StoredTokens {
 }
 
 type CloudClient = ReturnType<typeof createClient>
+type CloudAuthActions = ReturnType<typeof apiClient.createAuthActions>
 interface CloudClientHandle { client: CloudClient }
 type AuthSession = { user: { id: string, email?: string | null } } | null
 const authListeners = new Set<(event: string, session: AuthSession) => void>()
@@ -210,7 +211,7 @@ export async function getCloudConnection() {
 
 async function authenticateWithAction(
   client: CloudClient,
-  action: () => Promise<HaiResult<{ user: { id: string, email?: string | null } }>>,
+  action: () => ReturnType<CloudAuthActions['login' | 'register']>,
 ): Promise<CloudSessionInfo> {
   let result: Awaited<ReturnType<typeof action>>
   try {
@@ -229,6 +230,9 @@ async function authenticateWithAction(
   }
   if (!result.success)
     throw new Error(result.error.message)
+  // 待绑定凭据不代表已登录，不能通知便签窗口切换归属。
+  if ('bindingRequired' in result.data)
+    throw new Error(i18n.t('desktopNotes.auth.bindingRequired'))
   const user = result.data.user
   notify({ user })
   return { authenticated: true, email: user.email ?? null, userId: user.id }

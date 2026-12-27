@@ -5,8 +5,8 @@ register:
 login:
   password: true
   otp: false
-  ldap: false
   apikey: false
+externalProviders: {}
 password:
   minLength: 8
   maxLength: 128

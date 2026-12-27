@@ -14,7 +14,7 @@
 
 ## 内容类型和边界
 
-- Markdown 复用现有 `AiDocumentEditor`。普通段落/标题可视修改，复杂块保留原文并提供源码编辑。结构无法还原时先保留现场，不用 innerText 覆盖整篇 Markdown。
+- Markdown 复用现有 `AiDocumentEditor`。通过 `editable bind:content` 同步普通段落、标题、列表、引用、常规表格和标准代码围栏。可在表格边缘增删行列，编辑代码或 Mermaid 图源。复杂块保留原文并提供源码编辑。结构无法还原时先保留现场，不用 innerText 覆盖整篇 Markdown。
 - table 的 content 为 `AiTableData` JSON；chart 为 type/data/x/y 的 JSON，复用现成表格和图表组件。
 - image/audio/video 的 URL 由服务端核验归属后提供，视频支持 Range。不可把任意字符串放入可执行地址。
 - HTML 通过仅 allow-scripts 的 iframe 交互预览，无 same-origin。离线资源 CSP 限制资源加载；宿主仍负责独立来源、父页面 frame-src 和实际网络隔离，不能把客户端预览当作完整执行沙箱。
@@ -52,3 +52,11 @@ const acceptedSubmission: ToolRun = { id: 'opaque-run-receipt', status: 'unknown
 HTML 宿主还需配置父页面 CSP frame-src:[self]（实际响应为 frame-src 'self'），阻止脚本设置 iframe 自身 location.href 访问外部来源。Chrome 可能把被阻止的子框架换成错误页；主应用保持可用，可切源码再预览恢复。不能只依赖子框架的资源 CSP，也不使用实验 iframe.csp。
 
 `onartifact` 由宿主打开产物；`onerror` 可用于诊断。组件内置中英日文错误通知，不要在宿主重复弹出同一个错误。
+
+## 只读原型预览
+
+从 `@h-ai/ui` 读取 `ui.prototypeCatalog`。宿主按权限选择 `allowed`，用 `ui.validatePrototype(input, allowed)` 校验整份文档，返回 `null` 时保留原版本。将通过的快照交给 `<PrototypePreview input={snapshot} {allowed} pageId="home" />`。仅支持布局、文本、禁用按钮和禁用输入框。禁止额外属性、脚本、资源和动态组件。宿主负责切页、权限和持久化。见[原型格式](https://github.com/hai-series/hai-framework/blob/main/docs/usage/function/ui.md#prototype)。
+
+## 按 ID 修改原型
+
+读取 `{ revision, document }`，调用 `ui.patchPrototype(current, { catalog: ui.prototypeCatalog.id, baseRevision: current.revision, operations }, allowed)`。对节点使用 `addNode`、`replaceNode` 和 `removeNode`，对页面使用 `addPage`、`replacePage` 和 `removePage`。替换传完整的单个节点或页面，排序时改布局的 `children`。操作失败要保留原稿。成功后用 `result.data.document` 预览，再由服务端按原修订号条件写入。若返回 `conflict`，重新读取并请编辑者核对修改，不能只改修订号并重试。

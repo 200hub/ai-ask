@@ -94,6 +94,12 @@ describe('hai sync service over real HTTP', () => {
     expect((await anonymous.notes.list({})).success).toBe(false)
   })
 
+  it('offers password sign-in without external identity providers by default', async () => {
+    const config = checked(await anonymous.iam.auth.publicConfig())
+    expect(config?.login).toMatchObject({ password: true, otp: false, ldap: false, oauth2: false })
+    expect(config?.externalProviders).toEqual([])
+  })
+
   it('reports missing SMTP delivery instead of claiming password reset mail was sent', async () => {
     const config = checked(await anonymous.iam.auth.publicConfig())
     expect(config?.passwordReset?.enabled).toBe(false)

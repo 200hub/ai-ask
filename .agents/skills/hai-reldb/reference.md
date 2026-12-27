@@ -21,6 +21,8 @@
 
 ### 1. 配置
 
+同一 PostgreSQL 库中的独立应用可分别设置 `schema: orders_app` 等已创建并授权的名称。启动前安排旧表迁移，启动后检查 `SELECT current_schema()`。独立语句也会在事务内绑定路径，不能在事务中执行的管理操作使用单独连接。
+
 只做校验时从 `@h-ai/reldb/schemas` 导入同一组 Schema/类型；该入口只依赖 Zod，无数据库实例或驱动。MySQL `ssl` 只接受 `false` 或严格对象；`{}` 默认开启证书链和 DNS 身份验证，不能用 `true` 或 PostgreSQL 字符串模式。实际连接仍需服务端驱动。
 
 ```yaml
@@ -129,13 +131,16 @@ SQLite 文本主键需显式设 `notNull: true`。对已有表可用 `PRAGMA tab
 
 `reldb.prepareSchema(key, prepare)` 在 SQLite、PostgreSQL 和 MySQL 上均可调用。PostgreSQL 按共同键加事务锁，回调内的 `ddl` 和 `sql` 在同一连接执行，失败时回滚。重复准备部分索引时会核对已有定义，定义不符或无法校验时报错，需要显式迁移。校验已有部分索引的谓词需要创建临时表的权限。SQLite 和 MySQL 直接运行回调并遵循各自的 DDL 规则，`key` 不参与加锁。
 
-**ReldbTableDef**（列名到列定义的映射）：
+用公开的 `ReldbTableDef` 描述表。短字段适合做键，允许超过 255 字符的正文、提示词或序列化文本用 `LONGTEXT`。
 
-```typescript
+```ts
+import type { ReldbTableDef } from '@h-ai/reldb'
+
 const columns: ReldbTableDef = {
   id: { type: 'INTEGER', primaryKey: true, autoIncrement: true },
   name: { type: 'TEXT', notNull: true },
   email: { type: 'TEXT', unique: true },
+  message: { type: 'LONGTEXT', notNull: true },
   score: { type: 'REAL', defaultValue: 0 },
   active: { type: 'BOOLEAN' },
   metadata: { type: 'JSON' },
@@ -143,25 +148,12 @@ const columns: ReldbTableDef = {
 }
 ```
 
-**ReldbColumnDef**（列类型与约束）：
-
-```typescript
-interface ReldbColumnDef {
-  type: 'TEXT' | 'INTEGER' | 'BIGINT' | 'REAL' | 'BLOB' | 'BOOLEAN' | 'TIMESTAMP' | 'JSON'
-  primaryKey?: boolean
-  autoIncrement?: boolean
-  notNull?: boolean
-  unique?: boolean
-  defaultValue?: string | number | boolean | null
-  references?: { table: string, column: string, onDelete?: 'CASCADE' | 'SET NULL' | 'RESTRICT' | 'NO ACTION', onUpdate?: '...' }
-}
-```
-
-**跨数据库类型映射**：
+列定义使用包导出的 `ReldbColumnDef`。外键的 `references` 指定 `table`、`column`，`onUpdate` 和 `onDelete` 均可选 `CASCADE`、`SET NULL`、`RESTRICT` 或 `NO ACTION`。
 
 | 类型      | SQLite  | PostgreSQL       | MySQL        |
 | --------- | ------- | ---------------- | ------------ |
 | TEXT      | TEXT    | TEXT             | VARCHAR(255) |
+| LONGTEXT  | TEXT    | TEXT             | LONGTEXT     |
 | INTEGER   | INTEGER | INTEGER/BIGSERIAL | INT/BIGINT   |
 | BIGINT    | INTEGER（64 位） | BIGINT | BIGINT |
 | REAL      | REAL    | DOUBLE PRECISION | DOUBLE       |
@@ -170,11 +162,17 @@ interface ReldbColumnDef {
 | TIMESTAMP | INTEGER | TIMESTAMP        | DATETIME     |
 | JSON      | TEXT    | JSONB            | JSON         |
 
-> MySQL 将 TEXT 映射为 VARCHAR(255) 以支持索引和 UNIQUE 约束。INTEGER + autoIncrement 在 MySQL 映射为 BIGINT。
+MySQL 将 `TEXT` 映射为 `VARCHAR(255)` 以支持索引和唯一约束。将长正文与检索键分列。已有表需先备份并显式扩列，重复调用 `createTable` 不会改变旧列宽。验证 255、256 字符和最长合法内容均可原样写入和读回。
 
 Unix 毫秒使用 BIGINT，不能使用 PostgreSQL/MySQL 的普通 INTEGER。原始 SQL/CRUD 与 BaseReldbCrudRepository 的 BIGINT 保留 driver 的 number/string/bigint 类型；业务需要 number 时须在读取边界校验非负整数和 Number.isSafeInteger，拒绝精度丢失。TIMESTAMP 经 BaseReldbCrudRepository 映射为 Date。
 
 原始 `sql.query<T>` / `queryPage<T>` 的泛型只声明类型，不执行字段/日期/JSON 转换；JOIN 等自定义查询须自行加引号保留别名大小写，并在仓库边界映射驱动值。基类读取将 SQL NULL 映射为 undefined、JSON 解析为对象；若业务公开契约要求 null 或 JSON 字符串，仓库需显式归一化。
+
+#### 验证列宽、时间和旧表
+
+- 从业务允许的最大输入追到最终落库值。正文、标签和通知参数按实际编码或 JSON 序列化后的长度验证，包含引号、转义和多字节内容。通过真实写入和查询入口比较完整值，超出业务上限的请求应在写入前被拒绝。
+- 用目标驱动回读时间并检查页面显示和排序。兼容旧数字文本的场景要带旧记录。比较查询区间时先解析为同一单位的时间值，用同一秒内相差 500 毫秒、带不同时区偏移的等价时刻验证边界。
+- 表结构变更分别验证空库建表和含旧数据的副本升级。核对行数、最长值、索引、旧记录顺序及新写入。明确停写、备份、恢复条件，回退到更窄类型前先核对新增数据能否容纳。
 
 ### SQL — `reldb.sql`
 
@@ -332,15 +330,16 @@ await reldb.tx.wrap(async (tx) => {
 
 ### BaseReldbCrudRepository
 
-业务仓库基类，提供字段映射、自动建表与类型转换能力：
+业务仓库基类提供字段映射、自动建表与类型转换。用已初始化的 `reldb` 构造 `new UserRepository(reldb)`。按邮箱读取时复用基类的就绪检查和列映射，原始 SQL 的泛型参数不会转换字段或日期。
 
 ```typescript
-import { BaseReldbCrudRepository } from '@h-ai/reldb'
+import { core } from '@h-ai/core'
+import { BaseReldbCrudRepository, type DmlWithTxOperations, type ReldbFunctions } from '@h-ai/reldb'
 
 interface User { id: number, name: string, email: string, createdAt: Date, updatedAt: Date }
 
 class UserRepository extends BaseReldbCrudRepository<User> {
-  constructor() {
+  constructor(db: ReldbFunctions) {
     // 用初始化的 db 和 users 字段映射构建此仓库实例。
     super(db, {
       table: 'users',
@@ -357,8 +356,11 @@ class UserRepository extends BaseReldbCrudRepository<User> {
 
   /** 自定义查询示例 */
   async findByEmail(email: string, tx?: DmlWithTxOperations) {
-    // 使用传入 tx 的 SQL 接口（否则用默认连接），按 email 绑定查一条。成功 data 是 User 或 null。
-    return this.sql(tx).get<User>('SELECT * FROM users WHERE email = ?', [email])
+    // findAll 内部先等待 ensureReady，再使用同一事务查询并映射为 User。
+    const result = await this.findAll({ where: 'email = ?', params: [email], limit: 1 }, tx)
+    if (!result.success)
+      return result
+    return core.ok(result.data[0] ?? null)
   }
 }
 ```
@@ -374,6 +376,8 @@ class UserRepository extends BaseReldbCrudRepository<User> {
 - JSON 写入统一序列化为字符串；数据库列为 SQLite TEXT、PostgreSQL JSONB、MySQL JSON，基类读取时解析为对象
 
 ### 事务 — `reldb.tx`
+
+MySQL 和 PostgreSQL 在事务控制命令失败后会淘汰状态不明的连接。提交结果不确定时，先核对业务记录再决定是否重试。框架不会自动重放写入。若 `reldb.sql.batch` 或 PostgreSQL 的 `prepareSchema` 操作失败且回滚也失败，原错误保留在 `error` 中，回滚诊断见 `error.ext.cleanupError`。
 
 开始 `commit()` 或 `rollback()` 后，事务立即拒绝新操作和重复结束请求，返回 `TRANSACTION_FAILED`。结束请求等待事务句柄已经接收的 SQL 操作完成，再向数据库发送提交或回滚命令。已经接收的 `tx.batch()` 会在当前事务内完成并返回成功或失败，即使调用方尚未等待它。业务代码仍要处理每次操作的结果，并等待结束请求的结果。
 
@@ -419,7 +423,7 @@ return tx.commit()
 
 ### 分页 — `reldb.pagination`
 
-常规列表优先调用 `reldb.sql.queryPage()` 或仓库的 `findPage()`。当应用自行编写计数和列表两条查询时，用 `normalize(options?, overrides?)` 把页码和每页条数换成 SQL 的 `limit`、`offset`，查询完成后用 `build(items, total, pagination)` 把本页数据、匹配总数和页码组成列表响应。
+常规列表优先调用 `reldb.sql.queryPage()` 或仓库的 `findPage()`。当应用自行编写计数和列表两条查询时，用 `normalize(options?, overrides?)` 把页码和每页条数换成 SQL 的 `limit`、`offset`，查询完成后用 `build(items, total, pagination)` 把本页数据、匹配总数和页码组成列表响应。取整后无效的参数使用默认值。计算偏移量超过安全整数时回退到安全的默认页或首页。
 
 以下订单列表在查询条目时关联明细，统计总数时只数已支付的订单。数据库已初始化。示例中 `orders` 有主键 `id` 和 `status`，`order_items` 有主键 `id` 和关联列 `order_id`。五张已支付订单按 ID 排为 `o1` 到 `o5`，其中 `o3` 有两条明细，`o4` 没有明细。
 
@@ -477,9 +481,9 @@ result.data // { items: [{ id: 'o3', itemCount: 2 }, { id: 'o4', itemCount: 0 }]
 | `set`     | `json_set`         | `jsonb_set`              | `JSON_SET`             |
 | `insert`  | `json_insert`      | `jsonb_insert`           | `JSON_INSERT`          |
 | `remove`  | `json_remove`      | `#-` (text[])            | `JSON_REMOVE`          |
-| `merge`   | `json_patch`       | 参数化递归 CTE           | `JSON_MERGE_PATCH`     |
+| `merge`   | `json_patch`       | 逐层合并 JSONB 对象      | `JSON_MERGE_PATCH`     |
 
-`merge` 的补丁根限于可 JSON 序列化对象：三种后端均按 RFC 7396 递归保留未变键、用 null 删除指定键、整体替换数组；PostgreSQL 使用参数化递归 CTE，在同一次 SQL 内更新当前行，不做应用先读再写。路径和值全部参数化，column 只能由开发者静态编写。路径解析只支持简单点号/方括号形式，不是完整 SQL/JSON Path 校验器；PostgreSQL set 要求父路径存在，insert 对已有对象键报错且数组按原生位置插入，不应把不同后端的原生路径行为视为完全相同。
+`merge` 的补丁根限于可 JSON 序列化对象：三种后端均按 RFC 7396 递归保留未变键、用 null 删除指定键、整体替换数组；PostgreSQL 用当前行的 JSONB 对象逐层合并。在同一条 UPDATE 中嵌入 `expression.sql`，按占位符顺序展开 `...expression.params`，再接 WHERE 的参数。并发更新不同子字段后，回读核对双方的值和原有字段。路径和值全部参数化，column 只能由开发者静态编写。路径解析只支持简单点号/方括号形式，不是完整 SQL/JSON Path 校验器；PostgreSQL set 要求父路径存在，insert 对已有对象键报错且数组按原生位置插入，不应把不同后端的原生路径行为视为完全相同。
 
 ```typescript
 import { type ReldbFunctions, reldb } from '@h-ai/reldb'
@@ -596,7 +600,7 @@ if (!result.success)
 
 ## 相关 Skills
 
-- `hai-build`：模块初始化顺序
+- [模块初始化顺序及失败清理](../hai-app-create/reference.md#初始化顺序)
 - `hai-core`：配置管理、HaiResult 模型
 - `hai-iam`：IAM 模块内部使用 reldb 进行用户/角色/权限存储
 - `hai-cache`：缓存穿透保护中配合 reldb 使用
@@ -608,3 +612,7 @@ if (!result.success)
 生产仅使用 PostgreSQL/MySQL；SQLite（含磁盘文件）只用于开发/明确测试，不能作为跨主机共享状态。 NODE_ENV 或 HAI_CORE_ENV 为 production 时在初始化成功前检查，只有 HAI_E2E=1/HAI_E2E_MOCK=1 明确测试豁免。不要将租约当作最终写入条件，外部未知效果须按稳定业务键核对。
 
 SQLite 的 sync 与 worker 执行方式都将唯一约束冲突报告为 `DUPLICATE_ENTRY`。应用可按错误码处理重复记录。
+
+## 多副本连接预算
+
+PostgreSQL 省略 `pool` 也会使用 `min=1`、`max=10`、`idleTimeout=30000`、`acquireTimeout=10000`、`queueLimit=1000`、`statementTimeout=60000` 和 `lockTimeout=10000`。超时单位为毫秒，获取、语句和锁超时必须为正。单条语句计时独立于事务累计时长。遇到锁等待超时（`55P03`）或语句取消（`57014`）先结束失败事务，再从其他连接核对结果。并发上限按滚动更新峰值副本数乘每进程池上限核算，保留运维与故障切换余量。MySQL 使用独立池配置，首次认证应使用可信 CA 和验证主机名的 TLS。

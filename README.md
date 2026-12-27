@@ -1,6 +1,6 @@
 # AI Ask
 
-AI Ask 是 Hai Framework `1.0.0-beta.42` fullstack 应用。桌面端使用 Tauri 2，支持模型平台、翻译、划词、Markdown 和 Todo 便签。Android 端使用 Capacitor，支持模型平台、翻译和两类便签。两个客户端共用 Supabase 账号、平台目录和同步数据。
+AI Ask 是 Hai Framework `1.0.0-rc.1` fullstack 应用。桌面端使用 Tauri 2，支持模型平台、翻译、划词、Markdown 和 Todo 便签。Android 端使用 Capacitor，支持模型平台、翻译和两类便签。两个客户端共用 Supabase 账号、平台目录和同步数据。
 
 从 [GitHub Releases](https://github.com/200hub/ai-ask/releases/latest) 下载与系统和芯片匹配的安装包。Windows 使用 `.exe`，macOS 使用 `.dmg`，Linux 可选 AppImage 或 Debian / Ubuntu 的 `.deb`，Android 使用固定发布证书签名的 APK。
 
@@ -116,6 +116,8 @@ pnpm dev:serv
 ```
 
 开发服务的完整 API 地址为 `http://127.0.0.1:1422/api/v1`。开发版通过构建环境的 `PUBLIC_API_BASE` 连接本地服务。发布版只使用内置的 Supabase 项目。
+
+沿用旧版自建服务数据库时，启动前先按[自建 IAM 升级说明](packages/ai-ask-serv/README.md#iam-rc1)检查账号表。Supabase 用户无需执行这项迁移。
 
 同步支持 Markdown 和待办便签。待办便签的任务、子任务、完成状态、优先级和截止日期会随便签内容同步。
 

@@ -21,21 +21,21 @@
 
 ## 使用边界
 
+`LoginForm` 自行按截止时刻计算验证码倒计时，到期或卸载即停止计时。服务端仍独立校验重发间隔。
+
 - 加密输入变更会清空密文，乱序/清空/卸载后的旧结果不会回填；失败显示错误。提交前确认当前密文非空，不缓存上次密文。
 
 - `EncryptedInput` 的 `onencrypt` 必须接入真实加密服务；`algorithm` 仅标注算法。缺少回调时显示不可用，不生成密文，不允许用编码代替加密。
 
-- **优先复用 `@h-ai/ui` 现有组件**，不要在 app 中重复实现同类按钮、表格、表单、弹层或场景页面。
+- **适用的 `@h-ai/ui` 组件及内置行为必须复用**，检查场景的配置、事件、插槽和配套状态管理。
 - **页面级文案与业务逻辑放在应用层**；`@h-ai/ui` 负责展示与交互，不承接业务服务、数据库访问或页面级 i18n 管理。
 - **场景组件自带内置中英日文文案**（如 IAM / CRUD / AI / Storage 场景），除非组件显式提供覆盖 prop，否则不要把页面翻译样板再传进去。
-- **自动导入不是全能魔法**：`toast`、类型导入和 `Range` 仍需显式 `import`；其它公开 Svelte 组件可交给 `ui.autoImport()`。
-- **移动端组件不是样式糖**：使用 `SafeArea` / `BottomNav` / `PullRefresh` / `ActionSheet` 时，务必同步引入 `design-tokens.css` 与 `mobile.css`。
+- `Range` 与 DOM 的同名构造器冲突，须显式导入。类型用 `import type`。提示操作从 `@h-ai/ui/toast` 导入 `ui`，使用 `ui.toast` 或 `ui.notifyError`。
+- 使用 `SafeArea` / `BottomNav` / `PullRefresh` / `ActionSheet` 时，务必同步引入 `design-tokens.css` 与 `mobile.css`。
 
 ## AI 使用顺序（先判断，再落地）
 
 ### 1. 先确认项目集成是否完整
-
-至少检查以下四项：
 
 - SvelteKit 3 在 `vite.config.*` 的 `sveltekit({...})` 中设置预处理；纯 Svelte/Vite 使用 `svelte.config.*`。两者都先执行 `vitePreprocess()` 或其他样式/模板语言转换，再执行 `ui.autoImport()`；后者按整份 Svelte AST 定位实例脚本，不直接接受转换前的 SCSS/Pug，直接 markup 调用保持同步。
 - 自动导入只补模板中实际使用且未被脚本或模板局部作用域绑定的组件；注释、textarea 与脚本字符串里的组件示例不触发导入。
@@ -43,32 +43,21 @@
 - `app.css`：已导入 `global.css` / `theme.css`；移动端还要导入 `design-tokens.css` / `mobile.css`。
 - Tailwind：已配置 `@source` 扫描 `@h-ai/ui/dist/**/*.{svelte,js,ts}`。
 
-如果这四项不完整，优先先补集成，再写页面；否则组件很容易出现“能编译但没样式 / SSR 报错 / 自动导入失效”。
-
 ### 2. 再选组件层级
 
-按复杂度从低到高选：
-
-- **primitives**：单个交互单元，例如 `Button`、`Input`、`Select`、`Badge`。
-- **compounds**：通用业务骨架，例如 `Form`、`Modal`、`Drawer`、`DataTable`、`Pagination`。
-- **scenes**：完整业务流，例如 `LoginForm`、`FileUpload`、`CrudPage`、`AiDocumentEditor`。
-经验法则：
-
-- 只是做一个输入控件或按钮行 → 先看 primitives。
-- 需要通用弹层/表格/分页/表单布局 → 先看 compounds。
-- 已经是“登录页 / CRUD 页 / 文件上传页 / AI 文档页”这类完整场景 → 先看 scenes，**不要手搓一遍**。
+按[前端选择顺序](../hai-app-create/framework-reuse.md#前端选择顺序)选择覆盖目标流程的最高层组件。登录、文件上传、管理列表和文档编辑分别先查 `LoginForm`、`FileUpload`、`CrudPage` 和 `AiDocumentEditor`。需要一个特殊字段时，先找场景的字段配置和插槽，在插槽内使用适用的组合或基础控件。
 
 ### 3. 常见任务 → 首选组件
 
 | 任务 | 首选组件 | 使用要点 |
 | --- | --- | --- |
-| 后台列表页 | `WorkspaceLayout` + `CrudPage`，自定义列表用 `FilterBar` / `TableToolbar` + `DataTable` + `Pagination` | 导航标题只出现一次；紧凑留白、条件可收起并保留值，分页固定在数据区外 |
+| 后台列表页 | `WorkspaceLayout` + `CrudPage` | 先做 [CRUD 复用检查](crud.md)。标题、查询操作和同口径总数各出现一次 |
 | 表单页/弹层表单 | `Form` + `FormField` + `Input/Select/...` | 表单字段布局统一交给 `FormField` |
 | 简单确认/详情弹层 | `Modal` / `Drawer` / `Confirm` | 根据桌面/移动端交互选择弹窗或抽屉 |
 | 完整 CRUD 页面 | `CrudPage` | 优先通过 `form` / `pagination` / `density` 配置，不要拆开重写；仅显式配置后端支持的排序列、筛选栏自带「重置」 |
 | 错误页（401/403/404/500/503） | `ErrorPage` | SvelteKit `+error.svelte` 中按 `page.status` 使用，`onhome`/`onback` 接管跳转 |
 | 设置页 | `SettingsLayout` | 分区导航 + 内容区；`sections` + `active` + `onselect`，内容放入 children |
-| 登录/注册页布局 | `AuthShell` + `LoginForm` / `RegisterForm` | `variant='card'` 或 `'split'`；split 可通过 `illustration`/`description`/`highlights` 放大图与重点说明 |
+| 登录/注册页布局 | `AuthShell` + `LoginForm` / `RegisterForm` | `variant='card'` 或 `'split'`；split 需提供 `brand`、`illustration`、`illustrationUrl`、`description` 或 `highlights`。只给品牌标题和文字时显示卡片 |
 | 登录/注册/资料页 | `LoginForm` / `RegisterForm` / `UserProfile` | 页面只负责路由和提交逻辑 |
 | 文件/图片上传 | `FileUpload` / `ImageUpload` / `AvatarUpload` | 上传 URL、限制和业务状态由应用层提供 |
 | 在线代码浏览与检查 | `CodeWorkspace` | 两个读取回调接入文件树与多标签，按需添加工作区搜索、检查面板和选区操作 |
@@ -80,8 +69,7 @@
 ### 4. 最后再决定是否自定义样式
 
 - 优先通过组件已有 props（`variant` / `size` / `outline` / `class` / snippet slot）调整。
-- 需要统一视觉规范时，优先改 `theme.css` / `design-tokens.css` 对应 token，而不是在页面里散落 magic class。
-- 只有当 `@h-ai/ui` 现有抽象确实不覆盖时，才在应用层补专属组件。
+- 在应用主题中使用公开 token 定义品牌样式。公共组件遮挡、裁切或焦点异常按[公共缺口](../hai-app-create/framework-reuse.md#公共缺口)反馈，不在业务 CSS 中依赖内部选择器或覆盖修补。
 
 ## 项目配置（从 npm 安装）
 
@@ -149,7 +137,7 @@ export default defineConfig({
 @import '@h-ai/ui/styles/theme.css';    /* Tailwind v4 @theme Token（品牌色/阴影/动效） */
 
 /* ─── 移动端项目追加（可选） ─── */
-@import '@h-ai/ui/styles/design-tokens.css'; /* CSS 自定义属性：间距/圆角/z-index */
+/* theme.css 已加载 design-tokens.css。仅移动端追加以下入口。 */
 @import '@h-ai/ui/styles/mobile.css';        /* 安全区域/触摸优化/键盘适配 */
 
 /* ─── 扫描 @h-ai/ui 组件中使用的 Tailwind 类名 ─── */
@@ -233,18 +221,24 @@ const p = ui.usePlatform()
 | `Select`     | `value`, `options: SelectOption[]`, `placeholder`             | 下拉选择 |
 | `Checkbox`   | `checked`, `label`, `indeterminate`                           | 复选框   |
 | `Switch`     | `checked`, `label`, `size`                                    | 开关     |
-| `Radio`      | `value`, `options`, `direction`                               | 单选组   |
-| `Range`      | `value`, `min`, `max`, `step`, `variant`, `size`              | 滑块     |
-| `Rating`     | `value`, `max`                                                | 评分     |
+| `Radio`      | `name`, `value`, `options`, `direction` | 单选组 |
+| `Range`      | `value`, `min`, `max`, `step`, `showSteps`, `variant`, `size` | 滑块。步长须为有限正数，超过 101 个刻度时隐藏刻度，保留滑动精度 |
+| `Rating`     | `name`, `value`, `max`, `half` | 评分 |
 | `Badge`      | `variant`, `size`, `outline`                                  | 徽标     |
-| `Avatar`     | `src`, `name`, `size`, `shape`                                | 头像     |
-| `Tag`        | `text`, `variant`, `closable`                                 | 标签     |
+| `Avatar`     | `src`, `name`, `placeholder`, `ring`, `size`, `shape`                                | 头像     |
+| `Tag`        | `text`, `variant`, `size`, `outline`, `closable` | 标签 |
 | `Spinner`    | `size`, `variant`                                             | 加载动画 |
-| `Progress`   | `value`, `max`, `striped`, `animated`                         | 进度条   |
+| `Progress`   | `value`, `max`, `step`, `striped`, `animated`, `showLabel`, `variant`, `size`                   | 进度条   |
+
+状态列用 `Badge`，可移除的筛选条件用 `Tag`。随 `theme.css` 使用语义色浅底和高对比文字，`outline` 保持轮廓。用本地化文字区分状态。自定义背景和前景须成对设置，切换主题后检查标签、提示和日志文字。
+
+设置正数 `step` 时，`Progress` 按步长向下取整显示，完成时显示满格。`animated` 使用移动条纹并响应减少动效设置。
+
+分批任务将本次确认的总量传给 `max`，将已提交的数量传给 `value`。例如重加密 230 个版本，首批提交 100 个后，`<Progress value={100} max={230} showLabel />` 显示 43%。请求中断后重新读取服务端剩余量。
 
 使用 `BareButton` 触发弹出内容时，通过 `ariaHasPopup` 声明内容类型，通过 `ariaExpanded` 同步宿主管理的展开状态。未传时省略原生属性，显式 `false` 保留。弹层开关和焦点由宿主管理。
 
-### 组合组件（Compounds，36 个）
+### 组合组件（Compounds）
 
 由原子组件 + Bits UI headless 交互组合。
 
@@ -253,15 +247,22 @@ const p = ui.usePlatform()
 | 组件         | Props 要点                                                         | 说明          |
 | ------------ | ------------------------------------------------------------------ | ------------- |
 | `Form`       | `columns`, `labelPosition`, `labelWidth`, `loading`, `disabled`, `onsubmit`                                  | 表单容器      |
-| `FormField`  | `label`, `for`, `colSpan`, `labelPosition`, `error`, `hint`, `required`                       | 表单字段      |
+| `Breadcrumb` | `items`, `separator` | 自定义相邻层级的分隔文字 |
+| `FormField`  | `name`, `label`, `for`, `colSpan`, `labelPosition`, `errorDisplay`, `error`, `hint`, `required`                       | 表单字段      |
 | `Modal`      | `open`, `title`, `size`, `closeOnBackdrop`                         | 模态框，内置对话框语义、焦点约束和关闭后焦点恢复 |
-| `Drawer`     | `open`, `position`, `size`, `width`, `resizable`, `widthStorageKey` | 可选拖动并记忆宽度的抽屉 |
-| `DataTable`  | `data`, `columns`, `keyField`, `sortKey`, `sortDir`, `onsort`, snippet slots | 数据表格（列定义 `sortable` 可排序） |
-| `Combobox`   | `options`, `value`, `multiple`, `placeholder`, `error`, `onchange` | 可搜索选择    |
+| `Drawer`     | `open`, `position`, `size`, `width`, `resizable`, `widthStorageKey`, `footer`, `safeArea` | 正文独立滚动，底栏固定，默认避开安全区 |
+| `DataTable`  | `data`, `columns`, `keyField`, `selection`, `selectedKeys`, `isRowSelectable`, `preferencesKey`, `sortKey`, `sortDir`, `onsort`, snippet slots | `sortable` 开启表头排序。指定稳定的 `preferencesKey` 可记住列设置与排序。 |
+| `Combobox` | `options`, `value`, `multiple`, `option`, `summary`, `maxVisibleTags`, `onchange` | 自定义选项和多选摘要，折叠标签时仍可清空 |
+| `TableToolbar` / `FilterBar` | `filterSummary`, `resultCount` | 展示已提交的来源、条件和结果数 |
+| `MasterDetail` | `list`, `detail`, `empty`, `active`, `onback`, `handlePosition`, `resizable` | 窄容器单栏导航，返回后保留列表位置 |
+| `TreeView` | `nodes`, `searchable`, `query`, `expanded`, `selected`, `item`, `onselect` | 搜索保留祖先，父节点也可选 |
+| `Steps` | `items`, `current`, `selected`, `clickable`, `onchange` | 执行位置独立于查看位置，单项支持 status、description、disabled |
+| `LogViewer` | `entries`, `query`, `level`, `follow`, `state`, `onretry` | 筛选纯文本日志、跟随末尾、定位最近错误 |
 | `Calendar`   | `value`, `minValue`, `maxValue`                                    | 独立日历      |
 | `DatePicker` | `value`, `minValue`, `maxValue`, `error`, `ariaLabel`                           | 日期输入+弹出 |
 | `ScheduleInput` | `config`, `value`, `valid`, `name`, `required`, `disabled` | IANA 时区的分钟调度输入，可选五段 Cron |
-| `CronExpressionBuilder` | `value`, `presets`, `labels`, `error` | 可视化或手工编辑 Cron |
+| `CronExpressionBuilder` | `name`, `value`, `presets`, `labels`, `error`, `disabled` | 预设、周期和星期自适应换行，Esc 收起，默认语言跟随 UI |
+| `TagInput` | `tags`, `maxTags`, `allowDuplicates`, `disabled` | 编辑标签 |
 | `Tabs`       | `items: TabItem[]`, `active`, `type`                               | 标签页        |
 | `Pagination` | `page`, `total`, `pageSize`, `showTotal`, `showJumper`, `showSizeChanger`, `showPageInfo`, `showFirstLast`, `onchange` | 分页（统一为 shadcn table 风格） |
 | `Dropdown`   | `items: DropdownItem[]`, `trigger`                                 | 下拉菜单      |
@@ -272,6 +273,38 @@ const p = ui.usePlatform()
 从 `@h-ai/ui` 接入 `ScheduleInput`，将 `x-hai-input` 经 `ui.normalizeScheduleInputConfig` 后用于 `config`。日期时间模式复用 Select 选择两位数小时（00–23）和分钟（00–59）。默认北京时间，明确指定其他 IANA 时区可得到对应日期的 UTC 偏移。通过 `name` 提交 ISO 或五段 Cron 字符串。纯 Node schema 处理可导入 `@h-ai/ui/components/compounds/schedule-input`。
 
 滚动或裁剪容器中的 `Dropdown` 使用默认 `click` 或 `hover` 触发，菜单挂载到 `body`。由调用方控制开关时，使用 `trigger='manual'`，通过 `class` 切换 `dropdown-open` 显示内联菜单。`Popover` 默认挂载到 `body`，`click` 模式下键盘打开后焦点进入面板，Escape 关闭并返回触发控件。
+
+#### 表格偏好
+
+独立表格传入非空的 `preferencesKey` 后，点击表头「列设置」即可在按钮旁打开浮层。勾选显隐、上下移动和恢复默认列都立即生效。点击外部、再次点击按钮或按 Esc 收起浮层。至少保留一列，操作列固定。按稳定、唯一的列 `key` 恢复顺序、显隐和排序，新增列追加在末尾。相同来源和键共享浏览器偏好，需要区分账号或视图时分别指定非敏感键。列显隐只改变展示，宿主仍应按权限提供数据。
+
+未传 `onsort` 时只对传入的 `data` 排序。受控表格优先采用传入的 `sortKey` 和 `sortDir`，无 `sortKey` 时会通过 `onsort` 请求恢复一次仍可排序的字段，可能触发额外查询。存储不可用时可在当前组件内操作。
+
+受控列表要让首次查询就采用本地偏好，在发请求前从 `@h-ai/ui` 读取 `ui.readTableSort('orders', ['createdAt', 'amount'] as const)`。只传后端允许的字段，返回 `{ key, dir }` 或 `undefined`。显式路由排序优先，其次是通过校验的偏好，最后是业务默认值。把同一组排序传给请求和 DataTable。重置时调用 `ui.clearTableSort('orders')`，同步恢复受控字段和方向，从第一页重新查询。返回值表示存储写入是否成功。两个方法都使用表格的 `preferencesKey`。
+
+#### 列表选择与详情
+
+`DataTable` 和 `CrudPage` 表格模式可传 `selection='single'` 或 `selection='multiple'`，用 `bind:selectedKeys` 保存跨页键，或通过 `onselectionchange` 接收完整集合。行键使用稳定、唯一的字符串或数字。表头默认控制本页可选行，`isRowSelectable` 返回 false 时禁用。行选择不写入浏览器。应用决定换条件时是否清空、筛选内勾选数量和批量操作权限。
+
+多选 `DataTable` 传当前筛选条件下所有页的可选主键 `allSelectableKeys`，排除其他页的禁选键。表头默认控制本页，勾满一页可选择全部筛选结果。可从表头菜单仅取消本页或清空当前筛选结果的选择。仅有总数时无法跨页全选。
+
+父表和 `rowDetail` 内每级 `DataTable` 分别选择 `data` 或 `loadPage({ page, pageSize, sortKey, sortDir, signal })`。异步返回 `{ items, total }`，服务端先排序再分页，向请求传递 `signal`。保持加载函数引用稳定。异步默认启用内置分页，静态全量数据可传 `pagination`，也可传 `pagination={{ showSizeChanger: true, showJumper: true, pageSizeOptions: [10, 20] }}`。外置分页时传 `pagination={false}`，避免二次切片。每张表独立绑定 `page` 和 `pageSize`。子表继承最近父表的 `density`，显式指定可覆盖。内置分页随 `compact / normal / comfortable` 使用 `xs / sm / md`，每页条数不变。
+
+`defaultExpanded` 和 `showExpandAll` 均默认关闭。前者仅在可展开的键首次出现时自动展开，手动收起后翻页和排序不重开，显式 `expandedKeys` 优先。后者只操作当前页的可展开行。收起后子表卸载，需跨收起保留的状态交给父级按稳定主键保存。
+
+`DataTable` 的 `rowDetail(row)` 可嵌套独立的表格、`Pagination` 和行操作，按父键管理子表状态。用 `bind:expandedKeys` 控制展开，`isRowExpandable` 限制展开，`onexpandedchange` 监听展开键。默认 `striped` 只按主记录交替着色。用 `columns[].aggregate` 指定 `count`、`sum`、`avg`、`min`、`max` 或数组。
+
+表头和表尾共用 `bind:selectionScope`。表尾切换范围保留勾选。`page` 读取当前 `data` 的原始字段，数值运算只接受有限数字。`all` 由 `loadAggregates({ columns, signal })` 按相同权限和筛选条件汇总全部匹配记录，接收 `[{ key: "hours", methods: ["sum", "avg"] }]` 并返回如 `{ hours: { sum: 84, avg: 14 } }`。向接口转发取消信号。条件或数据改变时更新 `aggregateKey`，翻页保持不变。大表只传当前页，用 `Pagination` 控制每页条数，用 `maxHeight` 限高滚动，`showDensity` 与 `bind:density` 支持 `compact`、`normal`、`comfortable`。
+
+`TableToolbar` 传 `selectedCount`、`batchActions`、`onclearselection`。使用 `CrudPage` 时传 `batchActions`，计数和清空已接入，可开启 `showResultCount`。用 `filterSummary` 展示已提交条件，清除来源时保留手动条件。导出范围可在 `Dropdown` 的 `items[].suffix` 中分别显示数量。
+
+FilterBar 的 `filterSummary` 搭配可关闭的 Tag，摘要与 resultCount 在请求成功后更新。移除一项从已生效的条件重新查询，保留其他草稿。分页可用 `showTotal={false}` 避免重复计数。审计页可将本页或所选记录按时间正序映射为 LogEntry，在 Drawer 中用 LogViewer 阅读。切换结果后清空所选键。资源路径去除查询参数和片段，详情单独按权限查看。
+
+列表与详情共用 `MasterDetail`，限制容器高度后两侧独立滚动。当前键与勾选键分开维护，结果中找不到当前项时关闭详情。历史版本先用 `Drawer`、`DataTable` 和 `Timeline` 组合，选择历史值只更新草稿。多列跨页添加用抽屉与分页。
+
+`TreeView` 的 `TreeNode.id` 在整棵树中唯一。`TreeNode.icon` 可传图标类名或接收 `(selected, expanded)` 的 Svelte 片段。图标与 `item` 正文均可选中节点，展开箭头独立。搜索名称和描述时临时展开匹配路径。字段选择可组合 `Popover`、`Tabs` 和搜索框或目录，传 `align='end'`、`panelClass`、`ariaLabel`。启用 `nativeTrigger` 时 `triggerContent` 只放图标或文字，按钮样式用 `triggerClass`。
+
+执行日志用 `Steps.current` 标记运行位置，`selected` 控制查看位置。按时间顺序提供已脱敏的 `LogEntry[]`，级别用 `info`、`warning`、`error`。等待执行、等待日志、就绪和加载失败分别使用 `pending`、`waiting`、`ready`、`failed`。应用负责订阅、保留条数、取消和重试。
 
 #### 移动端组合组件（7 个）
 
@@ -343,6 +376,8 @@ const p = ui.usePlatform()
 
 #### 代码工作区
 
+需要从外部定位时传 `target: CodeWorkspaceSearchHit`，保留同一个 `source`。每次请求创建新目标对象，文件节点带上版本、祖先路径和范围。复用已打开的标签，版本不符时跳过旧范围。用 `onlocationchange(file, range)` 同步当前文件与选区，清空选区时范围为 null，关闭所有标签时文件也为 null。
+
 `CodeWorkspace` 提供异步文件树、只读 Monaco 代码区和可选的检查面板。从 `@h-ai/ui/components/scenes/code/index` 导入组件和类型。
 
 ```svelte
@@ -387,6 +422,8 @@ const p = ui.usePlatform()
 | `RegisterForm` | `fields`, `minPasswordLength`, `errors`         | 注册表单 |
 | `UserProfile`  | `user`, `editable`, `fields`, `avatarAccept`, `avatarHint` | 用户资料，选择器和提示对齐业务校验；最终验证和上传仍由回调负责 |
 
+提供 `avatarUploadUrl` 后，`UserProfile` 将上传地址作为 `onavatarchange(file, avatarUploadUrl)` 的第二个参数传给应用。由应用校验文件、确认目标并上传。
+
 `UserProfile.onsubmit` 必须返回 `true` / `false` 表示保存成功 / 失败；仅成功退出编辑，失败保留编辑器与草稿。宿主在失败时更新错误提示并返回 `false`，不要把失败转换成正常关闭。
 
 #### 错误页 / 设置场景组件
@@ -405,7 +442,9 @@ const p = ui.usePlatform()
 | `AvatarUpload` | `value`, `uploadHandler`, `size`, `fallback`      | 头像上传 |
 | `FileList`    | `files: FileItem[]`, `layout`, `showPreview`   | 文件列表 |
 
-上传协议属于应用 service：组件通过 `uploadHandler(file, { signal, onProgress })` 注入实现，并接收 `{ url?, response? }`。不要把 presign、认证头或 PUT/POST 细节塞进 UI 组件；图片与头像 handler 必须返回安全的 `url`。未提供 handler 时组件只负责文件选择或本地预览。宿主应把 `signal` 传给实际请求。清空列表、移除文件或卸载会停止相应的排队和在途上传，验证失败的文件不能重试。替换正在上传的图片或头像时，只采纳当前仍有效的请求结果。
+`FileUpload` 通过 `onchange` 提供选择列表。文件选择器不会以外层字段名提交空文件。传输失败或处理器自行取消后可重试。上传成功后若 `onupload` 失败，`onerror` 通知应用，文件保持成功状态，应用可用已返回的结果重试后续处理。
+
+组件通过 `uploadHandler(file, { signal, onProgress })` 注入实现，并接收 `{ url?, response? }`。不要把 presign、认证头或 PUT/POST 细节塞进 UI 组件；图片与头像 handler 必须返回安全的 `url`。未提供 handler 时组件只负责文件选择或本地预览。宿主应把 `signal` 传给实际请求。清空列表、移除文件或卸载会停止相应的排队和在途上传，验证失败的文件不能重试。替换正在上传的图片或头像时，只采纳当前仍有效的请求结果。
 
 `FileList` 的内置 PDF 预览逐页绘制到画布，关闭时取消读取并释放渲染资源。传入已授权的同源 HTTP(S)、可经 CORS 读取的地址或同源 Blob URL。响应须声明 `application/pdf` 并包含有效的 PDF 文件头，文件上限 20 MiB。应用可通过 `onpreview(file)` 接管预览。
 
@@ -417,7 +456,9 @@ const p = ui.usePlatform()
 | `AiDocumentDownloadMenu` | AI 文档下载菜单              |
 | `AiDocumentEditor`   | AI 文档编辑器（支持 Mermaid、受控代码预览，以及 `fontSize` / `allowHtmlTags`） |
 | `AiTableEditor`      | 用 `tableData` 传入 `table_columns` 与 `table_rows`，通过 `ontablechange` 接收更新快照，通过 `ondownloadtable` 接管 CSV 下载 |
-| `AiMindMapEditor`    | mind/v1 脑图查看与编辑；支持布局切换、撤销重做、JSON 导入及 JSON/CSV/XLSX/XMind 导出 |
+| `AiMindMapEditor`    | mind/v1 脑图查看与编辑；支持节点标签管理、分支剪切与复制、布局切换、撤销重做、JSON 导入及 JSON/CSV/XLSX/XMind 导出 |
+
+保存 `AiMindMapEditor` 的完整 `mind/v1` 快照，保留可选的全图标签定义和节点 `tags` 引用。手动调用 `ui.fromMindElixirData(snapshot, layout, previous)` 时传入上次快照来恢复标签。切换产物或改为只读前若要保留当前输入，先调用 `await editor.flushPendingChange()` 并等待宿主保存完成。
 
 > AI 场景组件使用 Shiki（纯 ESM）进行代码高亮，支持 27 种语言，通过 CSS 变量 `--hai-hl-*` 自定义颜色。无需额外安装 Shiki，已内置。`AiDocumentEditor` 默认只允许 Markdown 内置预览；HTML / JS / CSS 等高风险预览需要显式启用 `allowUnsafeCodePreview`，或通过 `oncoderun` 返回受控的预览结果。
 >
@@ -430,6 +471,11 @@ const p = ui.usePlatform()
 > - `fontSize`：支持 `number`（按 px）或 CSS 长度字符串（如 `1.125rem`）
 > - `allowHtmlTags`：默认关闭；开启后按安全白名单解析 `<b>` / `<i>` / `<u>` / `<mark>` 等标签，危险标签与属性仍会被消毒
 > - 原始 `<img>` 的 `width` / `height` 仅接受 1–99999 的正整数像素值；为延迟加载图片预留空间，避免文档锚点和布局跳变。百分比、负数、小数、事件属性及任意 `style` 仍被移除。
+> - 代码块：单行 `json` 围栏展示层展开为两空格缩进多行（输入超过 65,536 个 UTF-16 码元、嵌套超过 64 层、输出超过 262,144 个码元或字面量会被改写时保持原文），长行折行显示；复制按钮取展示文本，`codeBlocks`、源码页签与改写映射仍用原文。
+
+文档模式用 `<AiDocumentEditor editable bind:content={documentMarkdown} />` 原位编辑并同步 Markdown。工具栏支持标题、行内格式、列表、引用、链接和插表。选择单元格后通过工具栏或表格边缘菜单增删行列，Tab 移动，整表删除须确认。可插入并编辑标准代码围栏和 Mermaid，支持语言切换、复制与图表实时预览。`remoteImages={false}` 时仅编辑图源。原始 HTML 和复杂块通过源码修改，保存由宿主负责。
+
+`AiDocumentEditor` 的 `eyebrow`、`metaText`、`statusText` 和 `saveState` 显示在工具栏。设置 `onhistory` 显示历史按钮，`historyActionLabel` 优先于 `versionActionLabel`。
 
 私有文档可以设置 `AiDocumentEditor remoteImages={false}`，网络图片显示替代文字，任意 HTML 运行预览和 Mermaid 显示源码。`onrewrite` 可拿到经核对的可选 `sourceRange`，位置相对于传入的 `content`。应用提交前应检查当前版本和原文片段。
 
@@ -440,7 +486,8 @@ const p = ui.usePlatform()
 <!-- 以 18px 编辑传入的方案文档，显示工具栏，隐藏大纲。 -->
 <AiDocumentEditor
   title="方案文档"
-  content={documentMarkdown}
+  editable
+  bind:content={documentMarkdown}
   fontSize={18}
   allowHtmlTags
   showToolbar
@@ -449,6 +496,10 @@ const p = ui.usePlatform()
 ```
 
 ##### ACP 交互控件
+
+11 个 ACP 控件和配套类型也可从 `@h-ai/ui/acp` 导入。旧路径继续可用。`AcpElicitation` 的字符串字段支持 `writeOnly`，遮罩输入且不回填默认值。密码和令牌仍需外部授权。URL 必须为不带凭据的 HTTPS 地址。`validateUrl(href)` 可收紧条件，`onopenurl(href)` 由宿主打开，返回 false 或抛错时不确认。
+
+`AcpToolCard` 展开时调用 `onexpand`，可用 `statusBadge`、`meta` 片段定制标题区。`AcpPlan` 支持 `actions`。`AcpPermission` 的 `status` 默认为 `pending`，切为 `approved`、`denied`、`expired` 或 `cancelled` 后仅展示状态、`resolvedSummary` 和 `details`，不显示审批按钮。
 
 从 `@h-ai/ui/components/scenes/ai/index` 导入组件及展示类型。宿主按会话和工具调用 ID 合并流式更新，并根据 Agent 实际公布的能力、会话配置及到达的事件提供控件数据。
 
@@ -512,6 +563,12 @@ const p = ui.usePlatform()
 
 #### CRUD 场景组件
 
+- `CrudPage` 的 `title` 默认使用资源名，传 `false` 可隐藏。`description` 可省略。按需设置 `showCreate`、`showEdit`、`showDelete` 和 `rowClickDetail`。权限与实际接口仍约束写操作。空页头、空操作列会省略，剩余页头操作并入工具栏。
+- 字段用 `filterable: true`，多选用 `filterMultiple: true` 或 `type: 'multi-select'`。`bind:filtersExpanded` 控制面板。多值逐项写入同名查询参数，在服务端用 `getAll` 读取并按接口校验，避免丢失 0、false 或包含逗号的值。没有静态选项时自定义多选回显字符串数组。
+- `CrudPage`、`CrudFilterBar` 和 `TableToolbar` 的 `filterControl` 接收 `FilterControlContext`。根据 `field.id` 选择控件，实际输入使用 `controlId`。读 `value` 和 `values`，调用 `setValue` 或 `setValues` 更新筛选草稿，其余项通过 `{@render defaultControl()}` 呈现。提交查询回到第一页，翻页沿用已提交条件，应用负责加载远程选项。
+- 用 `hint` 提前说明格式，`validation.message` 解释字段规则。需要关联字段时，`validation.validate(value, values)` 可读取当前草稿，返回具体错误文字或 `undefined`。设置 `form={{ errorDisplay: "inline", passwordPolicy: iamPublicConfig.password }}` 后，失焦或提交会显示当前密码策略的要求。单独用 `CrudEditPanel` 时直接传 `errorDisplay` 和 `passwordPolicy`。服务端仍须校验提交值。
+- `CrudPage` 中未指定宽度的 `date` 和 `datetime` 列按内容保持单行。单独用 `DataTable` 时可为列设置 `width: "max-content"`。窄屏可在表格内横向滚动。将鼠标移到首行编辑按钮，或按 Tab 聚焦，可查看完整提示。按 Esc 关闭。 表格操作用 `IconButton tooltip={label}` 或 `Tooltip`，避免把提示写在可滚动的单元格里。
+
 | 组件                | 说明 |
 | ------------------- | ---- |
 | `CrudPage`          | CRUD 主页面 |
@@ -520,11 +577,15 @@ const p = ui.usePlatform()
 | `CrudEditPanel`     | 编辑面板（抽屉/弹窗） |
 | `CrudDeleteConfirm` | 删除确认框 |
 
-`WorkspaceLayout` 的 title 为导航标题，leading/actions/footer 为 snippet；data-* 透传 main，没有页脚时不占位。PageHeader/SettingsLayout 自动省略同名标题；CrudPage 默认跟随工作区，showHeader 可覆盖，headerActions 不因隐藏标题而丢失。FilterBar 的 leading/actions 常驻、children 默认收起，支持 bind:expanded、activeCount 和 onreset；重置须由宿主清空所有查询条件并重新查询。TableToolbar / CrudFilterBar 修改草稿不自动请求，Query 或 Enter 一次提交当前绑定搜索与全部条件；onfilterchange 仅通知草稿变化。CrudPage 与 FeedbackList 将查询栏、数据区、底部分页放入同一卡片；排序通过支持的 DataTable 列头触发，翻页/排序不提交未查询草稿。扩展筛选横向间距 20px、纵向间距 16px，标签和等高控件分别对齐；根据容器宽度切换列数，窄屏单列。
+`WorkspaceLayout` 的 `title` 为导航标题，`leading` / `actions` / `footer` 为 snippet，`data-*` 透传 main。`PageHeader` / `SettingsLayout` 自动省略同名标题。`CrudPage` 默认跟随工作区，`showHeader` 可覆盖，隐藏标题仍可显示 `headerActions`。
 
-`CrudPage` 是首选入口；只有在你明确要自定义组合方式时，才直接使用 `CrudFilterBar` / `CrudDetailPanel` / `CrudEditPanel`。
+详见 [CRUD 复用检查](crud.md)。
 
 ### CrudPage 配置重点
+
+全页列表省去外围卡片。宽屏工作区左右各留 24px，新建与搜索靠左，查询、重置和筛选开关靠右。数据较少时分页紧跟最后一行。数据超出可用高度时表体独立滚动，表头与分页保持可见。默认多于一页显示跳页输入，多于两页显示首页和末页按钮。`pagination.showJumper` 和 `pagination.showFirstLast` 可分别覆盖默认值。
+
+新建与编辑共用 `form.variant`。短表单可选 `modal`，长表单可选 `drawer`。主体独立滚动，固定底栏显示取消与提交。使用 `form.errorDisplay: "inline"` 让校验信息靠近字段。
 
 | 配置项 | 说明 |
 | --- | --- |
@@ -533,17 +594,16 @@ const p = ui.usePlatform()
 | `form.modalSize` / `form.modalWidth` / `form.modalHeight` | 弹窗尺寸预设 / 自定义宽高 |
 | `pagination.showSizeChanger` | 每页条数选择器（默认开启） |
 | `pagination.pageSizeOptions` | 每页条数候选项（默认 `[10, 20, 50, 100]`） |
-| `pagination.showJumper` / `pagination.showTotal` | 跳页输入 / 总数（默认开启） |
-| `pagination.showPageInfo` / `pagination.showFirstLast` | 页码文案 / 首页末页按钮（默认开启；紧凑视图可关闭） |
+| `pagination.showJumper` / `pagination.showTotal` | 多于一页时默认显示跳页输入，总数默认显示 |
+| `pagination.showPageInfo` / `pagination.showFirstLast` | 页码文案默认显示，多于两页时默认显示首页和末页按钮 |
 | `density` | 列表密度：`'normal'`（默认）或 `'compact'`；仅影响列表行、行内操作、分页与创建/编辑/详情表单 |
-| `showHeader` / `toolbarLeading` | 关闭默认页头并在卡片上方放置标题或说明 |
+| `showHeader` / `toolbarLeading` | 关闭默认页头并在列表上方放置标题或说明 |
 | `toolbarActions` | 工具栏业务操作 snippet |
 | `card` | 卡片列表项渲染 snippet；仍复用分页和独立滚动容器 |
 | `detailColumns` | 点击后打开详情抽屉的列 key，例如 `['title']` |
-| `sortableColumns` | 可执行服务端排序的列；为空时使用全部列表列 |
+| `sortableColumns` | 只声明后端支持的排序字段。为空时不显示排序按钮。 |
+| `tablePreferencesKey` | 表格视图默认按 `crud.resource.name` 记忆选择。可传独立键，传空串关闭。查询重置清除记住的排序，保留列布局。 |
 | `loading` / `loaded` / `error` / `onRetry` / `keepPreviousData` | 受控加载态：仅 `loaded && total===0` 显示空状态；首次显示查询中；失败显示错误+重试；`keepPreviousData`（默认 true）失败保留旧数据 |
-
-注意：`CrudPage` 会占满父级可用高度；表格无论是否有数据都会撑满剩余空间，仅数据区滚动，表头和分页栏固定。
 
 ### CrudPage 推荐用法
 
@@ -572,15 +632,13 @@ const p = ui.usePlatform()
 
 ### 纯客户端控制器与惰性页签
 
-- 无 SvelteKit SSR 时用 `kit.crud.define` + `ui.createCrudController` 托管 `data` / `nav`：latest-wins（seq + AbortSignal）、失败保留旧数据、并发去重、查询串回填地址栏。成功查询回填日期范围和排序，客户端未配置 `defaultPageSize` 时每页 10 条。删除前检查随本次确认取消而失效，删除请求失败时保留确认框。`<CrudPage data={c.data} nav={c.nav} loading={c.loading} loaded={c.loaded} error={c.error} onRetry={c.reload} />`。
+- 纯客户端管理列表默认用 `@h-ai/ui` 的 `ui.defineCrud` 声明资源，`const c = ui.createCrudController(crud)` 管理请求。把同一个实例接给 `<CrudPage {crud} data={c.data} nav={c.nav} loading={c.loading} loaded={c.loaded} error={c.error} onRetry={c.reload} />`。不要另写分页、请求序号、加载标记或挂载时重复拉取。
+- 控制器合并相同参数的在途请求，仅最新响应可回写，失败默认保留旧数据。成功后回显筛选与排序，资源未配置 `defaultPageSize` 时每页 10 条。默认同步地址查询串，路由另有约定时核对 `syncUrl`。删除前检查随本次确认取消而失效，删除请求失败时保留确认框。
+- `api.list(params, options)` 按后端能力转交 `options?.signal`。若服务返回 `HaiResult`，适配器先判断 `success`，成功才返回 `PaginatedResult`，失败沿列表加载的错误路径处理，不能返回空页掩盖失败。只需转换行数据时用 `ui.mapPaginated` 保留页码和总数。
+- SvelteKit 已由 `load` 提供数据时，可沿用 `kit.crud.define`、页面 `data` 和导航适配器。Fullstack 已有跨端 `ManagementStore` 时，先评估控制器能否承接通用查询，写清须由共享状态保留的职责。每张列表只由一处驱动查询，不能并挂两套加载流程。
 - `Tabs` 传 `lazy` 后未激活页签不渲染（`children` 提供 `isActivated(key)`），`onactivate(key)` 首次激活触发一次；配合 `ui.createCrudController(crud, { autoLoad: false })` 在页签首次可见时才 `load()`。
-## Toast 反馈
 
-应用从轻量 `@h-ai/ui/toast` 导入 `ui`，根布局只挂载一次 `ToastContainer` 或复用它的 `MessageContainer`。即时操作结果用 `ui.notifySuccess`、`ui.notifyError`、`ui.notifyInfo` 或 `ui.notifyWarning`。字段旁保留错误标记、读屏关联和恢复动作，持续性的 info/success 可用 Alert。
-
-Toast 默认右下角，FIFO 队列逐条展示并从展示时计时。默认 3 秒，notifyError 和 notifyWarning 默认 5 秒。`ui.toast.add` 支持六个位置，`duration: 0` 需手动关闭。悬停、聚焦或展开时暂停。验证 F8 聚焦或返回、Escape 关闭后焦点恢复，包含从 Modal 触发的提示。
-
-向 `ui.notifyError` 传原始错误对象或安全本地化文案。包装领域错误时用 Error 的 cause 保留关联，普通 Error 和 5xx 仍使用兜底。有效 traceId 在排查图标展开后查看和复制。响应式提示用 `ui.useToastFeedback` 去重，同一来源更新或清空时替换或移除旧通知。
+提示位置、队列及错误恢复见 [操作与提示](interaction.md)。
 
 ## Design Token 系统
 
@@ -667,13 +725,32 @@ typescript, javascript, python, java, go, rust, c, cpp, csharp, ruby, php, swift
 }
 ```
 
+## 页面布局与分栏
+
+在[布局模板](https://framework.hai-infra.com/ui/layouts/)切换六种页面，按应用已有路由和权限替换 Svelte 5 Snippet。使用 [UI 组件](https://framework.hai-infra.com/ui/)试参数、查看事件、默认值和完整配置。演示数据与本地回调只用于预览。
+
+| 任务 | 组合与扩展点 |
+| --- | --- |
+| 登录、注册、找回与重置密码 | `AuthPanel` 使用现有 config 和 actions。自定义外壳用 `AuthShell` 包裹 embedded 面板，按需替换 brand、children、footer。 |
+| 后台与多栏工作区 | [后台布局](https://framework.hai-infra.com/ui/layouts/#admin)用两层 `SplitPane` 依次放一级菜单、二级菜单和 `WorkspaceLayout`。已有菜单收起按钮时，两层均设为 `handlePosition="hidden"`，保留调宽功能。没有可访问的子项时省略内层 `first`。窄屏将两级导航放入同一 `Drawer`。leading、actions、footer 可省略。 |
+| 分区设置 | `SettingsLayout` 使用 sections、active、onselect 或替换 navigation，表单放 children，操作放 headerActions。 |
+| 手机 App | `PageLayout mobile` 配合移动样式、AppBar、SafeArea 和 BottomNav。详情页提供返回入口，按路由省略底栏。 |
+| 列表详情 | `MasterDetail` 替换 list、detail 和 empty，通过 bind:active 切换窄屏视图。 |
+| 门户 | `PageLayout` 以 header、children、footer 组合页面，正文按需嵌入分栏。 |
+
+`SplitPane` 可嵌套。首栏默认占可用宽度的 32%，或用 `bind:width` 指定像素。`minFirst`、`minSecond` 限制两栏宽度。`bind:collapsed` 取 `none`、`first`、`second`，隐藏后内容仍挂载。容器低于 breakpoint（默认 680px）或放不下两栏时改用 compact 的 stack、first、second 或 inline。inline 适合由宿主管理移动抽屉。拖动和方向键调整，Home/End 到边界，双击重置。宽度不自动持久化。
+
+`SplitPane`、`MasterDetail`、`SettingsLayout` 和分栏模式的 `AuthShell` 共用两个选项。用 `handlePosition` 选择 `top`、`center`、`bottom` 或 `hidden`。分栏模式的 `AuthShell` 默认隐藏手柄，其他三种组件默认居中。隐藏手柄时仍能调宽，已收起的栏保留一个恢复箭头。`resizable` 默认为 `true`，设为 `false` 后停止拖动调宽、键盘调宽和双击复位，仍可收起两栏中的任意一栏，窄屏布局不变。
+
 ## 配置驱动认证页面
 
 密码登录只接收 identifier/password；AuthPanel 将 LoginForm 的 username 映射为 identifier。会话期限来自服务端 session.maxAge/refreshTokenMaxAge，不增加未实现的登录偏好字段或持久会话选择框。
 
 配置同时提供协议 Markdown 正文和 URL 时，弹窗先显示正文，链接提供另一个查看入口。使用安全 MarkdownRenderer，关闭原始 HTML、脚本和代码复制。仅有 URL 时使用隔离 iframe。协议字段可从安装版本的公开 IAM 配置或已交付的 `hai-iam` 核对。
 
-AuthPanel 直接接收 IAM 白名单配置和 actions，内置登录（密码/LDAP/邮件/短信）、注册、找回、重置及协议展示。使用 `config.ui` 配置卡片/分栏、标题、品牌、Logo 和配图。`LoginForm` 提供 methods、onsendotp、otpLength、resendInterval；密码表单接受 passwordPolicy。组件只渲染与交互，网络和 Token 存储通过 actions 注入。认证提示复用 `ui.authErrorMessage`，状态层从 `@h-ai/ui/i18n` 导入。登录凭据错误、安全错误码和服务端校时走内置映射。自定义业务提示先转为安全本地化文案。
+AuthPanel 直接接收 IAM 白名单配置和 actions，内置登录（密码/LDAP/OAuth2/邮件/短信）、注册、找回、重置及协议展示。使用 `config.ui` 配置卡片/分栏、标题、品牌、Logo 和配图。`LoginForm` 提供 methods、onsendotp、otpLength、resendInterval；密码表单接受 passwordPolicy。组件只渲染与交互，网络和 Token 存储通过 actions 注入。认证提示复用 `ui.authErrorMessage`，状态层从 `@h-ai/ui/i18n` 导入。账号不存在、密码错误和账号停用共用提示。其他安全错误码和服务端校时走内置映射。自定义业务提示先转为安全本地化文案。
+
+`AuthPanel` 根据 `config.externalProviders` 显示 LDAP 目录和 OAuth2 按钮。回调地址指向同源登录页。仅启用 OAuth2 时同时提供 `startOAuth2` 和 `loginWithOAuth2`，由面板显示失败提示。收到 `bindingRequired` 时通过 `bindExternal` 验证本地密码，取消后清空表单，绑定完成前不触发 `onauthenticated`。个人中心将 `requireOldPassword` 设为 `!user.localPasswordPending`，由服务端验证首次设密资格。
 
 开启 `config.captcha.enabled` 时保留标准认证 actions 的 `createCaptcha` 和提交字段，取消或卸载时结束当次鉴别。会话失效用 `ui.createSessionRecovery` 与 `SessionRecoveryDialog`，按原身份恢复并使用请求级回调。敏感操作用 `ui.createSensitiveActions` 与 `ReauthenticationDialog`，取消时不发业务请求，一次性证明仅用于本次请求，服务端仍核对权限与用途。
 
@@ -704,7 +781,7 @@ AuthPanel 在 SSR 阶段禁用原生表单控件，客户端挂载并绑定事�
 
 1. **Svelte 5 Runes**：使用 `$state`、`$derived`、`$effect`
 2. **Snippet 插槽**：使用 `{#snippet name()}...{/snippet}` 语法
-3. **自动导入例外**：`toast`、类型导入与 `Range` 必须显式 `import`；其余公开 Svelte 组件可自动导入
+3. 自动导入只处理支持的模板组件。配置和例外见[使用边界](#使用边界)。
 4. **Combobox 统一单选/多选**：`MultiSelect` 已删除
 5. **移动端样式**：务必引入 `design-tokens.css` + `mobile.css`，使用 SafeArea 包裹原生 App 页面
 6. **`@source` 必须配置**：未配置则 TailwindCSS 无法扫描 `@h-ai/ui` 组件中的 class，样式会丢失
@@ -722,8 +799,8 @@ AuthPanel 在 SSR 阶段禁用原生表单控件，客户端挂载并绑定事�
 | `@h-ai/ui/theme`           | 轻量主题元数据与工具，不经过组件根入口 |
 | `@h-ai/ui/i18n`            | 轻量语言工具，供状态层使用，不加载组件或引导 CSS |
 | `@h-ai/ui/auto-import`     | Svelte 预处理器：组件自动导入          |
-| `@h-ai/ui/components/primitives/index` 等明确 barrel | 仅 package.exports 列出的组件目录；组件默认导出经 barrel 转发 |
-| `@h-ai/ui/components/primitives/index` | 公开原子组件目录入口，如 Button/Input |
+| `@h-ai/ui/toast` | 通过 `ui` 发送或撤销通知 |
+| `@h-ai/ui/components/primitives/index` | 按名称导入 Button、Input 等原子组件，其他组件路径以包的 `exports` 为准 |
 | `@h-ai/ui/components/scenes/code/index` | `CodeWorkspace` 与代码工作区接入类型 |
 | `@h-ai/ui/styles/global.css`       | 全局基础样式（重置/滚动条/焦点）       |
 | `@h-ai/ui/styles/theme.css`        | Tailwind v4 `@theme` Token            |
@@ -738,6 +815,10 @@ AuthPanel 在 SSR 阶段禁用原生表单控件，客户端挂载并绑定事�
 - `hai-api-client`：客户端数据获取
 
 ## 表单布局与错误提示
+
+`Form`、`FormLayout` 和 `FormField` 可设 `errorDisplay="inline"`，字段配置优先，默认 `toast`。CRUD 的 `form.errorDisplay` 同样适用。普通提示沿用根布局统一位置，默认右下角。产品有特殊要求时统一调整根容器。长表单放入 `Drawer` 正文，`footer` 内的提交按钮通过 `form` 属性关联表单 ID，外层已有安全区时设 `safeArea={false}`。
+
+`FormField.name` 提供内部 UI 控件的默认提交名，控件自身的 `name` 优先。原生输入元素需直接指定 `name`。`Radio`、`Rating` 提交选中的值，禁用的 `CronExpressionBuilder` 不参与提交。将 `TagInput` 放在 `<FormField name="tags">` 内，用 `new FormData(form).getAll('tags')` 读取已确认的标签，草稿不参与提交。
 
 数据新增/修改统一使用 `Form`（托管提交）或原生 `<form>` + `FormLayout`，不要在应用复制字段 grid。两者支持 `columns={1 | 2}`、`labelPosition='top' | 'left'`、`labelWidth`；默认单列/标签在上，窄容器自动收拢。`FormField.colSpan='auto'` 自动让多行文本、上传和多选占两列，`1` / `2` 可覆盖；自定义宽控件标注 `data-form-wide`。已有控件 ID 或原生控件给 FormField 配 `for`，避免重复或失效的标签。
 
@@ -776,3 +857,9 @@ IAM 表单、AuthPanel、UserProfile、FeedbackModal 直接接收同组参数；
 新页面/较大改版由 [hai-ui-design](../hai-ui-design/SKILL.md) 记录任务、信息结构、状态与组件映射；本参考负责公开用法；[hai-ui-review](../hai-ui-review/SKILL.md) 查看真实页面。theme.css 已引入 design-tokens.css；--hai-focus-color 缺省跟随主题 primary。
 
 Tabs 提供单一 Tab 入口、方向键/Home/End、跳过禁用项和 children 内容关联。DataTable 提供 aria-sort、aria-busy、加载文字及行键盘激活。Pagination 导航与输入名称走 UI i18n，外部 page 同步跳页草稿，触摸设备扩大按钮。TableToolbar 与 CrudFilterBar 共用原生查询表单，查询/重置常驻，展开条件遵循文档焦点顺序，视图按钮带 aria-pressed。查询或 Enter 提交搜索及全部筛选值，编辑草稿和折叠保留输入。分页与排序沿用上次已提交的条件，重置时重新查第一页。应用实现实际的数据和视图更新。Empty/Alert 可容纳长内容与恢复操作；全局样式响应减少动态效果。
+
+### 默认交互验收
+
+- Card 的圆角、字号与阴影由 --hai-radius-lg、--hai-font-size-md 和 --hai-shadow-sm 控制。检查计算样式和主题切换，显式传入的 Modal radius 优先。
+- ActionSheet 和 InfiniteScroll 省略可选文案时跟随当前语言。切换语言后再次核对，再验证显式覆盖。无滚动条时仍可手动加载，失败后可重试。
+- CrudPage 对同步导航器调用 refresh。返回 Promise 的宿主路由自行加载，取消导航时保留当前结果。排序、换页沿用已提交条件并保留搜索草稿。

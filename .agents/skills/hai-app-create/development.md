@@ -2,7 +2,7 @@
 
 README 编辑先读章节，把功能说明与示例合并到对应章节；新增功能章节放在开发测试之前，不能机械堆到许可证上方。许可证只能保留一节且位于最后，正文只放声明或链接，禁止在其后追加功能段落。已有中英日版本同步内容和章节位置，模板文档同步核对；交付前通读顺序并执行项目已有的文档门禁。
 
-日常新增、修改和修复功能时读取本文件；专项模块 API 只读取下表匹配的 skill。这里的“应用尽用”是让每项真实需求优先使用适用框架能力，并检查已有 feature、配置和扩展点；不要求所有项目安装或启用全部模块。
+日常新增、修改和修复功能时读取本文件。执行[框架能力应用尽用](framework-reuse.md)，按下表选择需要核对的模块和公开入口。
 
 ## 需求与模板的关系
 
@@ -16,6 +16,7 @@ README 编辑先读章节，把功能说明与示例合并到对应章节；新�
 
 - 读取当前 `AGENTS.md`、README、`package.json`、lockfile、初始化入口和已有相似功能；用 `rg` 查实现、引用、测试。保留已有改动，沿用项目分层、命名、ESLint、i18n 与测试入口。
 - 确认架构：SvelteKit 使用 `kit` 和文件路由；API workspace 使用 contract/service；fullstack 使用 contract/serv/shared 与所选前端；Vite SPA/原生端通过 typed API 客户端调用服务。不要把服务端目录、DB、密钥或 Node 初始化复制到浏览器。
+- admin 仪表盘的 MetricCard 使用占位值，接入真实指标时标明口径与时间。fullstack 在 shared 的 ManagementStore 维护用户和审计查询，所选前端共用页面。修改排序字段时同步表头、首次查询前的字段白名单、服务端契约和重置行为。各端仅在当前来源记住偏好。
 - 独立 mobile 模板选择 IAM/crypto 时包含前端 crypto，默认启用 typed client 加密 transport；无 crypto 的客户端保留明确的明文 API 模式。只有匹配的明文服务才设置 `PUBLIC_API_TRANSPORT=off`；`PUBLIC_API_KEY_EXCHANGE_PATH` 只覆盖公开绝对协商路径。握手失败不降级，关闭时先销毁 client transport，再关闭自身初始化的 crypto；服务端 ring 私钥不进入客户端。
 - 从所属 workspace 的依赖与 lockfile 确认 `@h-ai/*` 实际解析版本和 npm/local 模式。模板 skill 提供导航，**当前安装包的 `package.json.exports`、公开 `.d.ts` 与随包文档决定可用 API**；本地框架源码只在版本匹配或显式联调时作实现证据。
 - 若 skill 与安装版本不符，以公开类型和实际行为核验。先使用已支持能力；任务要求升级时按 [hai-framework-sync](../hai-framework-sync/SKILL.md) 发现目标、比较差异并完成迁移验证。不能直接复制未发布源码的 API，也不能为绕过差异添加虚构兼容层。
@@ -50,7 +51,33 @@ admin、website、h5 和 Fullstack Web 在入口 HTML 加载 `_hai/browser-check
 
 YAML 使用 `${HAI_DB_TYPE:sqlite}` 等显式引用，冒号后是未配置时的本地默认值。应用仍通过 `core.config.validate(name, ModuleConfigSchema)` 和模块初始化校验类型、枚举、范围和必填项；插值本身不能代替校验。只开启实际使用的模块，未启用模块的整份 YAML 保留注释。
 
-生产禁止使用进程内或节点本地状态。CLI 的 `.env.prod` 按已启用模块选择 PostgreSQL（保留明确选择的 MySQL）、Redis、S3、Qdrant，默认 Compose DNS 为 `db/cache/storage/vecdb`，容器外运行用私有环境覆盖连接地址。必须私有注入密码、S3/模型凭据及受保护 Qdrant 的 API Key。AI 硬依赖 reldb+vecdb，按数据库→向量库→AI 初始化，失败逆序释放并检查关闭结果，清理失败保留重试义务。生产 Reach 必须私有注入真实 `HAI_REACH_PROVIDERS` JSON；公共空数组有意拒绝启动，不能沿用 console。`hai add ai` 补包与配置，但现有业务入口仍须接入相同生命周期。
+需要跨节点共享的生产业务状态必须使用共享后端。CLI 的 `.env.prod` 按已启用模块选择 PostgreSQL（保留明确选择的 MySQL）、Redis、S3、Qdrant，默认 Compose DNS 为 `db/cache/storage/vecdb`，容器外运行用私有环境覆盖连接地址。必须私有注入密码、S3/模型凭据及受保护 Qdrant 的 API Key。生产 Reach 必须私有注入真实 `HAI_REACH_PROVIDERS` JSON；公共空数组有意拒绝启动，不能沿用 console。
+
+`hai add ai` 补齐包和配置，业务入口仍负责初始化。按[AI 存储与启动示例](#ai-存储与启动示例)选择依赖。CLI 默认持久化方案按关系库、向量库、AI 的顺序启动，生产使用 PostgreSQL/MySQL 和网络向量库。若应用已向 `ai.init(config, { storeProvider })` 注入符合共享状态、存储时钟和原子操作要求的 Store，则按该 Provider 的真实依赖准备。开发或显式测试可用临时 Store，生产不能回退到本机存储。启动失败时反序释放并检查关闭结果，清理失败时保留重试责任。
+
+#### AI 存储与启动示例
+
+下例把 AI 接入宿主的 `core.module.createRuntime`。`dbStep` 和 `vectorStep` 是宿主已定义的启动及关闭步骤。按实际方案选一条路径，已由外层启动的依赖不要重复登记。注入的 Provider 所需的其他依赖由宿主先准备。仅开发或显式测试在没有已初始化的两种库时选择临时存储，框架在生产环境会拒绝本地状态。
+
+```ts
+import { ai, type AIConfigInput, type AIStoreProvider } from '@h-ai/ai'
+import { core } from '@h-ai/core'
+
+type StorePlan = 'database' | 'development' | { storeProvider: AIStoreProvider }
+
+function createAiRuntime(config: AIConfigInput, plan: StorePlan) {
+  return core.module.createRuntime([
+    ...(plan === 'database' ? [dbStep, vectorStep] : []),
+    {
+      name: 'ai',
+      start: () => ai.init(config, typeof plan === 'object' ? plan : undefined),
+      close: () => ai.close(),
+    },
+  ])
+}
+```
+
+宿主调用 `await runtime.start()` 后先判断 `success`，退出时在 `finally` 中等待 `runtime.close()` 并检查结果。`development` 省略启动依赖，若两个库都已就绪，框架仍优先采用数据库。
 
 #### 命名和类型
 
@@ -84,6 +111,12 @@ SDK 的 SvelteKit SSR 在 HTTP/HTTPS 下均通过独立 gateway，后端不公�
 本地构建后 Node SSR 业务 E2E 使用独立的 loopback HTTP 代理，Node 启动前设置 `PROTOCOL_HEADER=x-forwarded-proto`、`HOST_HEADER=x-forwarded-host`。代理移除来访转发头，校验对外 Host 并重建协议和 Host 头，后端仅绑定 loopback；正式 HTTPS 入口由可信代理终止 TLS。测试仍执行应用原有公开构建、启动脚本，正常加载 dotenv 并保留 CSRF 检查；普通 `pnpm dev` 基线仍直接运行开发服务器。代理是本轮测试资源，与部署 gateway 使用相同的来源推导机制。
 
 Fullstack 的环境文件在工程根；service 脚本通过 `../../.env*` 加载，Web/App/Desktop 的 Vite 自动 dotenv 加载关闭（`envDir: false`），开发和预览由 `core.config.loadEnvFiles` 从工程根读取，构建不读取部署环境文件。API workspace 的环境文件在 `apps/<name>-serv/`。独立应用在各自根目录加载。静态 Web 通过 `runtime-config.js` 获取公开地址，部署环境覆盖无需重建镜像；原生包在复制静态资源前配置该入口。修改编译进客户端的默认值时仍需重新构建；fullstack 的公开应用元数据由 service `app.info` 返回。
+
+#### 核对实际生效值
+
+1. 从实际启动命令找到工作目录、模式、环境文件和 YAML。多包工程的服务端配置目录与环境文件可能分开。区分示例建议值、模板已写入的值、字段默认值和部署必填值。注明单位、取值范围、启用条件以及重启或重新构建的时机。
+2. 在隔离副本里先只加载公共配置，再加入场景所需的测试值。分别试省略、空字符串和显式覆盖。例如模型服务地址留空会覆盖 YAML 的合法回退地址。核实只提供必要字段能否启用，指定自定义地址时是否真正采用它。核对字段和值的来源，日志只记录变量名和校验结论。
+3. 对有整体默认值的对象试一次只填子项，检查其余必填字段是否仍存在。数组先提供完整列表再修改已有索引。涉及配置更新时，让运行中的消费者再读一次，确认更新确实到达，校验失败后原状态符合约定。默认启动验收仍走[真实启动流程](../hai-app-tests/validation.md#验证命令与测试是否生效)。
 
 #### 迁移已有项目
 
@@ -169,7 +202,7 @@ CLI 用户消息通过现有中英日字典输出。初始语言按非空的 `HA
 
 应用元信息只有一份配置来源：名称、版本、环境、默认语言与日志设置来自 `_core.yml`，使用 `core.config` 与 `core.logger`；Node 启动时不通过固定 `logging` 覆盖 YAML。SvelteKit 服务端 layout 和 fullstack `app.info` 仅公开必要元信息，不能下发整个 core 或模块配置。独立 Vite 客户端经 Node/core 加载 YAML 默认值，Web 部署通过 `runtime-config.js` 应用公开白名单覆盖；只修改部署覆盖无需重建，修改构建默认值则须重新构建。环境覆盖使用 `HAI_CORE_NAME`、`HAI_CORE_VERSION`、`HAI_CORE_ENV`、`HAI_CORE_LOGGING_LEVEL` 等既有规则；容器明确配置生产环境，不能用另一个状态来源代替 `core.env`。
 
-开发前，对本次涉及的需求简述“需求 → 现有应用实现/框架能力 → 已安装版本与公开契约依据 → 最小业务补充/修改位置 → 成功、权限与失败验收”。简单任务可用几句话；跨模块任务用表格。查找顺序：已有应用实现 → 框架公开能力和配置 → 最小业务补充。
+按[匹配表](framework-reuse.md#开发前逐项匹配)从已有调用追到框架能力和公开扩展点。服务端同时核对[契约、过程和业务边界](framework-reuse.md#服务端选择顺序)。以下推荐入口须与项目实际版本相符。
 
 下表技能名用于能力导航；先确认 `.agents/skills/<name>/SKILL.md` 存在再读取。CLI 按应用类型/已选模块交付技能，缺目录不代表框架没有该能力：继续查已安装包的公开 exports/types；确需补充模块/技能时按当前 CLI 帮助和项目依赖策略处理，不能跳过需求匹配或猜测不存在的 API。
 
@@ -183,27 +216,32 @@ CLI 用户消息通过现有中英日字典输出。初始语言按非空的 `HA
 | 共享输入输出和 HTTP contract | `hai-api-contract` | 扩展已有 contract 与 schema，不维护第二份业务路径 |
 | API 运行时、内置 feature、route guard | `hai-serv` | 先检查内置 procedures/features 与 route auth/permission；不另写平行服务器 |
 | 浏览器/原生 API、刷新会话 | `hai-api-client` | 已支持接口复用 typed client、认证与 transport；额外 fetch/刷新封装需有缺口依据 |
-| 页面、表单、表格、弹窗、移动 UI | `hai-ui` | 按实际导出选择场景/组合/原子组件；应用补业务交互 |
+| 页面、表单、表格、弹窗、移动 UI | `hai-ui` | 先核对完整场景和扩展点。管理列表检查 CrudPage、配套控制器和 CrudEditPanel，应用只补业务交互 |
 | 文件上传、下载、元数据、预签名 URL | `hai-storage` | 检查已有 storage feature；大文件用流式读写，checksum 按实际字节计算，ifNoneMatch 拒覆盖；资源授权、大小/类型/路径限制不可省略 |
 | 加密、签名、哈希 | `hai-crypto` | 复用公开 API 与密钥配置，不自创加密或硬编码密钥 |
 | LLM、流式、Embedding、RAG、Agent/MCP | `hai-ai` | 先检查内置能力与 provider 配置，再补应用编排 |
+| 工具定义、持久任务和回执 | `hai-tools` | `@h-ai/tools` 和 `@h-ai/tools-runner` 复用同一指南，按任务是否需要持久执行选择入口 |
 | 文本清洗、分块、管线 | `hai-datapipe` | 纯函数无生命周期；分块不代表已经生成向量 |
 | 向量集合与检索 | `hai-vecdb` | 后端、维度与过滤条件使用实际契约 |
 | 邮件/短信/通知触达 | `hai-reach` | 模板已绑定 provider 时只传 template/to/vars；直接发送才指定 provider；投递状态不等于 HTTP 成功 |
 | 支付、订单、订阅、回调 | `hai-payment` | 验签、金额/订单绑定、幂等与状态迁移仍需业务验收 |
-| 操作审计 | `hai-audit` | 复用审计记录/查询与 PaginatedResult 元数据；应用决定脱敏、保留期及失败策略 |
+| 反馈提交、个人记录与后台处理 | `hai-feedback` | 区分 listMine 和 list，沿用首帖搜索、提交时间过滤和会话组件。应用确定访问范围和处理权限 |
+| 操作审计 | `hai-audit` | 复用审计记录、list 和 countByOutcome，列表与统计传相同筛选。应用负责授权范围、脱敏、保留期及失败策略 |
+| 第三方服务凭证 | `hai-credential` | 列表用 credential.list，使用时按目标与用途调用 credential.use。业务只保存引用并校验访问权 |
 | cron、持久任务、重试、手工触发 | `hai-scheduler` | 复用任务模型；明确取消、幂等、共享锁及可信代码边界 |
 | 原生设备与安全 token 存储 | `hai-capacitor` | 仅在适用平台启用；桌面/小程序依当前项目适配 |
 
-已有能力满足需求时使用它；已导入模块但仍手写其已有认证、缓存、上传、分页或 UI 功能，需要修正。确有缺口时记录缺失的具体能力、当前版本和最小补充方案，按需求增加依赖或应用代码；不为凑模块覆盖率增加服务和抽象。
+确有[公共缺口](framework-reuse.md#公共缺口)时按版本记录并反馈。业务专属扩展说明作用范围，不能用应用代码长期代替框架查询或其他通用能力。
 
-独立 fullstack 默认后台的 Web/App/Desktop 共用管理组件、状态与 typed client。通过 `@h-ai/serv` 的 `serv.createIamProcedures` 选用与 contract 一致的默认 procedures，业务需要时可覆写相应路由。主题的 DOM 更新和安全缓存使用 `@h-ai/ui/theme`（`ui.applyTheme` / `ui.getSavedTheme`），应用保留响应式状态与已编译主题白名单。初始 admin/user、管理员自我保护、头像限额、分页和审计策略都是应用示例，可按需求替换，实际权限、资源范围和写入一致性按目标业务落实。
+独立 Fullstack 默认后台的 Web/App/Desktop 共用管理组件、状态与 typed client。通过 `@h-ai/serv` 的 `serv.createIamProcedures` 选用与 contract 一致的默认 procedures，仅按业务差异覆写相应路由。主题的 DOM 更新和安全缓存使用 `@h-ai/ui/theme`（`ui.applyTheme` / `ui.getSavedTheme`），应用保留响应式状态与已编译主题白名单。按[模板继承](framework-reuse.md#模板继承)核对初始职责账号、管理员自我保护、审计等适用流程，调整策略时保留相应权限和写入一致性验收。
 
-Fullstack 创建时在根 `.env.dev.local/.env.test.local/.env.prod.local` 分别写入独立随机 `HAI_ADMIN_DEFAULT_PASSWORD`，文件不提交 Git，克隆后通过受保护配置共享，`.env.example` 保留空占位。`dev` / `start` 自动读取；已有用户不重设密码。启动边界保留模块错误的具体说明与错误码，失败后反序清理。不能把环境凭据复制到前端配置、日志、源码或镜像。
+Fullstack 创建时为 `admin`、`audit_admin`、`config_admin` 和 `business_operator` 分别生成初始密码，按模式独立写入根目录的 `.env.dev.local`、`.env.test.local` 和 `.env.prod.local`。变量名和用例所需角色见[登录验证规则](../hai-app-tests/validation.md#4-先定向回归再扩大验收)。私有文件不提交 Git，克隆后通过受保护配置共享，`.env.example` 保留空占位。`dev` / `start` 自动读取；已有用户不重设密码。启动边界保留模块错误的具体说明与错误码，失败后反序清理。不能把环境凭据复制到前端配置、日志、源码或镜像。
 
 ## 落实契约与安全边界
 
 沿现有服务层按顺序落实 schema → 当前授权与操作权限 → 从资源 ID 查所有者/范围 → 需要时核验对应操作凭据 → 存储/通知等副作用 → HaiResult 与审计。框架身份授权不能替代业务资源范围，数据库实体/存储 key 不交给客户端决定。文件失败、checksum 不匹配、不可覆盖冲突及通知失败/延迟分别向调用方反馈，并按业务一致性要求事务回滚或补偿；不能静默返回成功。
+
+服务端进程的 `NODE_ENV` 或 `HAI_CORE_ENV` 任一为 `production` 时，登录 Cookie 启用 `Secure`，对外使用 HTTPS。共享后端和限流存储按 `core.module.requiresSharedState(process.env)` 判断。只有这里允许 `HAI_E2E=1` 或 `HAI_E2E_MOCK=1` 放宽共享要求，测试开关不改变 Cookie 安全属性。生产部署清除测试开关。
 
 按本次真实输入、资源和副作用选取下面检查，并把适用项变成可观察验收。不能用“已遵循安全规范”或 lint 通过替代行为证据。
 

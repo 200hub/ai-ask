@@ -149,7 +149,10 @@ export class CloudService {
       await client.auth.clear()
       throw error
     })
-    const { user } = getData(response)
+    const data = getData(response)
+    if ('bindingRequired' in data)
+      throw new AppError('desktopNotes.auth.bindingRequired')
+    const { user } = data
     return { userId: user.id, email: user.email ?? email }
   }
 

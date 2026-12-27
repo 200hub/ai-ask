@@ -69,7 +69,20 @@ IAM 管理二次认证和密码重置的一次性凭据。密码重置邮件由 
 
 ## 数据库与缓存
 
-开发和测试使用新的 SQLite 文件与内存缓存，生产使用全新的 PostgreSQL 数据库与 Redis 缓存。
+开发和测试使用 SQLite 与内存缓存，生产使用 PostgreSQL 与 Redis。PostgreSQL 连接池默认最多允许 1000 个请求排队，单条语句执行超时为 60 秒，等锁超时为 10 秒。
+
+<a id="iam-rc1"></a>
+
+### 从 Hai beta.42 升级自建 IAM
+
+仅适用于自建服务。空库由框架建表。Supabase 和本机便签文件无需处理。自建服务默认使用密码登录，原来的 `login.ldap: false` 已由空的 `externalProviders` 取代。桌面和 Android 收到待绑定结果时会提示联系管理员，保持未登录状态。
+
+旧版账号表缺少 `local_password_pending` 时，服务会在 IAM 初始化时报错 `hai:reldb:020`。服务启动不会自动补列。保留旧账号时按以下顺序操作。
+
+1. 停止所有旧服务和写入任务，备份数据库与匹配的 Redis 状态。SQLite 使用完整备份，包含尚未写回主文件的 WAL 数据。先在副本上演练。若启用了休眠扫描，确认历史账号时间已按 UTC 解释或完成时区转换。
+2. SQLite 用 `PRAGMA table_info(hai_iam_users);` 检查列名。PostgreSQL 在应用所用 schema 中用 `\d hai_iam_users` 检查。仅在表已存在且缺列时，执行对应的 [SQLite 脚本](migrations/iam-rc1.sqlite.sql) 或 [PostgreSQL 脚本](migrations/iam-rc1.postgresql.sql)。SQLite 脚本只运行一次。原密码账号的新增字段默认为假，原密码继续有效。
+3. 启动新版服务，让 IAM 创建管理状态、外部身份和认证提供方表。确认 `/health`、`/ready` 返回 200，用原账号登录，核对便签、平台配置和同步写入后再恢复流量。不要同时运行新旧节点。
+4. 若需回退，先停写并保留升级后新增的数据供核对，再恢复同一时点的数据库及缓存备份、旧代码、配置与锁文件，执行 `pnpm install --frozen-lockfile` 和 `pnpm build` 后启动旧服务。恢复备份不会自动包含升级后的写入。
 
 ### 生产首次启动
 
@@ -85,7 +98,7 @@ node ./node_modules/@h-ai/iam/dist/read-cache-maintenance.js --cache private-cac
 node ./node_modules/@h-ai/iam/dist/read-cache-maintenance.js --cache private-cache.json --apply --expect-epoch missing --writers-drained
 ```
 
-确认返回 `success: true`、新 `epoch` 和 `writers: 0` 后启动服务。标记缺失或无效时，IAM 读取回源数据库，受保护的写入会失败。恢复已有标记时，先停止相关写入口与后台任务，在数据库主库确认事务均已结束，再以预检返回的代次执行维护。参见 [Hai IAM 读缓存恢复说明](https://github.com/hai-series/hai-framework/blob/v1.0.0-beta.42/docs/usage/data/iam.md#iam-read-cache-recovery)。
+确认返回 `success: true`、新 `epoch` 和 `writers: 0` 后启动服务。标记缺失或无效时，IAM 读取回源数据库，受保护的写入会失败。恢复已有标记时，先停止相关写入口与后台任务，在数据库主库确认事务均已结束，再以预检返回的代次执行维护。参见 [Hai IAM 读缓存恢复说明](https://github.com/hai-series/hai-framework/blob/v1.0.0-rc.1/docs/usage/data/iam.md#iam-read-cache-recovery)。
 
 ## 验证
 

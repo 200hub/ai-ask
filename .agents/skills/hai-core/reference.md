@@ -168,11 +168,13 @@ feature:
 
 每个入口是应用发布的受信任 Worker 脚本。Node 传入 `new URL('./job-worker.mjs', import.meta.url)`。Vite 浏览器使用 `() => new Worker(new URL('./job-worker.js', import.meta.url), { type: 'module' })`。
 
-- `core.worker.createPool<Input, Output>(entry, { maxWorkers, maxQueuedJobs, idleTimeoutMs? })` 按需起线程。每个线程收到一个任务后回复一次。等待队列满、池关闭、线程或消息失败分别返回通用的限流、未初始化、内部错误。对 `pool.run(input)` 检查 `success`，在所有者关闭时等待 `pool.close()`。
+- `core.worker.createPool<Input, Output>(entry, { maxWorkers, maxQueuedJobs, idleTimeoutMs? })` 按需起线程。每个线程收到一个任务后回复一次。等待队列满、池关闭、线程或消息失败分别返回通用的限流、未初始化、内部错误。对 `pool.run(input)` 检查 `success`，在所有者关闭时等待 `pool.close()`。终止失败时，按告警的 `stage` 和 `failedCount` 核对未回收线程，重复关闭只重试未退出的线程。
 - `core.worker.start<Input, Output>(entry, options?)` 建立独占线程。用 `postMessage()` 发送、`onMessage()` 订阅并取得退订函数、`exited` 观察退出、`terminate()` 等待关闭。Node 选项支持 `workerData` 和 `execArgv`。状态协调和事务协议由调用模块管理。
 - 消息使用结构化克隆。转移列表交出缓冲区所有权，Node 接收 ArrayBuffer，浏览器还可转移 ImageBitmap 等对象。传递业务操作所需的最小输入。
 
 ### 日志 — `core.logger`
+
+默认规则会遮蔽结构化字段、URL 参数和带标签文本中的会话 ID、访问密钥及 S3 签名凭据，包括 `sessionId`、`accessKeyId`、`secretAccessKey`、`X-Amz-Signature` 和 `X-Amz-Credential`。未标注的秘密值应通过 `sanitizeText` 的 `secretValues` 传入。
 
 `core.logger` 既是默认 Logger 实例，也是日志管理的统一入口。
 
@@ -402,7 +404,7 @@ core.array.intersection([1, 2], [2, 3]) // [2]
 
 `delay` / `withTimeout` / `retry` / `parallel` / `serial` / `debounce` / `throttle`
 
-超时不取消底层任务；重试只处理抛错/reject，不识别失败 HaiResult。当前 `maxRetries` 按总尝试次数计算，至少执行一次。`parallel` 验证并发参数为大于 0 的安全整数，非法值拒绝为 RangeError，任何任务均不执行；正常结果按输入顺序返回。debounce/throttle 保留传入回调的参数类型。
+超时不取消底层任务；重试只处理抛错/reject，不识别失败 HaiResult。`maxRetries` 为非负安全整数，按总尝试次数计算，0 仍调用一次。非法次数在调用前拒绝为 `RangeError`。`parallel` 验证并发参数为大于 0 的安全整数，非法值拒绝为 RangeError，任何任务均不执行；正常结果按输入顺序返回。debounce/throttle 保留传入回调的参数类型。
 
 ```typescript
 // 等待 1000 毫秒，Promise 完成时无返回数据。
@@ -539,7 +541,7 @@ if (!result.success) {
 
 ### 服务端初始化（SvelteKit hooks.server.ts）
 
-在应用已有的 init.ts 中执行 core.init({ configDir: './config', configSchemas })，configSchemas 登记所用模块的公开 Schema，再校验配置并初始化依赖模块；hooks.server.ts 等待该启动流程完成后接入 kit.createHandle。完整依赖顺序与失败清理见 [hai-build](../hai-build/SKILL.md)。不要在一个文件里同时 import 和声明同名 initModules。
+在应用已有的 init.ts 中执行 core.init({ configDir: './config', configSchemas })，configSchemas 登记所用模块的公开 Schema，再校验配置并初始化依赖模块；hooks.server.ts 等待该启动流程完成后接入 kit.createHandle。完整依赖顺序与失败清理见[应用初始化顺序](../hai-app-create/reference.md#初始化顺序)。不要在一个文件里同时 import 和声明同名 initModules。
 
 ### 配置校验最佳实践
 
@@ -564,7 +566,7 @@ const config = result.data // 类型安全
 
 ## 相关 Skills
 
-- `hai-build`：项目整体架构与技能导航
+- [按需求选择能力和技能](../hai-app-create/development.md#将需求映射到现有能力)
 - `hai-kit`：SvelteKit 集成层（Handle/Guard/Middleware）
 - `hai-reldb` / `hai-cache` / `hai-iam`：使用 core.config 读取配置的下游模块
 
