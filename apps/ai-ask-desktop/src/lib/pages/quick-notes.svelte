@@ -19,17 +19,19 @@
   const win = getCurrentWebviewWindow()
   const systemTheme = matchMedia('(prefers-color-scheme: dark)')
   let theme: QuickNotesScope['theme'] = 'system'
-  let editor: { flush: () => Promise<void>, focusEditor: () => Promise<void> } | undefined = $state()
-  let owner = $state<string | null>(null)
+  let editor: { flush: () => Promise<void>, focusEditor: () => Promise<void>, hasSaveError: () => boolean } | undefined = $state()
+  let owner = $state<string | null>()
   let ready = $state(false)
   let pinned = $state(false)
   let enabled = $state(false)
+  let syncEnabled = $state(false)
   let syncing = $state(false)
+  let syncFailed = $state(false)
   let exiting = $state(false)
   let hiding = $state(false)
   let failure = $state(false)
   let switching = $state(false)
-  let nextOwner: string | null = null
+  let nextOwner: string | null | undefined
   let transitions = Promise.resolve()
   const tabsKey = $derived(QUICK_NOTES.TABS_KEY + JSON.stringify(owner))
   const notes = $derived(store.activeNotes.filter(note =>
@@ -44,28 +46,13 @@
     })
   }
 
-  async function save(previous: DesktopNote | undefined, title: string, content: string) {
-    const scope = owner
-    const note = previous && store.getNoteById(previous.id)
-    if (note?.sync.ownerId && note.sync.ownerId !== scope)
-      throw new Error('Quick note owner changed')
-    if (note && note.deletedAt === null && note.kind !== 'todo' && note.content === content) {
-      // 保存失败后内存中可能已有本次正文，重试原队列即可。
-      await store.flushPersistPublic()
-      return note
-    }
-    if (!note || note.deletedAt !== null || note.kind === 'todo' || note.content !== previous?.content) {
-      // 另一个编辑窗口已改写或删除了原文，保留当前草稿为独立便签。
-      return store.createNote('markdown', { title, content, visible: false, ownerId: scope ?? undefined })
-    }
-    await store.updateNote(note.id, { content, ...(note.title === previous.title && { title }) })
-    await store.flushPersistPublic()
-    return store.getNoteById(note.id)!
+  function save(previous: DesktopNote | undefined, title: string, content: string) {
+    return store.saveQuickNote(previous, title, content, owner ?? nextOwner ?? undefined)
   }
 
   async function pin(note: DesktopNote) {
     const current = notes.find(item => item.id === note.id)
-    if (!current)
+    if (!current || owner === undefined)
       return
     const request = crypto.randomUUID()
     const payload: QuickNotePlacement = { request, owner, id: current.id, visible: !(enabled && current.visible) }
@@ -122,21 +109,25 @@
       await win.hide()
     }
     catch {
-      failure = true
+      failure = !editor?.hasSaveError()
     }
     finally {
       hiding = false
     }
   }
 
-  function setOwner(next: string | null) {
+  function setOwner(next: string | null | undefined) {
     nextOwner = next
     if (owner === nextOwner && !switching)
       return
     switching = true
     transitions = transitions.then(async () => {
       await editor?.flush()
+      if (nextOwner === undefined)
+        return
       await store.init(true)
+      if (nextOwner === undefined)
+        return
       owner = nextOwner
       switching = false
       failure = false
@@ -195,7 +186,7 @@
     register(registerExitFlush({
       flush,
       setExiting: (value) => { exiting = value },
-      onFailure: () => { failure = true },
+      onFailure: () => { failure = !editor?.hasSaveError() },
     }))
     register(win.onCloseRequested((event) => {
       event.preventDefault()
@@ -206,10 +197,12 @@
     register(listen<QuickNotesScope>(QUICK_NOTES.OWNER, ({ payload }) => {
       if (exiting)
         return
+      syncEnabled = payload.syncEnabled
       syncing = payload.syncing
+      syncFailed = payload.syncFailed
       enabled = payload.enabled
       void applyAppearance(payload).catch(error => logger.warn('Failed to refresh quick notes appearance', error))
-      setOwner(payload.owner ?? null)
+      setOwner(payload.owner)
     }).then((stop) => {
       void emit(DESKTOP_NOTES.SESSION_QUERY_EVENT)
       return stop
@@ -239,11 +232,12 @@
       <button type='button' onclick={retry}>{t('common.retry')}</button>
     </div>
   {/if}
-  {#if ready}
+  {#if ready && owner !== undefined}
     <div class='surface' hidden={switching}>
       {#key owner}
         <QuickNotes bind:this={editor} {notes} {save} {pin} added={note => enabled && note.visible} dismiss={hide}
-          cloud={Boolean(owner && syncing)}
+          cloud={Boolean(owner && syncEnabled)} {syncing} {syncFailed} unsynced={note => note.sync.dirty}
+          copiedVersion={(original, copy) => original.updatedAt === copy.createdAt}
           readTabs={async () => (await initStore()).get(tabsKey)}
           writeTabs={(tabs: QuickTabs) => writePreference(tabsKey, tabs)}>
           {#snippet controls()}

@@ -57,6 +57,18 @@ it('keeps both conflicting edits, including legacy dirty notes, and reuses the c
   expect(retry.rows[1]).toMatchObject({ user_id: 'alice', content: local.content, deleted_at: null })
 })
 
+it.each([null, 11])('keeps a conflicting Markdown draft off the desktop after another device edits or deletes it (%s)', async (deleted) => {
+  const original = { ...base, content: '原稿', bounds: { visible: true } }
+  const local = { ...original, updated_at: 12, content: '本机稿' }
+  const remote = { ...original, updated_at: 11, content: '远端稿', deleted_at: deleted }
+  const sync = replica([remote])
+  const { rows } = await sync(local, original)
+  expect(rows).toHaveLength(2)
+  expect(rows[0]).toEqual(remote)
+  expect(rows[1]).toMatchObject({ id: expect.stringMatching(/^conflict-/), content: '本机稿', bounds: { visible: false }, created_at: 12 })
+  expect((await sync(local, original)).rows).toEqual(rows)
+})
+
 it.each([true, false])('keeps the edited content when a deletion races it (local deletion = %s)', async (localDeletes) => {
   const edit = { ...base, updated_at: 12, content: '- [x] 我已完成' }
   const deletion = { ...base, updated_at: 11, deleted_at: 11 }

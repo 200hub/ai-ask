@@ -4,7 +4,7 @@
   import type { Workspace } from './workspace.svelte'
   import { capacitor } from '@h-ai/capacitor'
   import QuickNotes from 'ai-ask-shared/quick-notes'
-  import { untrack } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { getData } from './cloud'
 
   const { workspace, startNew, pin }: {
@@ -21,15 +21,14 @@
   let editor: { flush: () => Promise<void>, newTab: () => Promise<void>, focusEditor: () => Promise<void> } | undefined
 
   async function save(previous: LocalNote | undefined, title: string, content: string) {
-    const id = await workspace.saveNote({
+    const saved = await workspace.saveNoteVersion({
       kind: 'markdown',
       color: previous?.color ?? 'sunny',
       title,
       content,
       visible: false,
     }, owner, previous)
-    const saved = notes.find(note => note.id === id)
-    if (!saved || workspace.scope !== owner)
+    if (workspace.scope !== owner)
       throw new Error('Quick note changed during save')
     return saved
   }
@@ -59,7 +58,17 @@
   export async function focusEditor() {
     await editor?.focusEditor()
   }
+
+  onMount(() => {
+    workspace.beforeSessionExpiry = flush
+    return () => {
+      if (workspace.beforeSessionExpiry === flush)
+        workspace.beforeSessionExpiry = undefined
+    }
+  })
 </script>
 
 <QuickNotes bind:this={editor} {notes} {save} {readTabs} {writeTabs} {startNew}
-  mobile cloud={Boolean(owner)} pin={note => pin(note.id)} />
+  mobile cloud={Boolean(owner)} syncing={workspace.syncing} syncFailed={workspace.noteSyncFailed}
+  unsynced={note => note.dirty} pin={note => pin(note.id)}
+  copiedVersion={(original, copy) => original.updated_at === copy.created_at} />

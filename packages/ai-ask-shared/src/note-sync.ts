@@ -19,7 +19,8 @@ async function conflictCopy(source: SyncedNoteRow, title: (value: string) => str
   const identity = [source.user_id, source.id, source.updated_at, source.title, source.content, source.color, source.bounds.kind ?? 'markdown', source.bounds.visible ?? true]
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(identity)))
   const id = `conflict-${Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')}`
-  return { ...source, id, title: title(source.title).slice(0, NOTE_SYNC_LIMITS.MAX_TITLE_LENGTH), created_at: source.updated_at, deleted_at: null }
+  const bounds = source.bounds.kind === 'todo' ? source.bounds : { ...source.bounds, visible: false }
+  return { ...source, id, bounds, title: title(source.title).slice(0, NOTE_SYNC_LIMITS.MAX_TITLE_LENGTH), created_at: source.updated_at, deleted_at: null }
 }
 
 async function planNote({ row, base }: PendingNote, remote: SyncedNoteRow | undefined, title: (value: string) => string) {

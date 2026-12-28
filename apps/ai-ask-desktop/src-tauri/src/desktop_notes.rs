@@ -462,6 +462,16 @@ pub struct DesktopNotePatch {
     note_id: String,
     updates: Map<String, Value>,
     if_unchanged: Option<DesktopNoteRevision>,
+    edit: Option<MarkdownEdit>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MarkdownEdit {
+    content: String,
+    title: String,
+    owner_id: Option<String>,
+    copy: Map<String, Value>,
 }
 
 #[derive(Deserialize)]
@@ -486,14 +496,63 @@ fn note_revision(note: &Value) -> Option<u64> {
 fn apply_note_patches(
     mut notes: Vec<Value>,
     patches: Vec<DesktopNotePatch>,
-) -> Result<Vec<Value>, &'static str> {
+) -> Result<(Vec<Value>, Vec<String>), &'static str> {
     const INVALID_NOTE: &str = "Desktop note revision or deletion state is invalid";
-    for patch in patches {
+    let mut conflicts = Vec::new();
+    for mut patch in patches {
         let current = notes
             .iter_mut()
             .filter(|note| note.get("id").and_then(Value::as_str) == Some(patch.note_id.as_str()))
             // 与前端列表一致，重复 ID 取最新版本，同版本取最后一条。
             .max_by_key(|note| note_revision(note));
+        // 在持有写锁时核对编辑器看到的原文。仅移动、改色、同步回执不影响正文编辑。
+        if let Some(edit) = patch.edit {
+            let stored = current.as_deref();
+            let content = patch
+                .updates
+                .get("content")
+                .and_then(Value::as_str)
+                .ok_or(INVALID_NOTE)?;
+            if let Some(note) = stored {
+                note_revision(note).ok_or(INVALID_NOTE)?;
+                if let Some(owner) = note.pointer("/sync/ownerId").and_then(Value::as_str) {
+                    if edit.owner_id.as_deref() != Some(owner) {
+                        return Err("Desktop note owner changed");
+                    }
+                }
+            }
+            let matches = stored.is_some_and(|note| {
+                let text = note
+                    .get("content")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                note["deletedAt"].is_null()
+                    && note["kind"] != "todo"
+                    && (text == edit.content || text == content)
+            });
+            if !matches {
+                let mut copy = Value::Object(edit.copy);
+                let id = copy.get("id").and_then(Value::as_str).ok_or(INVALID_NOTE)?;
+                if id.is_empty() || notes.iter().any(|note| note["id"] == id) {
+                    return Err("Desktop note copy ID already exists");
+                }
+                note_revision(&copy).ok_or(INVALID_NOTE)?;
+                copy["content"] = Value::String(content.to_owned());
+                copy["visible"] = Value::Bool(false);
+                notes.insert(0, copy);
+                conflicts.push(patch.note_id);
+                continue;
+            }
+            // 快速记可随首行更新自动标题，另一窗口另起的标题必须保留。
+            if stored
+                .and_then(|note| note.get("title"))
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                != edit.title
+            {
+                patch.updates.remove("title");
+            }
+        }
         let Some(current) = current else {
             if patch
                 .if_unchanged
@@ -550,7 +609,7 @@ fn apply_note_patches(
         }
         note_revision(current).ok_or(INVALID_NOTE)?;
     }
-    Ok(notes)
+    Ok((notes, conflicts))
 }
 
 #[tauri::command]
@@ -558,18 +617,28 @@ pub async fn persist_desktop_note_patches(
     app: AppHandle,
     state: State<'_, DesktopNoteWindows>,
     patches: Vec<DesktopNotePatch>,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     let _transaction = state.persistence.lock().await;
     let store = app.store(STORE_PATH).map_err(|error| error.to_string())?;
-    let notes = match store.get(NOTES_KEY) {
+    let original = store.get(NOTES_KEY);
+    let notes = match &original {
         None => Vec::new(),
-        Some(Value::Array(notes)) => notes,
+        Some(Value::Array(notes)) => notes.clone(),
         // 只有缺少键才是首次保存。列表损坏时拒绝整批补丁，供窗口保留草稿并重试。
         Some(_) => return Err("Desktop notes storage is invalid".into()),
     };
-    let notes = apply_note_patches(notes, patches)?;
+    let (notes, conflicts) = apply_note_patches(notes, patches)?;
     store.set(NOTES_KEY, Value::Array(notes));
-    store.save().map_err(|error| error.to_string())
+    if let Err(error) = store.save() {
+        // Store 先更新内存再落盘。失败后撤销这次内存改动，避免重试时把草稿当成已提交的新版本。
+        if let Some(value) = original {
+            store.set(NOTES_KEY, value);
+        } else {
+            store.delete(NOTES_KEY);
+        }
+        return Err(error.to_string());
+    }
+    Ok(conflicts)
 }
 
 fn window_label(note_id: &str) -> String {
@@ -1408,6 +1477,53 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_markdown_edit_keeps_original_or_deletion_and_saves_hidden_draft() {
+        for original in [
+            Some(json!({"id":"n", "content":"other", "updatedAt":2, "deletedAt":null})),
+            Some(json!({"id":"n", "content":"before", "updatedAt":2, "deletedAt":2})),
+            None,
+        ] {
+            let before: Vec<_> = original.into_iter().collect();
+            let patches = serde_json::from_value(json!([{
+                "noteId":"n", "updates":{"content":"local", "updatedAt":3},
+                "edit":{"content":"before", "title":"", "copy":{
+                    "id":"copy", "title":"conflict", "visible":false, "updatedAt":3, "deletedAt":null,
+                    "sync":{"dirty":true, "ownerId":"account"}
+                }}
+            }])).unwrap();
+            let (after, conflicts) = apply_note_patches(before.clone(), patches).unwrap();
+            assert_eq!(conflicts, vec!["n"]);
+            assert_eq!(after[1..], before);
+            assert_eq!(after[0]["content"], "local");
+            assert_eq!(after[0]["visible"], false);
+            assert_eq!(after[0]["sync"]["ownerId"], "account");
+            assert_eq!(after[0]["sync"]["dirty"], true);
+        }
+    }
+
+    #[test]
+    fn markdown_edit_respects_owner_and_preserves_concurrent_metadata() {
+        let notes = vec![
+            json!({"id":"n", "title":"custom", "content":"before", "visible":true,
+            "updatedAt":5, "deletedAt":null, "sync":{"ownerId":"alice"}}),
+        ];
+        let edit = |owner: &str| {
+            serde_json::from_value(json!([{
+                "noteId":"n", "updates":{"title":"auto", "content":"changed", "updatedAt":4},
+                "edit":{"content":"before", "title":"before", "ownerId":owner, "copy":{}}
+            }]))
+            .unwrap()
+        };
+        assert!(apply_note_patches(notes.clone(), edit("bob")).is_err());
+        let (after, conflicts) = apply_note_patches(notes, edit("alice")).unwrap();
+        assert!(conflicts.is_empty());
+        assert_eq!(after[0]["title"], "custom");
+        assert_eq!(after[0]["content"], "changed");
+        assert_eq!(after[0]["visible"], true);
+        assert_eq!(after[0]["updatedAt"], 6);
+    }
+
+    #[test]
     fn patches_target_the_same_latest_duplicate_as_the_note_list() {
         let notes = vec![
             json!({"id":"a","content":"old","updatedAt":1,"deletedAt":null}),
@@ -1417,7 +1533,7 @@ mod tests {
             {"noteId":"a","updates":{"updatedAt":3,"content":"edited"}}
         ]))
         .unwrap();
-        let notes = apply_note_patches(notes, patches).unwrap();
+        let (notes, _) = apply_note_patches(notes, patches).unwrap();
         assert_eq!(notes[0]["content"], "old");
         assert_eq!(notes[1]["content"], "edited");
     }
@@ -1433,7 +1549,7 @@ mod tests {
             {"noteId":"a","updates":{"updatedAt":2,"content":"edited"}}
         ]))
         .unwrap();
-        let notes = apply_note_patches(notes, patches).unwrap();
+        let (notes, _) = apply_note_patches(notes, patches).unwrap();
         assert_eq!(notes[0]["content"], "edited");
         assert_eq!(notes[1]["content"], "unsupported");
         assert_eq!(notes[2]["content"], "invalid");
@@ -1466,7 +1582,7 @@ mod tests {
             {"noteId":"c","updates":{"content":"new note","createdAt":9,"updatedAt":9,"deletedAt":null}}
         ]))
         .unwrap();
-        let notes = apply_note_patches(notes, patches).unwrap();
+        let (notes, _) = apply_note_patches(notes, patches).unwrap();
         assert_eq!(notes[0]["id"], "c");
         assert_eq!(
             notes[1],
@@ -1484,7 +1600,7 @@ mod tests {
             {"noteId":"a","updates":{"content":"first","updatedAt":2,"sync":{"dirty":true,"base":{"content":""}}}},
             {"noteId":"a","updates":{"content":"second","updatedAt":3,"sync":{"dirty":true,"base":{"content":"first"}}}}
         ])).unwrap();
-        let notes = apply_note_patches(notes, patches).unwrap();
+        let (notes, _) = apply_note_patches(notes, patches).unwrap();
         assert_eq!(notes[0]["content"], "second");
         assert_eq!(notes[0]["sync"]["base"]["content"], "");
     }
@@ -1497,7 +1613,7 @@ mod tests {
             {"noteId":"a","updates":{"deletedAt":8,"visible":false,"updatedAt":8}},
             {"noteId":"a","updates":{"content":"late","updatedAt":9}}
         ])).unwrap();
-        let notes = apply_note_patches(notes, patches).unwrap();
+        let (notes, _) = apply_note_patches(notes, patches).unwrap();
         assert_eq!(notes[0]["content"], "newer");
         assert_eq!(notes[0]["deletedAt"], 8);
         assert_eq!(notes[0]["visible"], false);

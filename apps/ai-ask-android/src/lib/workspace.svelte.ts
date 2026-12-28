@@ -47,6 +47,8 @@ export class Workspace {
   ready = $state(false)
   syncing = $state(false)
   syncError = $state('')
+  noteSyncFailed = $state(false)
+  beforeSessionExpiry?: () => Promise<void>
 
   get scope() { return accountKey(this.data) }
   get account() { return this.data.account }
@@ -84,6 +86,7 @@ export class Workspace {
   }
 
   private async expireSession(scope: string | null) {
+    await this.beforeSessionExpiry?.()
     await this.commit((device) => {
       this.verifyScope(device, scope)
       return { ...device, account: null }
@@ -228,18 +231,22 @@ export class Workspace {
     this.scheduleSync(true)
   }
 
-  async saveNote(draft: NoteDraft, scope: string | null, original?: LocalNote): Promise<string> {
-    let savedId = ''
+  async saveNoteVersion(draft: NoteDraft, scope: string | null, original?: LocalNote): Promise<LocalNote> {
+    let saved!: LocalNote
     await this.commit((device) => {
       this.verifyScope(device, scope)
       return updateLibrary(device, (library) => {
         const note = saveEditorDraft(library, draft, device.account?.userId ?? '', original)
-        savedId = note.id
+        saved = note
         return { ...library, notes: [note, ...library.notes.filter(item => item.id !== note.id)] }
       })
     })
     this.scheduleSync(true)
-    return savedId
+    return saved
+  }
+
+  async saveNote(draft: NoteDraft, scope: string | null, original?: LocalNote): Promise<string> {
+    return (await this.saveNoteVersion(draft, scope, original)).id
   }
 
   async deleteNote(original: LocalNote, scope: string | null): Promise<void> {
@@ -302,6 +309,7 @@ export class Workspace {
         throw error
       }
       this.syncError = ''
+      this.noteSyncFailed = false
     })
   }
 
@@ -319,6 +327,7 @@ export class Workspace {
       await cloud.signOut(this.syncSettings)
       await this.commit(device => ({ ...device, account: null }))
       this.syncError = ''
+      this.noteSyncFailed = false
     })
   }
 
@@ -371,10 +380,12 @@ export class Workspace {
         }))
       })
       this.syncError = result.platformError
+      this.noteSyncFailed = false
       return true
     }
     catch (error) {
       this.syncError = errorText(error, 'android.sync.syncFailed')
+      this.noteSyncFailed = true
       // 刷新令牌明确失效时，框架已清除凭据。离线失败继续保留当前账号资料。
       if (!await cloud.hasCredentials().catch(() => true))
         await this.expireSession(scope).catch(() => {})

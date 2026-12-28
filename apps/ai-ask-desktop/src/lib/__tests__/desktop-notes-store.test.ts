@@ -135,6 +135,34 @@ afterEach(() => {
 })
 
 describe('desktopNotesStore', () => {
+  it('does not keep a transient cached copy after the native write rolls back', async () => {
+    const note = createTestNote({ id: 'old' })
+    const draft = createTestNote({ id: 'rollback', visible: false })
+    mockGetDesktopNotes.mockResolvedValueOnce([draft, note]).mockResolvedValue([note])
+    await desktopNotesStore.init()
+    await desktopNotesStore.init(true)
+    expect(desktopNotesStore.activeNotes.map(item => item.id)).toEqual(['old'])
+  })
+
+  it('compares all pending Markdown keystrokes to the first visible version, including after failure', async () => {
+    const note = createTestNote({ id: 'edit', title: '原稿', content: '原稿', sync: { ownerId: 'server#user', dirty: true, lastSyncedAt: null } })
+    mockGetDesktopNotes.mockResolvedValue([note])
+    await desktopNotesStore.init()
+    await desktopNotesStore.updateNoteContent(note.id, '改')
+    await desktopNotesStore.updateNoteContent(note.id, '改动')
+    mockSaveDesktopNotePatches.mockRejectedValueOnce(new Error('Disk unavailable'))
+    await expect(desktopNotesStore.flushPersistPublic()).rejects.toThrow('Disk unavailable')
+    expect(desktopNotesStore.persistFailed).toBe(true)
+    await expect(desktopNotesStore.init(true)).rejects.toThrow('retry')
+    expect(mockSaveDesktopNotePatches).toHaveBeenCalledOnce()
+    await desktopNotesStore.updateNoteContent(note.id, '改动完成')
+    await desktopNotesStore.flushPersistPublic()
+    const [patch] = mockSaveDesktopNotePatches.mock.calls.at(-1)![0]
+    expect(patch.edit).toMatchObject({ content: '原稿', ownerId: 'server#user', copy: { visible: false, sync: { dirty: true, ownerId: 'server#user' } } })
+    expect(patch.updates.content).toBe('改动完成')
+    expect(desktopNotesStore.persistFailed).toBe(false)
+  })
+
   it('persists a quick note as owned Markdown without opening a desktop window', async () => {
     const stored = useStoredNotes([])
     const note = await desktopNotesStore.createNote('markdown', { title: 'Quick', content: '# Quick', ownerId: 'server#user', visible: false })

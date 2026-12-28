@@ -37,7 +37,11 @@
     "unpin": "Unpin window",
     "hide": "Hide Quick Notes",
     "local": "Saved locally",
-    "sync": "Saved locally · Background sync"
+    "saveFailed": "Save failed. Your draft is still open.",
+    "sync": "Saved locally · Syncing…",
+    "syncFailed": "Saved locally · Sync failed",
+    "conflict": "The original changed or was deleted. Your edits were saved as a separate copy.",
+    "invalid": "This formatting could not be saved. Undo the last formatting change and retry."
   },
   "markdown": {
     "showExternalImages": "Show external images",

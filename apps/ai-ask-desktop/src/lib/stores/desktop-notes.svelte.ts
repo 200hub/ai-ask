@@ -45,6 +45,8 @@ import {
 import { deleteNoteBounds, deleteNoteTodoPreferences, getDesktopNotes, loadNoteBounds, saveDesktopNotePatches, saveNoteBounds, watchDesktopNotes, watchPendingPlatformConfigs } from '$lib/utils/storage'
 import { core } from '@h-ai/core'
 import { invoke } from '@tauri-apps/api/core'
+import { NOTE_SYNC_LIMITS } from 'ai-ask-contract'
+import { i18n } from 'ai-ask-shared/i18n'
 import { SvelteMap } from 'svelte/reactivity'
 
 function createEmptyNote(index: number, kind: DesktopNoteKind): DesktopNote {
@@ -65,6 +67,18 @@ function createEmptyNote(index: number, kind: DesktopNoteKind): DesktopNote {
       lastSyncedAt: null,
     },
   }
+}
+
+/** 保留开始编辑时的原文。副本只传元数据，原生层冲突时再填入最新的待写正文。 */
+function markdownEdit(note: DesktopNote, title = note.title, ownerId = note.sync.ownerId): NonNullable<DesktopNotePatch['edit']> {
+  const copy = createEmptyNote(0, 'markdown')
+  copy.visible = false
+  copy.color = note.color
+  copy.sync.ownerId = ownerId
+  copy.title = i18n.format('desktopNotes.sync.conflictCopy', {
+    title: title || i18n.t('desktopNotes.untitled'),
+  }).slice(0, NOTE_SYNC_LIMITS.MAX_TITLE_LENGTH)
+  return { content: note.content, title: note.title, ownerId, copy }
 }
 
 /**
@@ -95,9 +109,12 @@ class DesktopNotesStore {
   session = $state<CloudSessionInfo>({ authenticated: false, email: null, userId: null })
   private credentialsMissing = $state(false)
   private sessionResolved = $state(false)
+  private sessionUnavailable = $state(false)
   authPending = $state(false)
   authError = $state<string | null>(null)
   syncError = $state<string | null>(null)
+  conflictNoteId = $state<string>()
+  persistFailed = $state(false)
   platformSyncFailed = $state(false)
 
   private saveTimer: ReturnType<typeof setTimeout> | null = null
@@ -105,7 +122,7 @@ class DesktopNotesStore {
   private autoSyncActive: Promise<void> | null = null
   private autoSyncRequested = false
   private cloudChangeActive: Promise<void> | null = null
-  private pendingUpdates = new Map<string, DesktopNotePatch['updates']>()
+  private pendingUpdates = new Map<string, DesktopNotePatch>()
   private writes = Promise.resolve()
   private syncQueue = Promise.resolve()
   private queuedSyncs = 0
@@ -167,6 +184,13 @@ class DesktopNotesStore {
     if (!this.sessionResolved || this.authPending || this.signingOut || this.cloudSuspended || !this.initialized)
       return undefined
     return this.session.authenticated ? (this.session.userId ? this.getSyncOwnerId() : undefined) : null
+  }
+
+  /** 首次核验账号时先等待结果。断网无法核验时仅开放未归属的本机便签。 */
+  get quickNotesOwner() {
+    if (this.sessionUnavailable && !this.sessionResolved && this.initialized && !this.authPending && !this.cloudSuspended)
+      return null
+    return this.displayOwner
   }
 
   // ==================== 初始化 ====================
@@ -266,6 +290,10 @@ class DesktopNotesStore {
 
   private async readStoredNotes() {
     const editRevision = this.editRevision
+    // 原生写失败会回滚缓存并通知监听器。此时只允许新编辑或显式重试再次写入。
+    await this.writes
+    if (this.persistFailed && this.pendingUpdates.size)
+      throw new Error('Desktop note edits await a save retry')
     await this.flushPersist()
     const notes = await getDesktopNotes()
 
@@ -286,10 +314,14 @@ class DesktopNotesStore {
         // 读操作可能晚于新编辑落盘完成，写队列排空后仍需保护本次读取期间的新版本。
         const editedDuringRead = (this.noteEditRevisions.get(stored.id) ?? 0) > editRevision
         const note = local && editedDuringRead && stored.deletedAt === null && local.updatedAt > stored.updatedAt ? local : stored
-        const pending = this.pendingUpdates.get(note.id)
+        const pending = this.pendingUpdates.get(note.id)?.updates
         return pending ? { ...note, ...pending, sync: { ...note.sync, ...pending.sync } } : note
       })
-      this.notes.push(...current.values())
+      // 只补回本次读取期间新建的记录。已回滚、在存储中不存在的记录不能继续显示。
+      for (const note of current.values()) {
+        if ((this.noteEditRevisions.get(note.id) ?? 0) > editRevision || this.pendingUpdates.has(note.id))
+          this.notes.push(note)
+      }
       this.initialized = true
     }
   }
@@ -319,6 +351,7 @@ class DesktopNotesStore {
       }
       catch (error) {
         logger.warn('Failed to refresh Hai Framework session', error)
+        this.sessionUnavailable = true
         this.startChanges(true)
       }
     })
@@ -358,13 +391,19 @@ class DesktopNotesStore {
 
   // ==================== 持久化 ====================
 
-  private queuePersist(noteId: string, updates: DesktopNotePatch['updates']) {
+  private queuePersist(note: DesktopNote, updates: DesktopNotePatch['updates']) {
+    const noteId = note.id
     this.noteEditRevisions.set(noteId, ++this.editRevision)
     const queued = this.pendingUpdates.get(noteId)
+    const editing = note.kind !== 'todo' && updates.content !== undefined
     this.pendingUpdates.set(noteId, {
-      ...queued,
-      ...updates,
-      sync: { ...queued?.sync, ...updates.sync },
+      noteId,
+      edit: queued?.edit ?? (editing ? markdownEdit(note, updates.title) : undefined),
+      updates: {
+        ...queued?.updates,
+        ...updates,
+        sync: { ...queued?.updates.sync, ...updates.sync },
+      },
     })
     if (this.saveTimer) {
       clearTimeout(this.saveTimer)
@@ -385,17 +424,24 @@ class DesktopNotesStore {
       while (this.pendingUpdates.size) {
         const pending = this.pendingUpdates
         this.pendingUpdates = new Map()
-        const patches = Array.from(pending, ([noteId, updates]) => ({ noteId, updates }))
         try {
-          await saveDesktopNotePatches(patches)
+          const conflicts = await saveDesktopNotePatches([...pending.values()])
+          this.persistFailed = false
+          if (conflicts?.length)
+            this.conflictNoteId = conflicts[0]
         }
         catch (error) {
-          for (const [noteId, updates] of pending) {
+          this.persistFailed = true
+          for (const [noteId, { updates, edit }] of pending) {
             const latest = this.pendingUpdates.get(noteId)
             this.pendingUpdates.set(noteId, {
-              ...updates,
-              ...latest,
-              sync: { ...updates.sync, ...latest?.sync, base: updates.sync?.base ?? latest?.sync?.base },
+              noteId,
+              edit: edit ?? latest?.edit,
+              updates: {
+                ...updates,
+                ...latest?.updates,
+                sync: { ...updates.sync, ...latest?.updates.sync, base: updates.sync?.base ?? latest?.updates.sync?.base },
+              },
             })
           }
           throw error
@@ -439,6 +485,27 @@ class DesktopNotesStore {
     return note
   }
 
+  /** 快速记的原稿由编辑器持有，不能用监听器刚读回的新版本替代。 */
+  async saveQuickNote(previous: DesktopNote | undefined, title: string, content: string, ownerId?: string): Promise<DesktopNote> {
+    if (!previous)
+      return this.createNote('markdown', { title, content, visible: false, ownerId })
+    if (previous.kind === 'todo' || (previous.sync.ownerId && previous.sync.ownerId !== ownerId))
+      throw new Error('Quick note identity changed')
+    const edit = markdownEdit(previous, title, ownerId)
+    const updatedAt = Math.max(Date.now(), previous.updatedAt + 1)
+    const conflicts = await saveDesktopNotePatches([{
+      noteId: previous.id,
+      edit,
+      updates: { title, content, updatedAt, sync: { dirty: true, ownerId, base: noteToRow(previous, '') } },
+    }])
+    const saved = conflicts.includes(previous.id)
+      ? { ...edit.copy, content }
+      : { ...previous, title, content, updatedAt, sync: { ...previous.sync, ownerId, dirty: true } }
+    // 写入等待期间可能又有输入。下一笔以本次写入的正文为基准，不承认尚未展示的外部编辑。
+    await this.init(true)
+    return saved
+  }
+
   async updateNote(noteId: string, updates: Partial<DesktopNote>, markDirty = true) {
     const note = this.getNoteById(noteId)
     if (!note || note.deletedAt !== null) {
@@ -456,8 +523,8 @@ class DesktopNotesStore {
       : n,
     )
     // 在本次编辑落盘前，主窗口可能已经确认了上一版。交给原生层决定是否采用编辑前的快照。
-    const base = markDirty ? this.pendingUpdates.get(noteId)?.sync?.base ?? sync.base ?? noteToRow(note, this.session.userId ?? '') : undefined
-    this.queuePersist(noteId, { ...updates, updatedAt, sync: base ? { ...sync, base } : sync })
+    const base = markDirty ? this.pendingUpdates.get(noteId)?.updates.sync?.base ?? sync.base ?? noteToRow(note, this.session.userId ?? '') : undefined
+    this.queuePersist(note, { ...updates, updatedAt, sync: base ? { ...sync, base } : sync })
   }
 
   async updateNoteContent(noteId: string, content: string) {

@@ -19,15 +19,23 @@
     startNew?: boolean
     dismiss?: () => void
     cloud?: boolean
+    syncing?: boolean
+    syncFailed?: boolean
+    unsynced: (note: Note) => boolean
+    copiedVersion: (original: Note, copy: Note) => boolean
     mobile?: boolean
   }
-  const { notes, readTabs, writeTabs, save, pin, added, controls, startNew, dismiss, cloud, mobile }: Props = $props()
+  const { notes, readTabs, writeTabs, save, pin, added, controls, startNew, dismiss, cloud, syncing, syncFailed, unsynced, copiedVersion, mobile }: Props = $props()
   const t = i18n.t
   let ids = $state<string[]>([])
   let offsets: Record<string, number> = {}
   let opened = $state.raw<Note>()
   let content = $state('')
   let dirty = $state(false)
+  let composing = $state(false)
+  let invalid = $state(false)
+  let conflict = $state(false)
+  let initialTabs = $state.raw<{ saved: unknown }>()
   let busy = $state(false)
   let saving = $state(false)
   let failed = $state(false)
@@ -54,6 +62,21 @@
   const current = $derived(notes.find(note => note.id === opened?.id))
   const activeTitle = $derived(quickTitle(content, opened) || t(opened ? 'desktopNotes.untitled' : 'quickNotes.new'))
   const modifier = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'
+  const localPending = $derived(dirty || saving || composing)
+  const cloudPending = $derived(cloud && current && unsynced(current))
+  const status = $derived.by(() => {
+    if (localPending)
+      return t('quickNotes.saving')
+    if (!current)
+      return ''
+    if (!cloud)
+      return t('quickNotes.local')
+    if (syncFailed)
+      return t('quickNotes.syncFailed')
+    if (cloudPending)
+      return syncing ? t('quickNotes.sync') : t('desktopNotes.sync.pending')
+    return t('desktopNotes.sync.autoSyncSuccess')
+  })
   const onDesktop = $derived(current && added?.(current))
   const placement = $derived(mobile ? t('android.notes.pin') : onDesktop ? t('quickNotes.remove') : t('quickNotes.add'))
   const results = $derived.by(() => {
@@ -155,6 +178,8 @@
     selection = undefined
     opened = note
     content = note?.content ?? ''
+    invalid = false
+    conflict = false
     pinFailed = false
     editorKey++
     void focusEditor()
@@ -164,13 +189,28 @@
     if (value === content)
       return
     content = value
+    initialTabs = undefined
     dirty = true
     clearTimeout(timer)
     timer = setTimeout(persist, 240)
   }
 
+  // 输入法确定候选词、Hai 完成 Markdown 序列化之前，不能用同步快照替换编辑器。
+  function checkInput() {
+    invalid = preview?.getAttribute('aria-invalid') === 'true'
+    if (invalid)
+      failed = true
+  }
+
+  function finishComposition() {
+    composing = false
+    checkInput()
+    if (failed && !invalid)
+      persist()
+  }
+
   async function remember() {
-    if (!ready || disposed)
+    if (!ready || disposed || initialTabs)
       return
     rememberCaret()
     const tabs = restoreTabs(notes, { ids, active: opened?.id, offsets })
@@ -187,6 +227,15 @@
       selectResult(results[0].id)
   }
 
+  function requireValidInput() {
+    if (composing || invalid)
+      throw new Error('Quick note input is not ready to save')
+  }
+
+  export function hasSaveError() {
+    return failed
+  }
+
   // 只有上一笔落盘后才取下一份正文，避免快速输入时旧回执覆盖新内容。
   export function flush() {
     clearTimeout(timer)
@@ -194,10 +243,13 @@
       saving = true
       try {
         do {
+          requireValidInput()
           if (dirty) {
             const text = content
-            if (opened || text.trim()) {
+            if (text !== (opened?.content ?? '') && (opened || text.trim())) {
               const saved = await save(opened, quickTitle(text, opened), text)
+              if (opened && saved.id !== opened.id)
+                conflict = true
               const resizeTab = saved.title !== opened?.title || saved.id !== opened?.id
               opened = saved
               if (!ids.includes(saved.id))
@@ -211,6 +263,7 @@
           }
           await remember()
         } while (dirty)
+        requireValidInput()
         failed = false
       }
       catch (error) {
@@ -233,19 +286,20 @@
     if (busy || !ready)
       return
     busy = true
+    initialTabs = undefined
     try {
       await flush()
       if (close) {
         const position = ids.indexOf(close)
         ids = ids.filter(item => item !== close)
         if (opened?.id !== close) {
-          await remember()
+          await flush()
           return
         }
         id = ids[Math.min(position, ids.length - 1)]
       }
       open(notes.find(note => note.id === id))
-      await remember()
+      await flush()
     }
     catch {
       failed = true
@@ -330,17 +384,32 @@
       const saved = await readTabs()
       if (disposed)
         return
-      const tabs = restoreTabs(notes, saved)
-      ids = tabs.ids
-      offsets = tabs.offsets
+      // 登录后首次拉取可能晚于窗口。等待期间不能把空列表写回最近标签。
+      if (!startNew && !notes.length)
+        initialTabs = { saved }
       ready = true
       failed = false
-      open(startNew ? undefined : notes.find(note => note.id === tabs.active))
+      restore(saved)
     }
     catch {
       failed = true
     }
   }
+
+  function restore(saved: unknown) {
+    const tabs = restoreTabs(notes, saved)
+    ids = tabs.ids
+    offsets = tabs.offsets
+    open(startNew ? undefined : notes.find(note => note.id === tabs.active))
+  }
+
+  $effect(() => {
+    if (initialTabs && notes.length && !composing && !invalid && !dirty && !busy) {
+      const { saved } = initialTabs
+      initialTabs = undefined
+      restore(saved)
+    }
+  })
 
   $effect(() => {
     if (!strip || !activeTitle)
@@ -352,13 +421,23 @@
   })
 
   $effect(() => {
-    if (!ready || !opened || dirty || saving || busy)
+    if (!ready || !opened || dirty || saving || busy || composing || invalid)
       return
+    const original = opened
+    if (current?.content !== original.content) {
+      const copy = notes.find(note => note.id.startsWith('conflict-') && note.content === original.content && copiedVersion(original, note))
+      if (copy) {
+        open(copy)
+        conflict = true
+        persist()
+        return
+      }
+    }
     if (!current) {
       ids = ids.filter(id => notes.some(note => note.id === id))
       open(notes.find(note => note.id === ids.at(-1)))
     }
-    else if (content !== current.content || opened.title !== current.title) {
+    else if (opened !== current) {
       opened = current
       content = current.content
     }
@@ -432,7 +511,7 @@
     </div>
   </header>
   {#if ready}
-    <div class='quick-editor'>
+    <div class='quick-editor' oncompositionstart={() => { composing = true }} oncompositionend={finishComposition}>
       {#if !content && !opened}
         <span class='placeholder'>{t('quickNotes.placeholder')}</span>
       {/if}
@@ -449,21 +528,29 @@
         <AiDocumentEditor class='quick-document' editable bind:content={() => content, change} bind:previewHost={preview}
           sourceKind='markdown' showOutline={false} showToolbar={false}
           remoteImages={false} allowHtmlTags={false} allowUnsafeCodePreview={false}
-          showRunButton={false} enableHighlight={false} fontSize={16} onpreviewblur={persist} />
+          showRunButton={false} enableHighlight={false} fontSize={16} onpreviewblur={persist} onpreviewinput={checkInput} />
       {/key}
     </div>
   {:else if !failed}
     <p role='status'>{t('common.loading')}</p>
   {/if}
+  {#if conflict}
+    <div class='conflict' role='status'>
+      {t('quickNotes.conflict')}
+      <Tooltip portal class='quick-tip' content={t('common.close')} delay={220}>
+        <button type='button' aria-label={t('common.close')} onclick={() => { conflict = false }}><X size={15} /></button>
+      </Tooltip>
+    </div>
+  {/if}
   {#if failed || pinFailed}
     <div class='failure' role='alert'>
-      {failed ? t('desktopNotes.saveFailed') : mobile ? t('android.notes.widgetError') : t('desktopNotes.openError')}
+      {invalid ? t('quickNotes.invalid') : failed ? t(ready ? 'quickNotes.saveFailed' : 'errors.loadFailed') : mobile ? t('android.notes.widgetError') : t('desktopNotes.openError')}
       <button type='button' onclick={() => !ready ? initialize() : failed ? persist() : addToDesktop()}>{t('common.retry')}</button>
     </div>
   {:else if ready}
-    <div class='foot'>
-      {#if !dirty && !saving}<Check size={14} />{/if}
-      <span>{dirty || saving ? t('quickNotes.saving') : cloud ? t('quickNotes.sync') : t('quickNotes.local')}</span>
+    <div class='foot' class:error={cloud && syncFailed && !localPending}>
+      {#if current && !localPending && !cloudPending && !(cloud && syncFailed)}<Check size={13} />{/if}
+      <span>{status}</span>
       {#if !mobile}<kbd title={t('quickNotes.search')}>{modifier} K</kbd><kbd title={t('quickNotes.new')}>{modifier} N</kbd>{/if}
     </div>
   {/if}
@@ -498,7 +585,7 @@
     display: flex; flex-direction: column; min-height: 0; height: 100%;
     background: var(--paper); color: var(--fg); font-size: 14px;
   }
-  .top, .quick-bar, .brand, .tab-bar, .tab, .strip, .foot, .failure, form, button {
+  .top, .quick-bar, .brand, .tab-bar, .tab, .strip, .foot, .failure, .conflict, form, button {
     display: flex; align-items: center;
   }
   .top { flex: none; height: 40px; padding: 0 5px 0 0; user-select: none; border-bottom: 1px solid var(--edge); }
@@ -542,8 +629,10 @@
   .format { display: flex; position: fixed; transform: translateX(-50%); gap: 2px; z-index: var(--hai-z-dropdown); padding: 4px;
     background: var(--paper); border: 1px solid var(--edge); box-shadow: var(--shadow-panel); }
   .format button { color: var(--fg); }
-  .foot, .failure { flex: none; padding: 3px 12px 5px; gap: 5px; font-size: 12px; line-height: 16px; color: var(--subtle); }
-  .failure { color: var(--color-error); }
+  .foot, .failure, .conflict { flex: none; padding: 3px 12px 5px; gap: 5px; font-size: 12px; line-height: 16px; color: var(--subtle); }
+  .conflict { color: var(--color-warning); background: var(--soft); padding-block: 2px; }
+  .conflict > :global(.inline-flex) { margin-left: auto; }
+  .failure, .foot.error { color: var(--color-error); }
   .foot :global(svg) { color: var(--primary); }
   kbd { font: 500 11px var(--ui-font); padding-inline: 3px; color: var(--ink-quiet); }
   kbd:first-of-type { margin-left: auto; }

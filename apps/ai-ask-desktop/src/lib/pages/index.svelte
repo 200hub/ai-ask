@@ -69,9 +69,11 @@
   // 只有快速记窗口需要按当前归属筛选列表。各窗口均不读取或刷新凭据。
   function publishSessionStatus() {
     const scope: QuickNotesScope = {
-      owner: desktopNotesStore.displayOwner,
+      owner: desktopNotesStore.quickNotesOwner,
       enabled: configStore.config.desktopNotesEnabled,
-      syncing: configStore.config.desktopNotesSyncEnabled,
+      syncEnabled: configStore.config.desktopNotesSyncEnabled,
+      syncing: desktopNotesStore.syncing,
+      syncFailed: Boolean(desktopNotesStore.syncError),
       theme: configStore.config.theme,
       locale: configStore.config.locale,
     }
@@ -90,9 +92,9 @@
       await desktopNotesStore.init(true)
       const note = desktopNotesStore.getNoteById(id)
       if (!note || note.deletedAt !== null || note.kind === 'todo' || (note.sync.ownerId && note.sync.ownerId !== owner)
-        || (desktopNotesStore.displayOwner ?? null) !== owner || isExiting) {
+        || desktopNotesStore.quickNotesOwner !== owner || isExiting) {
         return
-}
+      }
       if (visible) {
         if (!configStore.config.desktopNotesEnabled)
           await configStore.setDesktopNotesEnabled(true)

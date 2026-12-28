@@ -349,6 +349,36 @@ it.each([false, true])('keeps an open draft as a separate note on conflict (dele
   expect(copy).toMatchObject({ content: '- [ ] 手机稿', dirty: true, deleted_at: null })
 })
 
+it.each([false, true])('returns the exact hidden Markdown copy after a concurrent edit or deletion (%s)', async (deleted) => {
+  const opened = saveLocalNote({ ...draft, title: '原稿', content: '原稿', kind: 'markdown' }, account.userId)
+  const remote = { ...opened, content: '桌面稿', deleted_at: deleted ? 1 : null }
+  vi.mocked(readDevice).mockResolvedValue(attachAccount({ ...local, local: { ...emptyLibrary, notes: [remote] } }, account))
+  const workspace = new Workspace()
+  await workspace.initialize()
+  vi.spyOn(workspace, 'scheduleSync').mockImplementation(() => {})
+  const copy = await workspace.saveNoteVersion({ ...draft, kind: 'markdown', title: '手机稿', content: '手机稿', visible: false }, workspace.scope, opened)
+  expect(copy).toMatchObject({ content: '手机稿', dirty: true, deleted_at: null, bounds: { visible: false } })
+  expect(copy.id).not.toBe(opened.id)
+  expect(workspace.library.notes).toEqual([copy, remote])
+})
+
+it('persists the active draft under its original account before session expiry', async () => {
+  const workspace = new Workspace()
+  await workspace.initialize()
+  const scope = workspace.scope!
+  vi.spyOn(workspace, 'scheduleSync').mockImplementation(() => {})
+  workspace.beforeSessionExpiry = async () => {
+    await workspace.saveNoteVersion({ ...draft, content: '未提交', kind: 'markdown', visible: false }, scope)
+  }
+  vi.spyOn(CloudService.prototype, 'synchronize').mockRejectedValue(new Error('Expired'))
+  vi.mocked(CloudService.prototype.hasCredentials).mockResolvedValue(false)
+  await workspace.sync()
+  expect(workspace.scope).toBeNull()
+  expect(workspace.library.notes).toHaveLength(0)
+  const saved = vi.mocked(writeDevice).mock.calls.at(-1)![0]
+  expect(saved.accounts[scope].notes[0]).toMatchObject({ content: '未提交', dirty: true })
+})
+
 it('keeps a checkbox change when a title blur and a swatch tap are queued together', async () => {
   const workspace = new Workspace()
   await workspace.initialize()

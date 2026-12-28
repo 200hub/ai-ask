@@ -3,7 +3,7 @@ import type { Browser, BrowserContext, Locator, Page, TestInfo } from '@playwrig
 import { Buffer } from 'node:buffer'
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer as createHttpServer } from 'node:http'
 import { createServer } from 'node:net'
 import { resolve } from 'node:path'
@@ -2724,6 +2724,7 @@ test('native quick notes save on hide, restore tabs, pin only on request and flu
     const restored = await findWindow(app.context, 'quick-notes')
     await expect(restored.getByRole('button', { name: '取消置顶' })).toBeVisible()
     await expect(restored.getByRole('tab', { selected: true })).toHaveText('第二张笔记补充')
+    await expect(restored.locator('.quick-document article')).toHaveText('第二张笔记补充')
     await restored.keyboard.press('Control+w')
     await expect(restored.getByRole('tab', { selected: true })).toHaveText('第一张笔记')
     await restored.getByRole('button', { name: '从桌面移除' }).click()
@@ -2746,6 +2747,157 @@ test('native quick notes save on hide, restore tabs, pin only on request and flu
     await app.close()
   }
 })
+
+test('native quick notes keep the first title and draft on a real local save failure and retry once', async () => {
+  await seedConfig()
+  const app = await openApp(test.info())
+  const path = resolve(dataDirectory!, 'config.json')
+  try {
+    await invoke(app.main, 'toggle_quick_notes')
+    const quick = await findWindow(app.context, 'quick-notes')
+    const editor = quick.locator('.quick-document article')
+    await expect(editor).toBeFocused()
+    // 只在本次启动的隔离目录中临时拒绝写入，让原生 Store 实际返回落盘失败。
+    await chmod(path, 0o444)
+    try {
+      await editor.fill('第一行即标题')
+      await expect(quick.getByRole('tab', { selected: true })).toHaveText('第一行即标题')
+      await quick.keyboard.press('Control+n')
+      await expect(quick.getByRole('alert')).toBeVisible()
+      await expect(quick.getByRole('tab')).toHaveCount(1)
+      await quick.keyboard.press('Escape')
+      await expect(quick.getByRole('button', { name: '重试' })).toBeEnabled()
+      await expect(editor).toHaveText('第一行即标题')
+      await expect(quick.locator('.foot')).toHaveCount(0)
+      expect(await isVisible(quick)).toBe(true)
+      await screenshot(quick, test.info(), 'quick-retry')
+    }
+    finally {
+      await chmod(path, 0o666)
+    }
+    await quick.getByRole('button', { name: '重试' }).click()
+    await expect(quick.locator('.foot')).toContainText('本机保存')
+    await quick.keyboard.press('Escape')
+    await expect.poll(() => isVisible(quick)).toBe(false)
+    const notes = JSON.parse(await readFile(path, 'utf8')).desktop_notes
+    expect(notes).toEqual([expect.objectContaining({ title: '第一行即标题', content: '第一行即标题', visible: false })])
+  }
+  finally {
+    await app.close()
+  }
+})
+
+/** 暂停当前窗口的一次普通便签写入，其余窗口仍通过真实原生存储提交。 */
+async function holdMarkdownEdit(page: Page) {
+  type TestWindow = Window & { held: boolean, releaseWrite: () => void }
+  await page.evaluate(() => {
+    const state = window as unknown as TestWindow
+    const original = window.fetch.bind(window)
+    const gate = new Promise<void>((resolve) => {
+      state.releaseWrite = resolve
+    })
+    window.fetch = async (input, options) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href)
+      if (url.hostname === 'ipc.localhost' && decodeURIComponent(url.pathname) === '/persist_desktop_note_patches'
+        && typeof options?.body === 'string' && JSON.parse(options.body).patches[0].edit && !state.held) {
+        state.held = true
+        await gate
+      }
+      return original(input, options)
+    }
+  })
+  return {
+    held: () => expect.poll(() => page.evaluate(() => (window as unknown as TestWindow).held)).toBe(true),
+    release: () => page.evaluate(() => (window as unknown as TestWindow).releaseWrite()),
+  }
+}
+
+test('native quick notes prevent an older sticky editor draft from overwriting a new version', async () => {
+  await seedConfig()
+  const app = await openApp(test.info())
+  const path = resolve(dataDirectory!, 'config.json')
+  try {
+    await invoke(app.main, 'toggle_quick_notes')
+    const quick = await findWindow(app.context, 'quick-notes')
+    const editor = quick.locator('.quick-document article')
+    await editor.fill('窗口共同原稿')
+    await quick.getByRole('button', { name: '添加到桌面' }).click()
+    const sticky = await findWindow(app.context, 'desktop-note-')
+    await expect(quick.getByRole('button', { name: '从桌面移除' })).toBeEnabled()
+    const write = await holdMarkdownEdit(sticky)
+    await sticky.locator('.note-preview').dblclick()
+    const text = sticky.locator('textarea.note-editor')
+    await text.fill('桌面便签仍在输入的内容')
+    await write.held()
+    await editor.fill('快速记刚保存的内容')
+    await quick.keyboard.press('Control+s')
+    await expect(quick.locator('.foot')).toContainText('本机保存')
+    await write.release()
+    await expect(sticky.getByText(/已另存为冲突副本/)).toBeVisible()
+    await expect(editor).toHaveText('快速记刚保存的内容')
+    await expect(async () => {
+      const notes = JSON.parse(await readFile(path, 'utf8')).desktop_notes
+      expect(notes).toHaveLength(2)
+      expect(notes).toEqual(expect.arrayContaining([
+        expect.objectContaining({ content: '快速记刚保存的内容', visible: true }),
+        expect.objectContaining({ content: '桌面便签仍在输入的内容', visible: false }),
+      ]))
+    }).toPass({ timeout: 2000 })
+  }
+  finally {
+    await app.close()
+  }
+})
+
+for (const action of ['edit', 'delete'] as const) {
+  test(`native quick notes keep both versions when a delayed local write races a remote ${action}`, async () => {
+    await seedConfig()
+    const app = await openApp(test.info())
+    try {
+      await invoke(app.main, 'toggle_quick_notes')
+      const quick = await findWindow(app.context, 'quick-notes')
+      const editor = quick.locator('.quick-document article')
+      await expect(editor).toBeFocused()
+      const write = await holdMarkdownEdit(quick)
+      await editor.fill('共同原稿')
+      await expect(quick.locator('.foot')).toContainText('本机保存')
+      const stored = async () => JSON.parse(await readFile(resolve(dataDirectory!, 'config.json'), 'utf8')).desktop_notes
+      const [note] = await stored()
+      await editor.fill('本机草稿')
+      await write.held()
+      await expect(quick.getByRole('tab', { selected: true })).toHaveText('本机草稿')
+      const updates = action === 'edit' ? { title: '另一端', content: '另一端' } : { deletedAt: Date.now() }
+      await invoke(app.main, 'persist_desktop_note_patches', { patches: [{
+        noteId: note.id,
+        ifUnchanged: { updatedAt: note.updatedAt },
+        updates: { ...note, ...updates, updatedAt: note.updatedAt + 1000, sync: { ...note.sync, dirty: false } },
+      }] })
+      await editor.fill('本机草稿的最后一笔')
+      await write.release()
+      await expect(quick.getByRole('status')).toContainText('已另存为冲突副本')
+      await expect(quick.locator('.foot')).toContainText('本机保存')
+      await expect(editor).toHaveText('本机草稿的最后一笔')
+      await expect(quick.getByRole('tab', { selected: true })).toContainText('冲突副本')
+      await screenshot(quick, test.info(), 'quick-conflict')
+      await quick.keyboard.press('Escape')
+      await expect.poll(() => isVisible(quick)).toBe(false)
+      await expect(async () => {
+        const notes = await stored()
+        expect(notes).toHaveLength(2)
+        expect(notes).toContainEqual(expect.objectContaining({ id: note.id, ...updates }))
+        expect(notes).toContainEqual(expect.objectContaining({
+          content: '本机草稿的最后一笔',
+          visible: false,
+          deletedAt: null,
+          sync: expect.objectContaining({ dirty: true }),
+        }))
+      }).toPass({ timeout: 2000 })
+    }
+    finally {
+      await app.close()
+    }
+  })
+}
 
 test('native quick notes sync as hidden Markdown and follow another device without exposing Todo', async () => {
   const info = test.info()
@@ -2774,10 +2926,11 @@ test('native quick notes sync as hidden Markdown and follow another device witho
     await main.getByRole('button', { name: '快速记', exact: true }).press('Enter')
     const quick = await findWindow(app.context, 'quick-notes')
     const editor = quick.locator('.quick-editor [role=document][contenteditable=true]')
-    await expect(quick.locator('.foot')).toContainText('后台同步')
+    await expect(editor).toBeFocused()
     await editor.fill('同步快速记')
     const remote = async () => checked(await other.notes.list({})).find(row => row.title === '同步快速记')
     await expect.poll(remote, { timeout: 25_000 }).toMatchObject({ bounds: { visible: false }, content: '同步快速记' })
+    await expect(quick.locator('.foot')).toContainText('已同步')
     const original = (await remote())!
     const updated = Math.max(original.updated_at + 1, Date.now())
     checked(await other.notes.reconcile({ notes: [

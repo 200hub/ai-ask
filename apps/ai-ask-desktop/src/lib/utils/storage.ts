@@ -275,10 +275,10 @@ export async function watchDesktopNotes(onChange: () => void, options?: { includ
 }
 
 /**
- * 保存桌面便签列表
+ * 在同一笔写入中保存字段补丁，返回发生编辑冲突的原便签 ID。
  */
-export async function saveDesktopNotePatches(patches: DesktopNotePatch[]): Promise<void> {
-  await invoke('persist_desktop_note_patches', { patches })
+export async function saveDesktopNotePatches(patches: DesktopNotePatch[]): Promise<string[]> {
+  return invoke('persist_desktop_note_patches', { patches })
 }
 
 /**

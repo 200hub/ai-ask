@@ -113,7 +113,8 @@ export function sameNoteDraft(left: SyncedNoteRow, right: SyncedNoteRow): boolea
 
 export function saveConflictCopy(note: SyncedNoteRow, userId: string): LocalNote {
   const title = i18n.format('desktopNotes.sync.conflictCopy', { title: note.title || i18n.t('desktopNotes.untitled') })
-  return saveLocalNote({ ...note, title: title.slice(0, NOTE_SYNC_LIMITS.MAX_TITLE_LENGTH), kind: note.bounds.kind ?? 'markdown', visible: note.bounds.visible }, userId)
+  const visible = note.bounds.kind === 'todo' && note.bounds.visible
+  return saveLocalNote({ ...note, title: title.slice(0, NOTE_SYNC_LIMITS.MAX_TITLE_LENGTH), kind: note.bounds.kind ?? 'markdown', visible }, userId)
 }
 
 /** 更新同步期间仍可编辑。较新的本地写入继续待同步，墓碑禁止旧设备复活记录。 */

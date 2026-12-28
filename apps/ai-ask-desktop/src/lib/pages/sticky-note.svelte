@@ -120,6 +120,16 @@
     handleContentChange((event.target as HTMLTextAreaElement).value)
   }
 
+  async function retrySave() {
+    try {
+      await desktopNotesStore.flushPersistPublic()
+      saveError = false
+    }
+    catch {
+      saveError = true
+    }
+  }
+
   function finishTodoEditing() {
     if (!isExiting && !closing && !closeDialog?.open) {
       todoEditor?.finishEditing()
@@ -238,6 +248,8 @@
           geometryTimer = undefined
         }
         await commitCurrentGeometry()
+        if (!isTodo)
+          await desktopNotesStore.flushPersistPublic()
         await desktopNotesStore.markNoteHiddenLocally(noteId)
         await Promise.all([desktopNotesStore.flushPersistPublic(), flushTodoPreferences()])
       }
@@ -394,8 +406,15 @@
     {#if paper.failed || displayOptions.failed}
       <p role='alert'>{t('desktopNotes.focus.failed')}</p>
     {/if}
-    {#if saveError}
-      <p role='alert'>{t('desktopNotes.saveFailed')}</p>
+    {#if saveError || desktopNotesStore.persistFailed}
+      <p role='alert'>
+        {t(desktopNotesStore.persistFailed ? 'quickNotes.saveFailed' : 'desktopNotes.saveFailed')}
+        {#if desktopNotesStore.persistFailed}
+          <button type='button' onclick={retrySave}>{t('common.retry')}</button>
+        {/if}
+      </p>
+    {:else if desktopNotesStore.conflictNoteId === noteId}
+      <p role='status'>{t('quickNotes.conflict')}</p>
     {/if}
     <div class='content-area'>
       {#if isTodo}

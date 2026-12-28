@@ -16,7 +16,9 @@ export type DesktopNoteKind = NonNullable<SyncedNoteRow['bounds']['kind']>
 export interface QuickNotesScope extends Pick<AppConfig, 'theme' | 'locale'> {
   owner?: string | null
   enabled: boolean
+  syncEnabled: boolean
   syncing: boolean
+  syncFailed: boolean
 }
 
 export interface QuickNotePlacement {
@@ -79,6 +81,13 @@ export interface DesktopNotePatch {
   noteId: string
   updates: Partial<Omit<DesktopNote, 'sync'>> & { sync?: Partial<DesktopNoteSyncState> }
   ifUnchanged?: { updatedAt: number | null }
+  /** 普通便签以编辑前看到的正文为准。冲突时由原生层在同一笔写入中另存草稿。 */
+  edit?: {
+    content: string
+    title: string
+    ownerId?: string
+    copy: Omit<DesktopNote, 'content'>
+  }
 }
 
 /**
