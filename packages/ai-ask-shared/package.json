@@ -9,11 +9,14 @@
     "./markdown": "./src/markdown.ts",
     "./messages/*": "./messages/*",
     "./note-sync": "./src/note-sync.ts",
+    "./quick-notes": "./src/QuickNotes.svelte",
+    "./quick-note-tabs": "./src/quick-note-tabs.ts",
     "./platforms": "./src/platforms.ts",
     "./platform-config-sync": "./src/platform-config-sync.ts",
     "./supabase-config": "./src/supabase-config.ts",
     "./supabase-sync": "./src/supabase-sync.ts",
     "./sync-watch": "./src/sync-watch.ts",
+    "./theme.css": "./src/theme.css",
     "./todo": "./src/todo.ts",
     "./todo-constants": "./src/todo-constants.ts"
   },
@@ -31,6 +34,7 @@
     "@h-ai/api-client": "1.0.0-rc.1",
     "@h-ai/core": "1.0.0-rc.1",
     "@h-ai/ui": "1.0.0-rc.1",
+    "@lucide/svelte": "^1.72.0",
     "@supabase/supabase-js": "2.120.0",
     "ai-ask-contract": "workspace:*"
   },

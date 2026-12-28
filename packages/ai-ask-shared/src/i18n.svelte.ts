@@ -5,6 +5,7 @@
 
 import type { InterpolationParams } from '@h-ai/core'
 import { core } from '@h-ai/core'
+import { ui } from '@h-ai/ui/i18n'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 import zhCN from '../messages/zh-CN.json'
 import { logger } from './logger'
@@ -165,7 +166,10 @@ export const i18n = {
         return
       }
       currentLocale = locale
-      core.i18n.setGlobalLocale(locale)
+      if (typeof window === 'undefined')
+        core.i18n.setGlobalLocale(locale)
+      else
+        ui.setGlobalLocale(locale)
     },
     get: () => currentLocale,
   },

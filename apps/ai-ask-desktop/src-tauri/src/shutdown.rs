@@ -172,7 +172,11 @@ pub async fn prepare_exit(app: &AppHandle) -> Result<ExitPermit, String> {
     let windows: HashSet<String> = app
         .webview_windows()
         .into_keys()
-        .filter(|label| label == MAIN_WINDOW_LABEL || label.starts_with(NOTE_WINDOW_PREFIX))
+        .filter(|label| {
+            label == MAIN_WINDOW_LABEL
+                || label == crate::window_control::QUICK_NOTES
+                || label.starts_with(NOTE_WINDOW_PREFIX)
+        })
         .collect();
     *state
         .pending

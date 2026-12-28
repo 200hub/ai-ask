@@ -3,7 +3,8 @@
   "identifier": "desktop-notes",
   "description": "Capability for desktop note windows (including dynamically created note windows)",
   "windows": [
-    "desktop-note-*"
+    "desktop-note-*",
+    "quick-notes"
   ],
   "permissions": [
     "core:default",

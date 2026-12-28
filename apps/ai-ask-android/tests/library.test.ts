@@ -7,6 +7,14 @@ import { accountKey, attachAccount, currentLibrary, emptyLibrary, mergeSyncedNot
 const draft = { title: 'Todo', content: '- [ ] Task', color: 'mint', kind: 'todo' } as const
 
 describe('android note sync', () => {
+  it('keeps quick notes off the desktop and preserves an explicit desktop pin on later edits', () => {
+    const quick = { ...draft, kind: 'markdown', visible: false, content: '# Quick' } as const
+    const saved = saveLocalNote(quick, 'user')
+    expect(saved).toMatchObject({ dirty: true, bounds: { kind: 'markdown', visible: false } })
+    const pinned = { ...saved, bounds: { ...saved.bounds, visible: true } }
+    expect(saveLocalNote(quick, 'user', pinned).bounds.visible).toBe(true)
+  })
+
   it('moves offline notes into the first account and keeps profiles isolated by server and user', () => {
     const offline: DeviceLibrary = {
       server: 'https://sync.example.test/api/v1',

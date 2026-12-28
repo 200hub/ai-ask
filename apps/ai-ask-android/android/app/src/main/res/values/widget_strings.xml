@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="quick_notes_resume">Continue writing</string>
+    <string name="quick_notes_new">New note</string>
     <string name="widget_name">Notes</string>
     <string name="widget_choose">Choose a note</string>
     <string name="widget_empty">Open AI Ask and sync your desktop notes first.</string>

@@ -5,6 +5,61 @@
 use std::time::Duration;
 
 use tauri::{Emitter, Manager, Window};
+use tauri_plugin_store::StoreExt;
+
+pub(crate) const QUICK_NOTES: &str = "quick-notes";
+
+/// 首次创建独立编辑窗口，之后只切换显隐。隐藏前由编辑器确认草稿已落盘。
+#[tauri::command]
+pub(crate) async fn toggle_quick_notes(app: tauri::AppHandle) -> Result<(), String> {
+    let shutdown = app.state::<crate::shutdown::ExitCoordinator>();
+    let _guard = shutdown.begin_editor_open().await?;
+    if let Some(window) = app.get_webview_window(QUICK_NOTES) {
+        if window.is_visible().map_err(|e| e.to_string())?
+            && !window.is_minimized().map_err(|e| e.to_string())?
+        {
+            return window
+                .emit_to(QUICK_NOTES, "quick-notes:hide", ())
+                .map_err(|e| e.to_string());
+        }
+        window.unminimize().map_err(|e| e.to_string())?;
+        window.show().map_err(|e| e.to_string())?;
+        window.set_focus().map_err(|e| e.to_string())?;
+        return window
+            .emit_to(QUICK_NOTES, "quick-notes:focus", ())
+            .map_err(|e| e.to_string());
+    }
+    let prefs = app
+        .store("config.json")
+        .map_err(|e| e.to_string())?
+        .get("quick_notes_window")
+        .unwrap_or_default();
+    let mut width = prefs["width"].as_f64().unwrap_or(620.0).max(360.0);
+    let mut height = prefs["height"].as_f64().unwrap_or(480.0).max(260.0);
+    if let Some(screen) = app.primary_monitor().ok().flatten() {
+        let work = screen
+            .work_area()
+            .size
+            .to_logical::<f64>(screen.scale_factor());
+        width = width.min(work.width);
+        height = height.min(work.height);
+    }
+    tauri::WebviewWindowBuilder::new(
+        &app,
+        QUICK_NOTES,
+        tauri::WebviewUrl::App("index.html#/quick-notes".into()),
+    )
+    .title("AI Ask")
+    .inner_size(width, height)
+    .min_inner_size(360.0, 260.0)
+    .center()
+    .decorations(false)
+    .resizable(true)
+    .always_on_top(prefs["pinned"].as_bool().unwrap_or(false))
+    .build()
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
 
 /// 尝试解析主窗口实例
 pub(crate) fn resolve_main_window(app: &tauri::AppHandle) -> Option<Window> {

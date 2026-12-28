@@ -18,6 +18,27 @@
     "confirmEmail": "メールアドレスを確認",
     "confirmed": "確認が完了しました。AI Ask に戻ってログインしてください。"
   },
+  "quickNotes": {
+    "bold": "太字",
+    "italic": "斜体",
+    "heading": "見出し 2",
+    "list": "箇条書き",
+    "placeholder": "入力するか Markdown を貼り付けてください",
+    "saving": "保存中…",
+    "format": "書式",
+    "title": "クイックメモ",
+    "new": "新規メモ",
+    "search": "通常のメモを検索",
+    "noResults": "メモが見つかりません",
+    "closeTab": "タブを閉じる {title}",
+    "add": "デスクトップに追加",
+    "remove": "デスクトップから外す",
+    "pin": "常に手前に表示",
+    "unpin": "固定を解除",
+    "hide": "クイックメモを隠す",
+    "local": "端末に保存",
+    "sync": "端末に保存 · バックグラウンドで同期"
+  },
   "markdown": {
     "showExternalImages": "外部画像を表示",
     "hideExternalImages": "外部画像を非表示"
@@ -250,6 +271,8 @@
     "globalHotkeyDescription": "ウィンドウの表示/非表示",
     "translationHotkey": "翻訳ホットキー",
     "translationHotkeyDescription": "翻訳機能へのクイックアクセス",
+    "quickNotesHotkey": "クイックメモのショートカット",
+    "quickNotesHotkeyDescription": "クイックメモの表示・非表示",
     "selectionToolbarHotkey": "選択ツールバーホットキー",
     "selectionToolbarHotkeyDescription": "任意のアプリでテキストを選択した後、このショートカットを押して選択ツールバーを表示",
     "startup": "スタートアップ",

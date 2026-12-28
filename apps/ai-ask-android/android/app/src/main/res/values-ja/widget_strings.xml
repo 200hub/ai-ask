@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="quick_notes_resume">続きを書く</string>
+    <string name="quick_notes_new">新規メモ</string>
     <string name="widget_name">メモ</string>
     <string name="widget_choose">メモを選択</string>
     <string name="widget_empty">AI Ask を開き、パソコンのメモを同期してください。</string>

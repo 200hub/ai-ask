@@ -1,5 +1,6 @@
 import {
   AVAILABLE_SHORTCUTS,
+  QUICK_NOTES,
   SELECTION_TOOLBAR_SHORTCUTS,
   TRANSLATION_SHORTCUTS,
 } from '../utils/constants'
@@ -18,6 +19,7 @@ export interface AppConfig {
   globalHotkey: string
   translationHotkey: string
   selectionToolbarHotkey: string
+  quickNotesHotkey: string
 
   // 启动设置
   autoStart: boolean
@@ -92,6 +94,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   globalHotkey: AVAILABLE_SHORTCUTS[0],
   translationHotkey: TRANSLATION_SHORTCUTS[0],
   selectionToolbarHotkey: SELECTION_TOOLBAR_SHORTCUTS[0],
+  quickNotesHotkey: QUICK_NOTES.SHORTCUTS[0],
   autoStart: false,
   autoUpdateEnabled: false,
   defaultPlatform: null,

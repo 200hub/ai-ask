@@ -419,9 +419,17 @@ class DesktopNotesStore {
     return this.notes.find(note => note.id === noteId) ?? null
   }
 
-  async createNote(kind: DesktopNoteKind = 'markdown'): Promise<DesktopNote> {
+  /** 快速记一次写入正文与窗口显隐，防止同步到短暂的空白桌面便签。 */
+  async createNote(kind: DesktopNoteKind = 'markdown', initial?: Pick<DesktopNote, 'title' | 'content' | 'visible'> & { ownerId?: string }): Promise<DesktopNote> {
     await this.init(true)
     const note = createEmptyNote(this.activeNotes.length, kind)
+    if (initial) {
+      note.title = initial.title
+      note.content = initial.content
+      note.visible = initial.visible
+      if (initial.ownerId)
+        note.sync.ownerId = initial.ownerId
+    }
     if (this.session.authenticated) {
       note.sync.ownerId = this.getSyncOwnerId()
     }

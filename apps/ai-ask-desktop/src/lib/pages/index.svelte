@@ -1,4 +1,5 @@
 <script lang='ts'>
+  import type { QuickNotePlacement, QuickNotesScope } from '$lib/types/desktop-note'
   import type { EventCallback, EventName, UnlistenFn } from '@tauri-apps/api/event'
   import GlobalSelectionMonitor from '$lib/components/common/GlobalSelectionMonitor.svelte'
   import Header from '$lib/components/layout/Header.svelte'
@@ -13,12 +14,12 @@
   import { platformsStore } from '$lib/stores/platforms.svelte'
   import { translationStore } from '$lib/stores/translation.svelte'
   import { copyTextToClipboard } from '$lib/utils/clipboard'
-  import { DESKTOP_NOTES } from '$lib/utils/constants'
+  import { DESKTOP_NOTES, QUICK_NOTES } from '$lib/utils/constants'
   import { registerExitFlush } from '$lib/utils/exit-flush'
   import { logger } from '$lib/utils/logger'
   import { preloadDefaultPlatforms } from '$lib/utils/preload'
   import { executeExplanation, executeTranslation } from '$lib/utils/selection-actions'
-  import { emit, listen as tauriListen } from '@tauri-apps/api/event'
+  import { emit, emitTo, listen as tauriListen } from '@tauri-apps/api/event'
   /**
    * AI Ask 主页面
    */
@@ -28,6 +29,7 @@
 
   let openSettingsUnlisten: UnlistenFn | null = null
   let sessionQueryUnlisten: UnlistenFn | null = null
+  let placementUnlisten: UnlistenFn | null = null
   let translationHotkeyUnlisten: UnlistenFn | null = null
   let selectionCollectUnlisten: UnlistenFn | null = null
   let openPlatformUnlisten: UnlistenFn | null = null
@@ -64,19 +66,61 @@
     action?: 'translate' | 'explain'
   }
 
-  // 便签窗口只接收提示标志，避免各窗口各自读取或刷新凭据。
+  // 只有快速记窗口需要按当前归属筛选列表。各窗口均不读取或刷新凭据。
   function publishSessionStatus() {
+    const scope: QuickNotesScope = {
+      owner: desktopNotesStore.displayOwner,
+      enabled: configStore.config.desktopNotesEnabled,
+      syncing: configStore.config.desktopNotesSyncEnabled,
+      theme: configStore.config.theme,
+      locale: configStore.config.locale,
+    }
+    void emitTo(QUICK_NOTES.LABEL, QUICK_NOTES.OWNER, scope)
+      .catch(error => logger.warn('Failed to publish quick notes scope', error))
     void emit(DESKTOP_NOTES.SIGN_IN_REQUIRED_EVENT, desktopNotesStore.signInRequired)
       .catch(error => logger.warn('Failed to publish sync status', error))
   }
 
   $effect(publishSessionStatus)
 
+  // 主窗口统一管理桌面开关和便签窗口，不能因添加一张便签恢复所有隐藏便签。
+  async function placeQuickNote({ request, owner, id, visible }: QuickNotePlacement) {
+    let success = false
+    try {
+      await desktopNotesStore.init(true)
+      const note = desktopNotesStore.getNoteById(id)
+      if (!note || note.deletedAt !== null || note.kind === 'todo' || (note.sync.ownerId && note.sync.ownerId !== owner)
+        || (desktopNotesStore.displayOwner ?? null) !== owner || isExiting) {
+        return
+}
+      if (visible) {
+        if (!configStore.config.desktopNotesEnabled)
+          await configStore.setDesktopNotesEnabled(true)
+        await desktopNotesStore.openNoteWindow(id)
+      }
+      else {
+        await desktopNotesStore.closeNoteWindow(id)
+      }
+      await desktopNotesStore.flushPersistPublic()
+      success = desktopNotesStore.getNoteById(id)?.visible === visible
+    }
+    catch (error) {
+      logger.warn('Failed to place quick note', error)
+    }
+    finally {
+      void emitTo(QUICK_NOTES.LABEL, QUICK_NOTES.PLACED + request, success)
+        .catch(error => logger.warn('Failed to acknowledge quick note placement', error))
+    }
+  }
+
   onMount(() => {
     disposed = false
     void listen(DESKTOP_NOTES.SESSION_QUERY_EVENT, publishSessionStatus)
       .then((unlisten) => { sessionQueryUnlisten = unlisten })
       .catch(error => logger.warn('Failed to listen for sync status requests', error))
+    void listen<QuickNotePlacement>(QUICK_NOTES.PLACE, event => void placeQuickNote(event.payload))
+      .then((stop) => { placementUnlisten = stop })
+      .catch(error => logger.warn('Failed to listen for quick note placement', error))
     void registerOpenSettingsListener()
     void registerTranslationHotkeyListener()
     void registerSelectionCollectListener()
@@ -89,6 +133,7 @@
     disposed = true
     desktopNotesStore.stopListeners()
     sessionQueryUnlisten?.()
+    placementUnlisten?.()
     openSettingsUnlisten?.()
     openSettingsUnlisten = null
 

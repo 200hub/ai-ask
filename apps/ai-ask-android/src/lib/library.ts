@@ -8,7 +8,7 @@ import { BUILT_IN_AI_PLATFORMS } from 'ai-ask-shared/platforms'
 
 export type NoteKind = NonNullable<SyncedNoteRow['bounds']['kind']>
 export type NoteColor = SyncedNoteRow['color']
-export type NoteDraft = Pick<SyncedNoteRow, 'title' | 'content' | 'color'> & { kind: NoteKind }
+export type NoteDraft = Pick<SyncedNoteRow, 'title' | 'content' | 'color'> & { kind: NoteKind, visible?: boolean }
 export type LocalNote = SyncedNoteRow & { dirty: boolean, base?: SyncedNoteRow }
 export type SyncProvider = 'supabase' | 'hai'
 
@@ -91,7 +91,7 @@ export function saveLocalNote(draft: NoteDraft, userId: string, existing?: Local
       title: draft.title.trim(),
       content: draft.content,
       color: draft.color,
-      bounds: { visible: existing?.bounds.visible ?? true, kind: draft.kind },
+      bounds: { visible: existing?.bounds.visible ?? draft.visible ?? true, kind: draft.kind },
       created_at: existing?.created_at ?? now,
       updated_at: updatedAt,
       deleted_at: null,
@@ -113,7 +113,7 @@ export function sameNoteDraft(left: SyncedNoteRow, right: SyncedNoteRow): boolea
 
 export function saveConflictCopy(note: SyncedNoteRow, userId: string): LocalNote {
   const title = i18n.format('desktopNotes.sync.conflictCopy', { title: note.title || i18n.t('desktopNotes.untitled') })
-  return saveLocalNote({ ...note, title: title.slice(0, NOTE_SYNC_LIMITS.MAX_TITLE_LENGTH), kind: note.bounds.kind ?? 'markdown' }, userId)
+  return saveLocalNote({ ...note, title: title.slice(0, NOTE_SYNC_LIMITS.MAX_TITLE_LENGTH), kind: note.bounds.kind ?? 'markdown', visible: note.bounds.visible }, userId)
 }
 
 /** 更新同步期间仍可编辑。较新的本地写入继续待同步，墓碑禁止旧设备复活记录。 */

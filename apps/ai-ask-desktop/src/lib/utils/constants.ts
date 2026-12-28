@@ -74,10 +74,24 @@ export const SELECTION_TOOLBAR_SHORTCUTS = [
   'Alt+Shift+S',
 ]
 
+export const QUICK_NOTES = {
+  SHORTCUTS: ['CommandOrControl+Alt+N', 'CommandOrControl+Shift+N', 'Alt+Shift+N'],
+  WINDOW_KEY: 'quick_notes_window',
+  TABS_KEY: 'quick_notes_tabs_',
+  LABEL: 'quick-notes',
+  OWNER: 'quick-notes:owner',
+  PLACE: 'quick-notes:place',
+  PLACED: 'quick-notes:placed:',
+  PLACEMENT_TIMEOUT_MS: 10_000,
+  HIDE: 'quick-notes:hide',
+  FOCUS: 'quick-notes:focus',
+} as const
+
 export const GLOBAL_SHORTCUT_SETTINGS = [
   { kind: 'globalHotkey', options: AVAILABLE_SHORTCUTS },
   { kind: 'translationHotkey', options: TRANSLATION_SHORTCUTS },
   { kind: 'selectionToolbarHotkey', options: SELECTION_TOOLBAR_SHORTCUTS },
+  { kind: 'quickNotesHotkey', options: QUICK_NOTES.SHORTCUTS },
 ] as const
 
 export const GLOBAL_SHORTCUT_OPTIONS = GLOBAL_SHORTCUT_SETTINGS.flatMap(({ options }) => options)

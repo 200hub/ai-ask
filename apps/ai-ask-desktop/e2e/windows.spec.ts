@@ -228,6 +228,7 @@ async function seedConfig(selectionPlatformId = 'chatgpt') {
       desktopNotesEnabled: false,
       globalHotkey: occupied,
       translationHotkey: translation,
+      quickNotesHotkey: 'Control+Alt+Shift+F7',
       selectionToolbarHotkey: 'Control+Alt+Shift+F8',
     },
   }
@@ -2624,6 +2625,149 @@ test('native update confirmation aligns the close button and actions and preserv
   }
   finally {
     await app.close()
+  }
+})
+
+test('native quick notes save on hide, restore tabs, pin only on request and flush on exit', async () => {
+  await seedConfig()
+  let app = await openApp(test.info())
+  // Store 写回配置时短暂截断文件，轮询只使用完整的落盘快照。
+  const stored = async () => {
+    let notes: { id: string, visible: boolean }[] = []
+    await expect(async () => {
+      const data = JSON.parse(await readFile(resolve(dataDirectory!, 'config.json'), 'utf8'))
+      expect(Array.isArray(data.desktop_notes)).toBe(true)
+      notes = data.desktop_notes
+    }).toPass({ timeout: 2_000, intervals: [50, 100] })
+    return notes
+  }
+  try {
+    await expect.poll(() => invoke(app.main, 'get_global_shortcut_statuses')).toContainEqual(
+      expect.objectContaining({ kind: 'quickNotesHotkey', accelerator: 'Control+Alt+Shift+F7', failure: null }),
+    )
+    await app.main.getByRole('button', { name: '快速记', exact: true }).press('Enter')
+    const quick = await findWindow(app.context, 'quick-notes')
+    const editor = quick.locator('.quick-editor [role=document][contenteditable=true]')
+    await expect(editor).toBeFocused()
+    const documentPanel = quick.locator('.quick-document')
+    await expect(documentPanel).toHaveCSS('border-radius', '0px')
+    await expect(documentPanel).toHaveCSS('border-width', '0px')
+    await expect(documentPanel).toHaveCSS('box-shadow', 'none')
+    await quick.keyboard.insertText('第一张笔记')
+    await quick.keyboard.press('Control+n')
+    await expect(editor).toBeEmpty()
+    await expect(editor).toBeFocused()
+    await quick.keyboard.insertText('第二张笔记')
+    await invoke(app.main, 'toggle_quick_notes')
+    await expect.poll(() => isVisible(quick)).toBe(false)
+    await expect.poll(stored).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: '第一张笔记', content: '第一张笔记', visible: false }),
+      expect.objectContaining({ title: '第二张笔记', content: '第二张笔记', visible: false }),
+    ]))
+    expect(await stored()).toHaveLength(2)
+    await invoke(app.main, 'toggle_quick_notes')
+    await expect.poll(() => isVisible(quick)).toBe(true)
+    await expect(editor).toHaveText('第二张笔记')
+    await quick.getByRole('tab', { name: '第一张笔记' }).click()
+    await expect(editor).toHaveText('第一张笔记')
+    await quick.getByRole('button', { name: '窗口置顶' }).click()
+    await expect(quick.getByRole('button', { name: '取消置顶' })).toBeVisible()
+    await quick.getByRole('button', { name: '添加到桌面' }).click()
+    await expect.poll(async () => (await stored()).filter((note: { visible: boolean }) => note.visible)).toMatchObject([{ title: '第一张笔记' }])
+    await expect(quick.getByRole('button', { name: '从桌面移除' })).toBeEnabled()
+    await screenshot(quick, test.info(), 'quick-notes')
+    await quick.keyboard.press('Control+k')
+    await quick.getByRole('searchbox').fill('第二张')
+    await quick.getByRole('searchbox').press('Enter')
+    await expect(editor).toHaveText('第二张笔记')
+    await editor.press('End')
+    await quick.keyboard.insertText('补充')
+    await requestGracefulExit(app)
+    expect(await stored()).toContainEqual(expect.objectContaining({ content: '第二张笔记补充', visible: false }))
+    await app.close()
+    app = await openApp(test.info())
+    const desktop = await findWindow(app.context, 'desktop-note-')
+    expect(noteIdFromUrl(desktop)).toBe((await stored()).find(note => note.visible)?.id)
+    await invoke(app.main, 'toggle_quick_notes')
+    const restored = await findWindow(app.context, 'quick-notes')
+    await expect(restored.getByRole('button', { name: '取消置顶' })).toBeVisible()
+    await expect(restored.getByRole('tab', { selected: true })).toHaveText('第二张笔记补充')
+    await restored.keyboard.press('Control+w')
+    await expect(restored.getByRole('tab', { selected: true })).toHaveText('第一张笔记')
+    await restored.getByRole('button', { name: '从桌面移除' }).click()
+    await expect(restored.getByRole('button', { name: '添加到桌面' })).toBeEnabled()
+    await expect.poll(async () => (await stored()).every((note: { visible: boolean }) => !note.visible)).toBe(true)
+    expect(await stored()).toHaveLength(2)
+    await restored.keyboard.press('Control+n')
+    const draft = restored.locator('.quick-editor [role=document][contenteditable=true]')
+    await expect(draft).toBeFocused()
+    await screenshot(restored, test.info(), 'quick-empty')
+    await restored.keyboard.insertText('整理会议记录')
+    await draft.press('Control+a')
+    await restored.getByRole('button', { name: '加粗' }).click()
+    await expect.poll(stored).toContainEqual(expect.objectContaining({ title: '整理会议记录', content: '**整理会议记录**', visible: false }))
+    await screenshot(restored, test.info(), 'quick-format')
+    await restored.keyboard.press('Escape')
+    await expect.poll(() => isVisible(restored)).toBe(false)
+  }
+  finally {
+    await app.close()
+  }
+})
+
+test('native quick notes sync as hidden Markdown and follow another device without exposing Todo', async () => {
+  const info = test.info()
+  const server = await openSyncServer(info)
+  const other = apiClient.create(syncContract)
+  const email = `quick-${Date.now()}@example.test`
+  const password = 'OnlyForNativeTests123!'
+  let app: Awaited<ReturnType<typeof openApp>> | undefined
+  try {
+    await seedConfig()
+    app = await openApp(info)
+    const main = app.main
+    await openSettings(main)
+    await main.getByRole('button', { name: /桌面便签/ }).press('Enter')
+    await main.locator('.auth-tabs').getByRole('button', { name: '注册', exact: true }).press('Enter')
+    await main.getByPlaceholder('输入邮箱地址').fill(email)
+    await main.getByPlaceholder('输入密码').fill(password)
+    await main.locator('.auth-form .btn-primary').press('Enter')
+    await expect(main.getByRole('button', { name: '退出登录', exact: true })).toBeVisible()
+    const sync = main.locator('.setting-item').filter({ has: main.getByText('启用同步', { exact: true }) }).getByRole('checkbox')
+    await sync.press('Space')
+    await expect(sync).toBeChecked()
+    checked(await other.init({ baseUrl: server.url, auth: { storage: apiClient.tokenStorage.memory(), terminalType: 'web' } }))
+    checked(await apiClient.createAuthActions(other).login({ identifier: email, password }))
+
+    await main.getByRole('button', { name: '快速记', exact: true }).press('Enter')
+    const quick = await findWindow(app.context, 'quick-notes')
+    const editor = quick.locator('.quick-editor [role=document][contenteditable=true]')
+    await expect(quick.locator('.foot')).toContainText('后台同步')
+    await editor.fill('同步快速记')
+    const remote = async () => checked(await other.notes.list({})).find(row => row.title === '同步快速记')
+    await expect.poll(remote, { timeout: 25_000 }).toMatchObject({ bounds: { visible: false }, content: '同步快速记' })
+    const original = (await remote())!
+    const updated = Math.max(original.updated_at + 1, Date.now())
+    checked(await other.notes.reconcile({ notes: [
+      { ...original, content: '# 第二台设备\n\n更新了快速记', updated_at: updated, expected_updated_at: original.updated_at },
+      { ...original, id: 'quick-test-todo', title: '排除待办', bounds: { kind: 'todo', visible: false }, content: '- [ ] Test', updated_at: updated, expected_updated_at: null },
+    ] }))
+    await expect(editor.getByRole('heading', { name: '第二台设备' })).toBeVisible({ timeout: 25_000 })
+    await quick.keyboard.press('Control+k')
+    await expect(quick.locator('.results button')).toHaveCount(1)
+    await expect(quick.locator('.results')).not.toContainText('排除待办')
+    await quick.keyboard.press('Escape')
+    await main.getByRole('button', { name: '退出登录', exact: true }).press('Enter')
+    await expect(editor).toHaveText('')
+    await expect(quick.getByRole('tab', { name: '同步快速记' })).toHaveCount(0)
+  }
+  finally {
+    if (app) {
+      await invoke(app.main, 'clear_cloud_tokens', { serverUrl: server.url }).catch(() => {})
+      await app.close()
+    }
+    await other.close()
+    await server.close()
   }
 })
 

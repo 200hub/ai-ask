@@ -4,10 +4,11 @@
   import { appState } from '$lib/stores/app.svelte'
   import { configStore } from '$lib/stores/config.svelte'
   import { platformsStore } from '$lib/stores/platforms.svelte'
+  import { Languages, NotebookPen, Settings } from '@lucide/svelte'
   /**
    * 侧边栏组件 - 显示AI平台图标和功能入口
    */
-  import { Languages, Settings } from '@lucide/svelte'
+  import { invoke } from '@tauri-apps/api/core'
 
   const t = i18n.t
 
@@ -30,7 +31,7 @@
 </script>
 
 <aside class='sidebar'>
-  <div class='platform-list'>
+  <nav class='platform-list' aria-label={t('sidebar.platforms')}>
     {#each platformsStore.enabledPlatforms as platform (platform.id)}
       <button
         class='platform-item'
@@ -51,9 +52,17 @@
         />
       </button>
     {/each}
-  </div>
+  </nav>
 
   <div class='bottom-actions'>
+    <button
+      class='action-btn'
+      onclick={() => invoke('toggle_quick_notes').catch(() => appState.setError(t('desktopNotes.openError')))}
+      title={t('quickNotes.title')}
+      aria-label={t('quickNotes.title')}
+    >
+      <NotebookPen size={20} />
+    </button>
     <button
       class='action-btn'
       aria-pressed={appState.currentView === 'translation'}
@@ -84,15 +93,15 @@
     gap: 6px;
   }
   .sidebar {
-    flex: 0 0 56px;
+    flex: 0 0 64px;
     justify-content: space-between;
-    background: var(--bg-secondary);
+    background: var(--bg-primary);
     border-right: 1px solid var(--border-color);
     user-select: none;
   }
-  .platform-list, .bottom-actions { width: 100%; padding-block: 10px; }
-  .platform-list { overflow-y: auto; scrollbar-width: thin; }
-  .bottom-actions { border-top: 1px solid var(--border-color); }
+  .platform-list, .bottom-actions { width: 100%; padding-block: 12px; gap: 4px; }
+  .platform-list { min-height: 0; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; }
+  .bottom-actions { border-top: 1px solid var(--border-color); flex-shrink: 0; }
   button {
     display: grid;
     place-items: center;
@@ -105,8 +114,15 @@
     background: transparent;
     cursor: pointer;
   }
-  .platform-icon { width: 24px; height: 24px; object-fit: contain; border-radius: 7px; }
-  button:hover { background: var(--bg-primary); box-shadow: var(--shadow-sm); }
+  .platform-icon { width: 30px; height: 30px; padding: 3px; object-fit: contain; border-radius: 9px; background: white; }
+  .action-btn:first-child { color: var(--accent-color); background: var(--accent-soft); margin-bottom: 4px; }
+  .action-btn:first-child:hover { background: color-mix(in srgb, var(--accent-color) 20%, transparent); }
+  @media (max-height: 560px) {
+    .sidebar { flex-basis: 54px; }
+    .platform-list, .bottom-actions { padding-block: 6px; gap: 2px; }
+    button { flex-basis: 36px; width: 36px; }
+  }
+  button:hover { background: var(--bg-tertiary); }
   button[aria-pressed='true'] { color: var(--accent-color); background: var(--accent-soft); }
   button[aria-pressed='true']::before {
     content: '';

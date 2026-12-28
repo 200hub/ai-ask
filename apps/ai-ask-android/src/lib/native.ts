@@ -37,7 +37,7 @@ export const NoteWidgets = registerPlugin<{
   pin: (options: { owner: string, id: string }) => Promise<void>
   reminders: () => Promise<{ enabled: boolean }>
   publish: (snapshot: { revision: string, owner: string, locale: string, notes: ReturnType<typeof notePreviews>, force?: boolean }) => Promise<void>
-  addListener: <T extends 'openNote' | 'syncTick'>(event: T, handle: T extends 'openNote' ? (target: WidgetTarget) => void : () => void) => Promise<PluginListenerHandle>
+  addListener: <T extends 'openNote' | 'syncTick' | 'quickNotes'>(event: T, handle: T extends 'openNote' ? (target: WidgetTarget) => void : T extends 'quickNotes' ? (target: { create: boolean }) => void : () => void) => Promise<PluginListenerHandle>
   scheduleCheck: (options: { delayMs: number }) => Promise<void>
   shortcutPermission: () => Promise<{ xiaomi: boolean, confirmed: boolean }>
   shortcutSettings: () => Promise<void>

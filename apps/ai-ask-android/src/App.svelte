@@ -16,21 +16,25 @@
   import { Workspace } from '$lib/workspace.svelte'
   import { App as NativeApp } from '@capacitor/app'
   import { capacitor } from '@h-ai/capacitor'
-  import { Cloud, CloudAlert, Languages, Layers3, LayoutGrid, NotebookPen, RefreshCw, Settings } from '@lucide/svelte'
+  import { BottomNav } from '@h-ai/ui/components/compounds/index'
+  import { Cloud, CloudAlert, Languages, Layers3, LayoutGrid, NotebookPen, RefreshCw, Settings, SquarePen } from '@lucide/svelte'
   import { i18n } from 'ai-ask-shared/i18n'
-  import { onMount, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
 
   const t = i18n.t
   const workspace = new Workspace()
-  const tabs = [
-    { id: 'notes', label: 'android.tabs.notes', icon: NotebookPen },
-    { id: 'models', label: 'android.tabs.models', icon: Layers3 },
-    { id: 'translation', label: 'translation.title', icon: Languages },
-    { id: 'settings', label: 'settings.title', icon: Settings },
-  ] as const
+  const tabs = $derived([
+    { id: 'notes', label: t('android.tabs.notes'), icon: notesIcon },
+    { id: 'quick', label: t('quickNotes.title'), icon: quickIcon },
+    { id: 'models', label: t('android.tabs.models'), icon: modelIcon },
+    { id: 'translation', label: t('translation.title'), icon: translateIcon },
+    { id: 'settings', label: t('settings.title'), icon: settingsIcon },
+  ] as const)
   let tab = $state<(typeof tabs)[number]['id']>('notes')
   let loadError = $state('')
   let notesPage = $state<NotesPage>()
+  let quickPage = $state<{ flush: () => Promise<void>, newTab: () => Promise<void>, focusEditor: () => Promise<void> }>()
+  let startNew = $state(false)
   let noteId = $state('')
   let widgetError = $state(false)
   let initialized = $state(false)
@@ -59,9 +63,38 @@
     getData(await capacitor.preferences.set('locale', locale))
   }
 
-  function navigate(next: typeof tab) {
-    noteId = ''
+  async function navigate(next: typeof tab, id = '', create = false) {
+    if (quickPage) {
+      if (next === 'quick') {
+        await (create ? quickPage.newTab() : quickPage.focusEditor())
+        return
+      }
+      try {
+        await quickPage.flush()
+      }
+      catch {
+        // 编辑器保留当前草稿和重试入口。
+        return
+      }
+    }
+    startNew = create
+    noteId = id
     tab = next
+  }
+
+  async function pinQuickNote(id: string) {
+    const owner = workspace.scope
+    const permission = await NoteWidgets.shortcutPermission()
+    if (owner !== workspace.scope)
+      return
+    if (permission.xiaomi && !permission.confirmed) {
+      await navigate('notes', id)
+      await tick()
+      await notesPage?.pin()
+      return
+    }
+    await publishWidgets(workspace)
+    await NoteWidgets.pin({ id, owner: owner ?? '' })
   }
 
   async function goBack() {
@@ -103,12 +136,16 @@
     const handle = NoteWidgets.addListener('openNote', (target) => {
       if (target.action !== 'open' || target.owner !== (workspace.scope ?? ''))
         return
-      navigate('notes')
-      noteId = target.id
+      void navigate('notes', target.id)
+    })
+    const quick = NoteWidgets.addListener('quickNotes', ({ create }) => {
+      if (!document.querySelector('dialog[open]'))
+        void navigate('quick', '', create)
     })
     return () => {
       stop()
       void handle.then(listener => listener.remove())
+      void quick.then(listener => listener.remove())
     }
   })
 
@@ -137,6 +174,9 @@
     const handles: Promise<PluginListenerHandle>[] = []
     if (capacitor.isNative()) {
       handles.push(NativeApp.addListener('backButton', goBack))
+      handles.push(NativeApp.addListener('pause', () => {
+        void quickPage?.flush().catch(() => {})
+      }))
     }
     return () => {
       stop?.()
@@ -145,8 +185,14 @@
   })
 </script>
 
+{#snippet notesIcon()}<NotebookPen size={22} />{/snippet}
+{#snippet quickIcon()}<SquarePen size={22} />{/snippet}
+{#snippet modelIcon()}<Layers3 size={22} />{/snippet}
+{#snippet translateIcon()}<Languages size={22} />{/snippet}
+{#snippet settingsIcon()}<Settings size={22} />{/snippet}
+
 <div class='app-shell'>
-  {#if !website}
+  {#if !website && tab !== 'quick'}
     <header class='brand-bar' class:note-header={Boolean(activeNote)}>
       <img src='./favicon.png' alt='' width='30' height='30' />
       <span class='brand-title'>{MOBILE.title}</span>
@@ -173,12 +219,22 @@
     <UpdatePrompt />
   {/if}
 
-  <main class='page' class:website-page={website}>
+  <main class='page' class:website-page={website} class:quick-page={tab === 'quick'}>
     {#if loadError}
       <p class='notice error' role='alert'>{loadError}</p>
       <button class='secondary' onclick={initialize}>{t('android.retry')}</button>
     {:else if !workspace.ready}
       <p class='notice' role='status'>{t('android.loading')}</p>
+    {:else if tab === 'quick'}
+      {#await import('./lib/QuickNotesPage.svelte')}
+        <p class='notice' role='status'>{t('common.loading')}</p>
+      {:then module}
+        {#key accountScope}
+          <module.default {workspace} {startNew} pin={pinQuickNote} bind:this={quickPage} />
+        {/key}
+      {:catch}
+        <p class='notice error' role='alert'>{t('errors.loadFailed')}</p>
+      {/await}
     {:else if tab === 'models'}
       <ModelPlatforms {workspace} bind:this={models} />
     {:else if tab === 'translation'}
@@ -191,12 +247,11 @@
     {/if}
   </main>
 
-  <nav class='bottom-nav' aria-label={t('android.navigation')}>
-    {#each tabs as item (item.id)}
-      <button type='button' class:active={tab === item.id} aria-current={tab === item.id ? 'page' : undefined} onclick={() => navigate(item.id)}>
-        <span><item.icon size={22} strokeWidth={1.9} /></span>
-        {t(item.label)}
-      </button>
-    {/each}
-  </nav>
+  <div class='bottom-nav' role='group' aria-label={t('android.navigation')}>
+    <BottomNav items={[...tabs]} active={tab} safeArea={false} onchange={(id) => {
+      const selected = tabs.find(item => item.id === id)
+      if (selected)
+        void navigate(selected.id)
+    }} />
+  </div>
 </div>

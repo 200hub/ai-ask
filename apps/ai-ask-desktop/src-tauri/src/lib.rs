@@ -282,6 +282,7 @@ fn run_desktop() {
         })
         .invoke_handler(tauri::generate_handler![
             toggle_window,
+            window_control::toggle_quick_notes,
             show_window,
             hide_window,
             open_platform_in_main_window,

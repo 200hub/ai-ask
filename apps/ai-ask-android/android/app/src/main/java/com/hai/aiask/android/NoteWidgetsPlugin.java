@@ -153,6 +153,14 @@ public class NoteWidgetsPlugin extends Plugin {
 
     @Override
     protected void handleOnNewIntent(Intent intent) {
+        if (getActivity() instanceof MainActivity &&
+            (MainActivity.RESUME_NOTE.equals(intent.getAction()) || MainActivity.NEW_NOTE.equals(intent.getAction()))) {
+            JSObject request = new JSObject();
+            request.put("create", MainActivity.NEW_NOTE.equals(intent.getAction()));
+            intent.setAction(null);
+            notifyListeners("quickNotes", request, true);
+            return;
+        }
         if (!NoteWidgetProvider.OPEN.equals(intent.getAction())) return;
         int widget = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         boolean editor = getActivity() instanceof WidgetTaskActivity;

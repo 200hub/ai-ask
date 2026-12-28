@@ -135,6 +135,15 @@ afterEach(() => {
 })
 
 describe('desktopNotesStore', () => {
+  it('persists a quick note as owned Markdown without opening a desktop window', async () => {
+    const stored = useStoredNotes([])
+    const note = await desktopNotesStore.createNote('markdown', { title: 'Quick', content: '# Quick', ownerId: 'server#user', visible: false })
+    expect(stored()).toMatchObject([{ id: note.id, title: 'Quick', content: '# Quick', visible: false, sync: { ownerId: 'server#user', dirty: true } }])
+    expect(desktopNotesStore.visibleNotes).toHaveLength(0)
+    expect(desktopNotesStore.activeNotes).toHaveLength(1)
+    expect(mockInvoke).not.toHaveBeenCalled()
+  })
+
   it('releases a local listener that finishes registering after the main view closed', async () => {
     const stop = vi.fn()
     mockWatchDesktopNotes.mockResolvedValueOnce(stop)

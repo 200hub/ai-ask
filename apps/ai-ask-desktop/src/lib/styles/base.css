@@ -1,55 +1,28 @@
-/**
- * 基础样式 - AI Ask
- * 包含主题变量和基础样式（无Tailwind依赖）
- */
-
-/* ========== CSS 变量 - 主题颜色 ========== */
+@import 'ai-ask-shared/theme.css';
 
 :root {
-    /* 浅色主题 */
-    --bg-primary: #ffffff;
-    --bg-secondary: #f5f7fb;
-    --bg-tertiary: #e5e7eb;
-    --text-primary: #1f2937;
-    --text-secondary: #59667c;
-    --text-tertiary: #9ca3af;
-    --border-color: #e5e7eb;
-    --accent-color: #315bc8;
-    --accent-soft: #e8efff;
-    --accent-hover: #2449ae;
-    --success-color: #10b981;
-    --error-color: #ef4444;
-    --warning-color: #f59e0b;
-    /* 主色按钮上的前景色（保证与 --accent-color 对比度） */
-    --text-on-accent: #ffffff;
-    /* 对话框/浮层阴影 */
-    --shadow-modal: 0 10px 40px rgb(15 23 42 / 0.15);
-    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1);
-    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+    color-scheme: light;
+    --bg-primary: var(--color-base-100);
+    --bg-secondary: var(--color-base-200);
+    --bg-tertiary: var(--surface-hover);
+    --text-primary: var(--color-base-content);
+    --text-secondary: var(--ink-muted);
+    --text-tertiary: var(--ink-quiet);
+    --border-color: var(--color-base-300);
+    --accent-color: var(--color-primary);
+    --accent-soft: var(--surface-tint);
+    --accent-hover: var(--primary-hover);
+    --success-color: var(--color-success);
+    --error-color: var(--color-error);
+    --warning-color: var(--color-warning);
+    --text-on-accent: var(--color-primary-content);
+    --shadow-modal: 0 16px 52px rgb(12 27 36 / 18%);
+    --shadow-sm: var(--hai-shadow-sm);
+    --shadow-md: var(--hai-shadow-md);
+    --shadow-lg: var(--hai-shadow-lg);
 }
 
-.dark {
-    /* 深色主题 */
-    --bg-primary: #1a2231;
-    --bg-secondary: #101723;
-    --bg-tertiary: #374151;
-    --text-primary: #f9fafb;
-    --text-secondary: #b4c0d4;
-    --text-tertiary: #8794ab;
-    --border-color: #374151;
-    --accent-color: #95b5ff;
-    --accent-soft: #253856;
-    --accent-hover: #3b82f6;
-    --success-color: #34d399;
-    --error-color: #f87171;
-    --warning-color: #fbbf24;
-    --text-on-accent: #102344;
-    --shadow-modal: 0 10px 40px rgb(0 0 0 / 0.5);
-    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3);
-    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.3);
-    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.3);
-}
+:root.dark { color-scheme: dark; --shadow-modal: 0 20px 60px rgb(0 0 0 / 42%); }
 
 /* ========== 基础样式重置 ========== */
 
@@ -64,9 +37,7 @@ body {
     width: 100%;
     height: 100%;
     overflow: hidden;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen",
-        "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue",
-        sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+    font-family: var(--ui-font);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     background-color: var(--bg-primary);
@@ -101,7 +72,7 @@ body {
 }
 
 button, input, select, textarea { font-family: inherit; }
-button:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+button:focus-visible { outline: 2px solid var(--hai-focus-color); outline-offset: 2px; }
 
 /* ========== 按钮基础样式 ========== */
 
@@ -112,10 +83,10 @@ button:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2
     padding: 0.5rem 1rem;
     font-size: 0.875rem;
     font-weight: 500;
-    border-radius: 0.375rem;
+    border-radius: var(--radius-field);
     border: none;
     cursor: pointer;
-    transition: all 0.2s ease-in-out;
+    transition: background-color var(--hai-transition-fast);
     outline: none;
 }
 
@@ -126,7 +97,7 @@ button:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2
 
 .btn-primary {
     background-color: var(--accent-color);
-    color: white;
+    color: var(--text-on-accent);
 }
 
 .btn-primary:hover:not(:disabled) {

@@ -25,16 +25,24 @@ pub(crate) enum ShortcutKind {
     Translation,
     #[serde(rename = "selectionToolbarHotkey")]
     SelectionToolbar,
+    #[serde(rename = "quickNotesHotkey")]
+    QuickNotes,
 }
 
 impl ShortcutKind {
-    const ALL: [Self; 3] = [Self::MainWindow, Self::Translation, Self::SelectionToolbar];
+    const ALL: [Self; 4] = [
+        Self::MainWindow,
+        Self::Translation,
+        Self::SelectionToolbar,
+        Self::QuickNotes,
+    ];
 
     fn config_key(self) -> &'static str {
         match self {
             Self::MainWindow => "globalHotkey",
             Self::Translation => "translationHotkey",
             Self::SelectionToolbar => "selectionToolbarHotkey",
+            Self::QuickNotes => "quickNotesHotkey",
         }
     }
 
@@ -43,6 +51,7 @@ impl ShortcutKind {
             Self::MainWindow => "CommandOrControl+Shift+A",
             Self::Translation => "CommandOrControl+Shift+T",
             Self::SelectionToolbar => "CommandOrControl+Shift+S",
+            Self::QuickNotes => "CommandOrControl+Alt+N",
         }
     }
 }
@@ -172,6 +181,11 @@ async fn dispatch_shortcut(app: AppHandle, kind: ShortcutKind) {
         ShortcutKind::SelectionToolbar => {
             let toolbar_manager = app.state::<ToolbarManager>().inner().clone();
             trigger_toolbar_from_hotkey(app, toolbar_manager);
+        }
+        ShortcutKind::QuickNotes => {
+            if let Err(error) = crate::window_control::toggle_quick_notes(app).await {
+                log::warn!("Failed to toggle quick notes: {error}");
+            }
         }
     }
 }

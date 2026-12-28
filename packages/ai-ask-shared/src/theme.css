@@ -1,0 +1,72 @@
+@import '@h-ai/ui/styles/design-tokens.css';
+
+/* Hai 语义色在主窗口、浮窗、手机和账号恢复页共享。桌面端还可以手动指定明暗。 */
+:root {
+  color-scheme: light dark;
+  --color-base-100: light-dark(#ffffff, #1b232b);
+  --color-base-200: light-dark(#f5f7f8, #11181e);
+  --color-base-300: light-dark(#dfe5e8, #34414b);
+  --color-base-content: light-dark(#18272d, #edf4f6);
+  --color-primary: light-dark(#087769, #67d5bf);
+  --color-primary-content: light-dark(#ffffff, #082e29);
+  --color-success: light-dark(#167447, #70d5a0);
+  --color-warning: light-dark(#9d5807, #ffbf65);
+  --color-error: light-dark(#bc383a, #ff9c95);
+  --color-info: light-dark(#235fa7, #93c2fa);
+  --ink-muted: light-dark(#53646e, #acbdc7);
+  --ink-quiet: light-dark(#697b85, #95a6b1);
+  --surface-tint: light-dark(#e4f4f0, #193d39);
+  --surface-hover: light-dark(#edf1f3, #29353f);
+  --primary-hover: light-dark(#056356, #83e4cf);
+  --error-tint: light-dark(#fff0ee, #48292e);
+  --radius-field: var(--hai-radius-md);
+  --radius-box: 0px;
+  --shadow-panel: 0 8px 28px rgb(17 36 43 / 6%), var(--hai-shadow-sm);
+  --ui-font: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
+  accent-color: var(--color-primary);
+}
+
+/* 保留老版本系统 WebView 的基础可读性。 */
+@supports not (color: light-dark(black, white)) {
+  :root {
+    color-scheme: light;
+    --color-base-100: white;
+    --color-base-200: #f5f7f8;
+    --color-base-300: #dfe5e8;
+    --color-base-content: #18272d;
+    --color-primary: #087769;
+    --color-primary-content: white;
+    --color-success: #167447;
+    --color-warning: #9d5807;
+    --color-error: #bc383a;
+    --color-info: #235fa7;
+    --ink-muted: #53646e;
+    --ink-quiet: #697b85;
+    --surface-tint: #e4f4f0;
+    --surface-hover: #edf1f3;
+    --primary-hover: #056356;
+    --error-tint: #fff0ee;
+  }
+}
+
+:where(button, input, textarea, select, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--hai-focus-color);
+  outline-offset: 2px;
+}
+
+:where(button, a, input, select, textarea) {
+  transition: background-color var(--hai-transition-fast), border-color var(--hai-transition-fast), color var(--hai-transition-fast);
+}
+
+:where(input, textarea)::placeholder { color: var(--ink-quiet); }
+:where(dialog) { color: var(--color-base-content); }
+::selection { background: color-mix(in srgb, var(--color-primary) 22%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

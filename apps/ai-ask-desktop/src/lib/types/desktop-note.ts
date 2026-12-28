@@ -8,9 +8,23 @@
  * - 使用 Hai Framework IAM 与同步服务进行云端同步
  */
 import type { SyncedNoteRow } from 'ai-ask-contract'
+import type { AppConfig } from './config'
 
 export type DesktopNoteColor = SyncedNoteRow['color']
 export type DesktopNoteKind = NonNullable<SyncedNoteRow['bounds']['kind']>
+
+export interface QuickNotesScope extends Pick<AppConfig, 'theme' | 'locale'> {
+  owner?: string | null
+  enabled: boolean
+  syncing: boolean
+}
+
+export interface QuickNotePlacement {
+  request: string
+  owner: string | null
+  id: string
+  visible: boolean
+}
 
 /**
  * 逻辑像素位置和大小。带 monitor 时，位置相对于该显示器的工作区。

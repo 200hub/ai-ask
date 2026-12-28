@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="quick_notes_resume">继续写</string>
+    <string name="quick_notes_new">新建便签</string>
     <string name="widget_name">便签</string>
     <string name="widget_choose">选择一张便签</string>
     <string name="widget_empty">先打开 AI Ask，同步电脑端的便签。</string>

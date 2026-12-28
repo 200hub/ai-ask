@@ -18,6 +18,27 @@
     "confirmEmail": "Confirm email",
     "confirmed": "Email confirmed. Return to AI Ask to sign in."
   },
+  "quickNotes": {
+    "bold": "Bold",
+    "italic": "Italic",
+    "heading": "Heading 2",
+    "list": "Bulleted list",
+    "placeholder": "Start writing or paste Markdown",
+    "saving": "Saving…",
+    "format": "Format",
+    "title": "Quick Notes",
+    "new": "New note",
+    "search": "Search Markdown notes",
+    "noResults": "No notes found",
+    "closeTab": "Close tab {title}",
+    "add": "Add to desktop",
+    "remove": "Remove from desktop",
+    "pin": "Keep on top",
+    "unpin": "Unpin window",
+    "hide": "Hide Quick Notes",
+    "local": "Saved locally",
+    "sync": "Saved locally · Background sync"
+  },
   "markdown": {
     "showExternalImages": "Show external images",
     "hideExternalImages": "Hide external images"
@@ -264,6 +285,8 @@
     "globalHotkeyDescription": "Show/Hide application window",
     "translationHotkey": "Translation Hotkey",
     "translationHotkeyDescription": "Quick access to translation",
+    "quickNotesHotkey": "Quick Notes shortcut",
+    "quickNotesHotkeyDescription": "Show or hide Quick Notes",
     "selectionToolbarHotkey": "Selection Toolbar Hotkey",
     "selectionToolbarHotkeyDescription": "After selecting text in any app, press this shortcut to show the selection toolbar",
     "selectionToolbar": "Selection Toolbar",

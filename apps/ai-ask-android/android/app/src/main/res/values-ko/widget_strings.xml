@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="quick_notes_resume">이어서 작성</string>
+    <string name="quick_notes_new">새 메모</string>
     <string name="widget_name">메모</string>
     <string name="widget_choose">메모 선택</string>
     <string name="widget_empty">먼저 AI Ask에서 컴퓨터 메모를 동기화하세요.</string>

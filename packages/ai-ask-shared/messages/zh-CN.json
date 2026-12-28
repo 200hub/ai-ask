@@ -18,6 +18,27 @@
     "confirmEmail": "确认邮箱",
     "confirmed": "邮箱已确认，请返回 AI Ask 登录。"
   },
+  "quickNotes": {
+    "bold": "加粗",
+    "italic": "斜体",
+    "heading": "二级标题",
+    "list": "无序列表",
+    "placeholder": "直接输入，或粘贴 Markdown",
+    "saving": "正在保存…",
+    "format": "格式",
+    "title": "快速记",
+    "new": "新建便签",
+    "search": "搜索全部普通便签",
+    "noResults": "未找到便签",
+    "closeTab": "关闭标签 {title}",
+    "add": "添加到桌面",
+    "remove": "从桌面移除",
+    "pin": "窗口置顶",
+    "unpin": "取消置顶",
+    "hide": "隐藏快速记",
+    "local": "本机保存",
+    "sync": "本机保存 · 后台同步"
+  },
   "markdown": {
     "showExternalImages": "显示外部图片",
     "hideExternalImages": "隐藏外部图片"
@@ -264,6 +285,8 @@
     "globalHotkeyDescription": "显示/隐藏应用窗口",
     "translationHotkey": "翻译快捷键",
     "translationHotkeyDescription": "快速打开翻译功能",
+    "quickNotesHotkey": "快速记快捷键",
+    "quickNotesHotkeyDescription": "显示或隐藏快速记窗口",
     "selectionToolbarHotkey": "划词快捷键",
     "selectionToolbarHotkeyDescription": "在任何应用中选中文字后,按此快捷键显示划词工具栏",
     "startup": "启动",
