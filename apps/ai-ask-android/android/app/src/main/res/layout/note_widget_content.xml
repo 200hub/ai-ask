@@ -25,7 +25,7 @@
                 android:ellipsize="end"
                 android:text="@string/widget_name"
                 android:textStyle="bold"
-                android:textSize="15sp"
+                android:textSize="16sp"
                 android:textColor="#1B302C" />
         </FrameLayout>
         <FrameLayout
@@ -39,26 +39,26 @@
                 android:layout_height="wrap_content"
                 android:textStyle="bold"
                 android:textColor="#335749"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </FrameLayout>
         <ImageView
             android:id="@+id/widget_refresh"
-            android:layout_width="32dp"
-            android:layout_height="36dp"
-            android:padding="6dp"
+            android:layout_width="38dp"
+            android:layout_height="40dp"
+            android:padding="9dp"
             android:contentDescription="@string/widget_refresh" />
         <ImageView
             android:id="@+id/widget_sort"
-            android:layout_width="32dp"
-            android:layout_height="36dp"
-            android:padding="6dp"
+            android:layout_width="38dp"
+            android:layout_height="40dp"
+            android:padding="9dp"
             android:src="@drawable/widget_sort"
             android:contentDescription="@string/widget_sort" />
         <ImageView
             android:id="@+id/widget_add"
-            android:layout_width="32dp"
-            android:layout_height="36dp"
-            android:padding="5dp"
+            android:layout_width="38dp"
+            android:layout_height="40dp"
+            android:padding="8dp"
             android:src="@drawable/widget_add"
             android:contentDescription="@string/widget_add" />
     </LinearLayout>
@@ -81,7 +81,7 @@
             android:id="@+id/widget_content"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:lineSpacingExtra="3dp"
+            android:lineSpacingExtra="4dp"
             android:text="@string/app_name"
             android:textSize="14sp"
             android:textColor="#293D37"

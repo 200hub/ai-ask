@@ -150,5 +150,13 @@
 <style>
   .auth-actions { display: flex; flex-wrap: wrap; column-gap: 16px; }
   .auth-actions button { flex: 1 0 auto; max-width: 100%; font-size: 14px; }
-  label .form-title { font-size: 17px; font-weight: 700; }
+  label .form-title { font-size: 15px; font-weight: 620; }
+  .auth-actions { justify-content: space-between; padding-top: 4px; border-top: 1px solid var(--line); }
+  form .field-help { margin-top: -6px; line-height: 1.6; }
+  @media (min-width: 640px) {
+    section { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 16px; align-items: start; }
+    .section-heading, .notice { grid-column: 1 / -1; }
+    form, .sync-status { grid-row: span 2; }
+    section > :global(.version-info) { grid-column: 2; }
+  }
 </style>

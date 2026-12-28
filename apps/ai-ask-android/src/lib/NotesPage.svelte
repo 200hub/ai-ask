@@ -502,18 +502,20 @@
     {/if}
   </article>
 {:else}
-  <div class='note-actions'>
-    {@render taskControls()}
-  </div>
   <section aria-labelledby='notes-title'>
     <div class='section-heading'>
       <h1 id='notes-title'>{t('android.tabs.notes')}</h1>
       {#if notes.length}<span class='note-count'>{notes.length}</span>{/if}
     </div>
-    <div class='note-actions'>
-      <button class='secondary' type='button' onclick={() => edit('markdown')}><Plus size={17} />{t('android.notes.markdown')}</button>
+    <div class='note-actions create-actions'>
+      <button class='primary' type='button' onclick={() => edit('markdown')}><Plus size={17} />{t('android.notes.markdown')}</button>
       <button class='secondary' type='button' onclick={() => edit('todo')}><Plus size={17} />{t('android.notes.todo')}</button>
     </div>
+    {#if notes.length}
+      <div class='note-actions filters'>
+        {@render taskControls()}
+      </div>
+    {/if}
     <div class='notes-list'>
       {#each notes as note, position (note.id)}
         {@const todo = note.bounds.kind === 'todo'}
@@ -533,7 +535,11 @@
               <small class:complete={done === tasks.length && done > 0} aria-label={i18n.format('android.notes.progress', { done, total: tasks.length })}>{done}/{tasks.length}</small>
             {/if}
             <ChevronRight size={17} />
-            {#if !todo}<span class='note-excerpt'>{plainPreview(note.content) || t('android.notes.emptyContent')}</span>{/if}
+            {#if !todo}
+              {@const preview = plainPreview(note.content)}
+              {@const excerpt = note.title && preview.split('\n', 1)[0].trim() === note.title ? preview.slice(note.title.length).trimStart() : preview}
+              {#if excerpt || !preview}<span class='note-excerpt'>{excerpt || t('android.notes.emptyContent')}</span>{/if}
+            {/if}
           </button>
           {#if todo}
             {@render checklist(note, tasks, false)}

@@ -1,12 +1,14 @@
-/* 通用和便签页共享分组、说明及窄屏排列。 */
+/* 设置区以任务分组，组内字段共用边界，说明与操作在窄屏自然换行。 */
 .settings-main .standard-settings {
   display: grid;
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hai-spacing-lg);
   overflow-wrap: anywhere;
 }
 .standard-settings .group-title {
   margin-bottom: 12px;
-  font-size: 1.1rem;
+  font-size: var(--hai-font-size-lg);
+  letter-spacing: -.02em;
   font-weight: 650;
 }
 .standard-settings .setting-item {
@@ -14,17 +16,32 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px;
+  padding: 16px 20px;
   background: var(--bg-primary);
-  border: 1px solid var(--border-color);
-  border-radius: 14px;
+  border: 0;
+  border-radius: var(--radius-box);
 }
-.standard-settings .setting-item + .setting-item { margin-top: 8px; }
-.standard-settings .setting-item.stacked { flex-direction: column; align-items: stretch; gap: 10px; }
-.standard-settings .setting-label { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.standard-settings .label-text { font-size: 0.9375rem; font-weight: 600; }
-.standard-settings .label-description { font-size: 0.8125rem; line-height: 1.5; color: var(--text-secondary); }
+.standard-settings .setting-item + .setting-item { border-top: 1px solid var(--border-color); }
+.standard-settings .setting-item:focus-within { background: color-mix(in srgb, var(--accent-soft) 28%, var(--bg-primary)); }
+.standard-settings .setting-item.stacked { flex-direction: column; align-items: stretch; gap: 12px; }
+.standard-settings .setting-label { flex: 1; min-width: 0; display: grid; gap: 5px; }
+.standard-settings .label-text { font-size: var(--hai-font-size-sm); font-weight: 620; line-height: 1.5; }
+.standard-settings .label-description { font-size: 13px; line-height: 1.55; color: var(--text-secondary); }
+.settings-main :is(input:not([type=radio],[type=checkbox],[type=range]), select, textarea) {
+  max-width: 100%; min-width: 0; min-height: 36px; border-radius: var(--radius-field);
+}
+.settings-main :is(.btn, .btn-primary, .btn-secondary, .btn-danger, .btn-clear-cache, .link-btn) {
+  min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border-radius: var(--radius-field); font-size: 14px; font-weight: 580; line-height: 1.4; cursor: pointer;
+}
+.settings-main :is(.btn-primary, .btn.btn-primary) { background-color: var(--accent-color); color: var(--text-on-accent); }
+.settings-main .btn-primary:hover:not(:disabled) { background-color: var(--accent-hover); }
+.settings-main .btn-secondary:hover:not(:disabled) { background-color: var(--bg-tertiary); }
+.settings-main :is(button, select, input):focus-visible { outline: 2px solid var(--hai-focus-color); outline-offset: 2px; }
+.settings-main button:disabled { cursor: not-allowed; }
+.settings-main .info-box { color: var(--text-secondary); border-radius: var(--radius-field); }
 @container (max-width: 520px) {
+  .standard-settings .setting-item { padding: 13px 14px; }
   .standard-settings .setting-item:not(:has(.toggle-switch)) { flex-direction: column; align-items: stretch; }
 }
 
@@ -51,7 +68,7 @@
   position: absolute;
   inset: 0;
   border-radius: 24px;
-  background: var(--text-tertiary);
+  background: color-mix(in srgb, var(--ink-muted) 65%, var(--bg-primary));
   pointer-events: none;
 }
 .settings-page .toggle-slider::before {
@@ -62,9 +79,9 @@
   border-radius: 50%;
   background: white;
   box-shadow: var(--shadow-sm);
-  transition: transform 150ms ease;
+  transition: transform var(--hai-transition-fast) ease;
 }
 .settings-page input:checked + .toggle-slider { background: var(--accent-color); }
-.settings-page input:checked + .toggle-slider::before { transform: translateX(calc(var(--switch-width) - var(--switch-height))); }
+.settings-page input:checked + .toggle-slider::before { background: var(--text-on-accent); transform: translateX(calc(var(--switch-width) - var(--switch-height))); }
 .settings-page input:disabled + .toggle-slider { opacity: 0.5; }
 .settings-page input:focus-visible + .toggle-slider { outline: 2px solid var(--accent-color); outline-offset: 3px; }

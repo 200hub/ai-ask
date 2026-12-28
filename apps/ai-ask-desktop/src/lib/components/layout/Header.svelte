@@ -120,7 +120,12 @@
 
 <header class='header' data-tauri-drag-region ondblclick={handleDoubleClick} role='presentation'>
   <div class='header-left'>
-    {#if appState.selectedPlatform}
+    <button type='button' class='home' aria-label={t('app.name')} title={t('app.name')} onclick={() => appState.switchToWelcomeView()}>
+      <img src='./favicon.png' alt='' width='26' height='26' />
+      <span>{t('app.name')}</span>
+    </button>
+    {#if appState.currentView !== 'welcome'}<span class='divider'></span>{/if}
+    {#if appState.currentView === 'chat' && appState.selectedPlatform}
       <img
         src={appState.selectedPlatform.icon}
         alt={appState.selectedPlatform.name}
@@ -136,8 +141,6 @@
       <h1 class='platform-name'>{t('sidebar.translation')}</h1>
     {:else if appState.currentView === 'settings'}
       <h1 class='platform-name'>{t('settings.title')}</h1>
-    {:else}
-      <h1 class='app-title'>{t('app.name')}</h1>
     {/if}
   </div>
 
@@ -159,6 +162,7 @@
       class='icon-btn'
       onclick={handleMinimize}
       type='button'
+      title={t('header.minimize')}
       aria-label={t('header.minimize')}
     >
       <Minus size={16} />
@@ -168,6 +172,7 @@
       class='icon-btn'
       onclick={toggleMaximize}
       type='button'
+      title={isMaximized ? t('header.restore') : t('header.maximize')}
       aria-label={isMaximized ? t('header.restore') : t('header.maximize')}
     >
       {#if isMaximized}
@@ -181,6 +186,7 @@
       class='icon-btn hover-close'
       onclick={handleClose}
       type='button'
+      title={t('header.close')}
       aria-label={t('header.close')}
     >
       <X size={16} />
@@ -193,7 +199,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 44px;
+    height: 48px;
     padding: 0 0.75rem;
     background-color: var(--bg-primary);
     border-bottom: 1px solid var(--border-color);
@@ -216,7 +222,8 @@
     width: 20px;
     height: 20px;
     border-radius: 4px;
-    object-fit: cover;
+    object-fit: contain;
+    background: white;
     flex-shrink: 0;
   }
 
@@ -230,29 +237,33 @@
     white-space: nowrap;
   }
 
-  .app-title {
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--text-primary);
-    margin: 0;
-    background: linear-gradient(135deg, var(--accent-color) 0%, #8b5cf6 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+  .home {
+    display: inline-flex; align-items: center; flex-shrink: 0; gap: 9px;
+    border: 0; border-radius: var(--radius-field); padding: 4px 9px 4px 5px;
+    font-size: 15px; font-weight: 680; letter-spacing: -.025em;
+    color: var(--text-primary); background: transparent; cursor: pointer;
+  }
+  .home:hover { background: var(--bg-tertiary); }
+  .home img { border-radius: 7px; }
+  .divider { width: 1px; height: 18px; background: var(--border-color); margin-right: 5px; }
+  .header-left > :not(button) { pointer-events: none; }
+  .header-left { -webkit-app-region: drag; }
+  @media (max-width: 580px) {
+    .home span, .divider { display: none; }
   }
 
   .header-right {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 4px;
     flex-shrink: 0;
     /* Disable drag for button area - CRITICAL */
     -webkit-app-region: no-drag;
   }
 
   .icon-btn {
-    width: 28px;
-    height: 28px;
+    width: 34px;
+    height: 32px;
     min-width: 28px;
     min-height: 28px;
     display: flex;
@@ -262,7 +273,7 @@
     background: transparent;
     color: var(--text-secondary);
     cursor: pointer;
-    border-radius: 0.25rem;
+    border-radius: var(--radius-field);
     transition: all 0.15s ease;
     padding: 0;
     /* Force no-drag on buttons - CRITICAL */
@@ -281,7 +292,7 @@
   }
 
   .hover-close:hover {
-    background-color: var(--error-color) !important;
-    color: var(--text-on-accent) !important;
+    background-color: var(--error-tint);
+    color: var(--error-color);
   }
 </style>

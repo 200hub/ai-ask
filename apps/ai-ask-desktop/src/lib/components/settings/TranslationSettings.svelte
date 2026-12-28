@@ -1,17 +1,13 @@
 <script lang='ts'>
   import type { TranslationPlatform } from '$lib/types/platform'
   import { i18n } from '$lib/i18n'
+  import { appState } from '$lib/stores/app.svelte'
   import { translationStore } from '$lib/stores/translation.svelte'
   import { logger } from '$lib/utils/logger'
-  /**
-   * Translation provider settings panel.
-   */
+  import { Languages } from '@lucide/svelte'
   import { onMount } from 'svelte'
 
   const t = i18n.t
-
-  const FALLBACK_ICON
-    = 'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'40\' height=\'40\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'currentColor\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpath d=\'M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129\'/%3E%3C/svg%3E'
 
   onMount(async () => {
     if (translationStore.platforms.length === 0) {
@@ -23,13 +19,6 @@
       }
     }
   })
-
-  function handleIconError(event: Event) {
-    const target = event.currentTarget as HTMLImageElement | null
-    if (target && target.src !== FALLBACK_ICON) {
-      target.src = FALLBACK_ICON
-    }
-  }
 
   function formatPlatformNames(platforms: TranslationPlatform[]): string {
     if (platforms.length === 0) {
@@ -59,9 +48,7 @@
     }
     catch (error) {
       logger.error('Failed to toggle translation platform', error)
-      // TODO
-      // eslint-disable-next-line no-alert
-      window.alert(t('translationSettings.toggleError'))
+      appState.setError(t('translationSettings.toggleError'))
     }
   }
 </script>
@@ -92,12 +79,13 @@
         {#each translationStore.platforms as platform (platform.id)}
           <div class='platform-item'>
             <div class='platform-info'>
-              <img
-                src={platform.icon || FALLBACK_ICON}
-                alt={platform.name}
-                class='platform-icon'
-                onerror={handleIconError}
-              />
+              <span class='platform-icon' aria-hidden='true'>
+                <Languages size={20} />
+                {#if platform.icon}
+                  <img src={platform.icon} alt='' onload={event => event.currentTarget.classList.add('ready')}
+                    onerror={event => event.currentTarget.classList.remove('ready')} />
+                {/if}
+              </span>
               <div class='platform-details'>
                 <div class='platform-name-row'>
                   <span class='platform-name'>{platform.name}</span>
@@ -122,7 +110,7 @@
               <label class='toggle-switch'>
                 <input
                   type='checkbox'
-                  checked={platform.enabled}
+                  aria-label={platform.name} checked={platform.enabled}
                   onchange={() => togglePlatform(platform.id)}
                 />
                 <span class='toggle-slider'></span>
@@ -155,21 +143,9 @@
 </div>
 
 <style>
-    .settings-section {
-        display: flex;
-        flex-direction: column;
-        gap: 2rem;
-    }
+    .settings-section { display: grid; gap: 20px; grid-template-columns: minmax(0,1fr); }
 
-    .setting-group {
-        display: flex;
-        flex-direction: column;
-        gap: 1.25rem;
-        background-color: var(--bg-secondary);
-        border-radius: 0.75rem;
-        padding: 1.5rem;
-        border: 1px solid var(--border-color);
-    }
+    .setting-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 
     .group-header {
         display: flex;
@@ -177,12 +153,7 @@
         gap: 0.5rem;
     }
 
-    .group-title {
-        margin: 0;
-        font-size: 1.1rem;
-        font-weight: 600;
-        color: var(--text-primary);
-    }
+    .group-title { font-size: var(--hai-font-size-lg); font-weight: 650; }
 
     .group-description {
         margin: 0;
@@ -211,22 +182,9 @@
         color: var(--text-tertiary);
     }
 
-    .platform-list {
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-    }
+    .platform-list { overflow: hidden; background: var(--bg-primary); }
 
-    .platform-item {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 0.75rem 1rem;
-        background-color: var(--bg-primary);
-        border-radius: 0.5rem;
-        border: 1px solid var(--border-color);
-        gap: 1rem;
-    }
+    .platform-item { display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 14px 18px; }
 
     .platform-info {
         display: flex;
@@ -235,14 +193,9 @@
         min-width: 0;
     }
 
-    .platform-icon {
-        width: 40px;
-        height: 40px;
-        border-radius: 0.5rem;
-        object-fit: cover;
-        background-color: var(--bg-secondary);
-        flex-shrink: 0;
-    }
+    .platform-icon { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; position: relative; background: var(--bg-secondary); color: var(--accent-color); }
+    .platform-icon img { position: absolute; inset: 0; width: 100%; height: 100%; padding: 5px; object-fit: contain; border-radius: inherit; background: white; opacity: 0; }
+    .platform-icon img:global(.ready) { opacity: 1; }
 
     .platform-details {
         display: flex;
@@ -280,14 +233,7 @@
         gap: 0.75rem;
     }
 
-    .info-box {
-        display: flex;
-        gap: 1rem;
-        padding: 1rem;
-        background-color: var(--bg-secondary);
-        border-left: 3px solid var(--accent-color);
-        border-radius: 0.5rem;
-    }
+    .info-box { display: flex; gap: 12px; padding: 16px; background: var(--accent-soft); border-radius: 12px; }
 
     .info-icon {
         width: 24px;
@@ -334,4 +280,7 @@
             justify-content: space-between;
         }
     }
+    .platform-item + .platform-item { border-top: 1px solid var(--border-color); }
+    .platform-item:is(:hover,:focus-within) { background: var(--bg-secondary); }
+    .platform-item:has(:checked) .platform-name { color: var(--accent-color); }
 </style>

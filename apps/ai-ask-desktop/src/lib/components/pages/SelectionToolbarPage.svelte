@@ -318,23 +318,19 @@
     user-select: none;
   }
 
-  .toolbar-button {
-    display: inline-flex;
+  .toolbar-button { display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 1.75rem;
     height: 1.75rem;
     background: transparent;
     border: none;
-    border-radius: 0.45rem;
+    border-radius: var(--hai-radius-md);
     color: var(--text-primary);
     cursor: pointer;
-    transition: background 0.16s ease, transform 0.16s ease;
-  }
+    transition: background 0.16s ease, transform 0.16s ease; }
 
-  .toolbar-button:hover:not(:disabled) {
-    background: var(--bg-secondary);
-  }
+  .toolbar-button:hover:not(:disabled) { color: var(--accent-color); background: var(--accent-soft); }
 
   .toolbar-button:active:not(:disabled) {
     background: var(--bg-tertiary);
@@ -362,4 +358,6 @@
     white-space: nowrap;
     border: 0;
   }
+  .toolbar-button:focus-visible { outline-offset: -2px; }
+  .toolbar-button:last-child { color: var(--text-secondary); }
 </style>

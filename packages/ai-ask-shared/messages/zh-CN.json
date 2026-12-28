@@ -100,6 +100,9 @@
   },
   "settings": {
     "title": "设置",
+    "categories": "分类",
+    "collapseNav": "收起设置导航",
+    "expandNav": "展开设置导航",
     "general": "通用",
     "platforms": "AI平台",
     "proxy": "代理",
@@ -506,6 +509,10 @@
     }
   },
   "welcome": {
+    "start": "选择模型，开始对话",
+    "manage": "管理设置",
+    "open": "打开{name}",
+    "tools": "常用工具",
     "tipsTitle": "开始使用",
     "features": {
       "quickTitle": "快速访问",

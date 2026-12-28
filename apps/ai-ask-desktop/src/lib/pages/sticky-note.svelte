@@ -16,6 +16,7 @@
   import { registerExitFlush } from '$lib/utils/exit-flush'
   import { logger } from '$lib/utils/logger'
   import { loadNoteTodoPreferences, saveNoteTodoPreferences, watchDesktopNotes } from '$lib/utils/storage'
+  import { X } from '@lucide/svelte'
   import { invoke } from '@tauri-apps/api/core'
   import { emit, listen } from '@tauri-apps/api/event'
   import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
@@ -329,6 +330,7 @@
       <div class='header-tools'>
         <button
           class='color-dot-btn'
+          aria-expanded={colorPanelOpen}
           aria-label={t('desktopNotes.changeColor')}
           type='button'
           title={t('desktopNotes.changeColor')}
@@ -339,7 +341,9 @@
       </div>
 
       <!-- 中间拖拽区（唯一拖拽热区，不挡交互元素） -->
-      <div class='drag-region' data-tauri-drag-region></div>
+      <div class='drag-region' data-tauri-drag-region>
+        <span>{currentNote.title || t(currentNote.kind === 'todo' ? 'desktopNotes.todo.label' : 'desktopNotes.markdownLabel')}</span>
+      </div>
 
       <button
         class='close-btn'
@@ -348,7 +352,7 @@
         title={t('common.close')}
         aria-label={t('common.close')}
       >
-        ✕
+        <X size={16} />
       </button>
     </header>
 
@@ -490,20 +494,9 @@
         --note-text: #1E2933;
     }
 
-    .note-header {
-        display: flex;
-        align-items: center;
-        padding: 0.3rem 0.5rem;
-        background: color-mix(in srgb, var(--note-accent) 8%, transparent);
-        border-bottom: 1px solid color-mix(in srgb, var(--note-accent) 18%, transparent);
-        min-height: 1.8rem;
-    }
+    .note-header { display: flex; align-items: center; gap: 6px; padding: 3px 8px; min-height: 34px; border-bottom: 1px solid color-mix(in srgb, var(--note-text) 9%, transparent); }
 
-    .drag-region {
-        flex: 1;
-        min-width: 0;
-        min-height: 1.2rem;
-    }
+    .drag-region { flex: 1; min-width: 0; min-height: 24px; display: flex; align-items: center; cursor: move; overflow: hidden; user-select: none; }
 
     .header-tools {
         display: flex;
@@ -512,23 +505,9 @@
     }
 
     /* 关闭按钮：始终可点击，默认半透明；hover/focus 加强 */
-    .close-btn {
-        opacity: 0.5;
-        border: none;
-        background: none;
-        color: var(--note-text);
-        font-size: 0.85rem;
-        cursor: pointer;
-        padding: 0.15rem 0.45rem;
-        border-radius: 0.25rem;
-        transition: opacity 0.15s ease, background 0.15s ease;
-        line-height: 1;
-    }
+    .close-btn { width: 26px; height: 26px; border-radius: 7px; background: transparent; border: 0; color: color-mix(in srgb, var(--note-text) 70%, transparent); display: grid; place-items: center; cursor: pointer; }
 
-    .close-btn:hover {
-        opacity: 1;
-        background: color-mix(in srgb, #ef4444 18%, transparent);
-    }
+    .close-btn:hover { color: var(--note-text); background: color-mix(in srgb, var(--note-text) 9%, transparent); }
 
     .close-btn:focus-visible {
         opacity: 1;
@@ -536,15 +515,13 @@
         outline-offset: 1px;
     }
 
-    .close-dialog {
-        box-sizing: border-box;
+    .close-dialog { box-sizing: border-box;
         width: min(18rem, calc(100% - 1.25rem));
         padding: 0.85rem;
         border: 1px solid var(--note-accent);
-        border-radius: 0.5rem;
+        border-radius: var(--radius-box);
         background: var(--note-bg);
-        color: var(--note-text);
-    }
+        color: var(--note-text); }
 
     .close-dialog::backdrop {
         background: rgb(0 0 0 / 28%);
@@ -655,8 +632,7 @@
         flex-direction: column;
     }
 
-    .note-editor {
-        flex: 1;
+    .note-editor { flex: 1;
         min-height: 0;
         resize: none;
         border: none;
@@ -664,28 +640,25 @@
         background: transparent;
         color: var(--note-text);
         font: inherit;
-        font-size: 0.9rem;
-        line-height: 1.6;
-        padding: 0.6rem 0.75rem;
+        font-size: 15px;
+        line-height: 1.65;
+        padding: 12px 15px;
         box-sizing: border-box;
-        overflow: auto;
-    }
+        overflow: auto; }
 
     .note-editor::placeholder {
         color: color-mix(in srgb, var(--note-text) 45%, transparent);
     }
 
-    .note-preview {
-        flex: 1;
+    .note-preview { flex: 1;
         min-height: 0;
-        padding: 0.6rem 0.75rem;
+        padding: 12px 15px;
         box-sizing: border-box;
         overflow: auto;
         color: color-mix(in srgb, var(--note-text) 90%, black);
-        font-size: 0.9rem;
-        line-height: 1.6;
-        word-break: break-word;
-    }
+        font-size: 15px;
+        line-height: 1.65;
+        word-break: break-word; }
 
     .note-preview :global(*) {
         box-sizing: border-box;
@@ -825,4 +798,9 @@
         color: var(--text-secondary, #666);
         font-size: 0.875rem;
     }
+    .drag-region span { pointer-events: none; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font: 600 12px var(--ui-font); opacity: .8; }
+    .note-shell { color-scheme: light; }
+    .note-shell .close-dialog button:last-child { background: var(--note-text); color: var(--note-bg); }
+    .note-editor:focus-visible { outline: 1px solid color-mix(in srgb, var(--note-accent) 40%, transparent); outline-offset: -2px; }
+    .close-btn :global(svg) { pointer-events: none; }
 </style>

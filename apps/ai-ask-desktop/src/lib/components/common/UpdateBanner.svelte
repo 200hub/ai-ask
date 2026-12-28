@@ -86,8 +86,8 @@
 </Modal>
 
 <style>
-  .desktop-update { display: flex; flex-direction: column; gap: 0.6rem; color: var(--text-primary); }
-  .desktop-update.compact { flex-direction: row; align-items: center; font-size: 0.75rem; -webkit-app-region: no-drag; }
+  .desktop-update { display: flex; flex-direction: column; gap: 0.6rem; color: var(--text-primary);  font-size: 14px; line-height: 1.55; }
+  .desktop-update.compact { flex-direction: row; align-items: center; font-size: 0.75rem; -webkit-app-region: no-drag;  max-width: min(45vw, 420px); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
   p { margin: 0; }
   pre { max-height: 12rem; white-space: pre-wrap; overflow: auto; font: inherit; }
@@ -184,4 +184,10 @@
       animation: none;
     }
   }
+  .desktop-update :global(.btn) {
+    min-height: 32px; border: 1px solid var(--border-color); border-radius: var(--radius-field);
+    background: var(--bg-primary); color: var(--text-primary); padding: 6px 12px; font: inherit; cursor: pointer;
+  }
+  .compact :global(.btn) { min-height: 28px; padding: 3px 8px; }
+  .desktop-update :global(.btn:hover) { color: var(--accent-color); background: var(--accent-soft); }
 </style>

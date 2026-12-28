@@ -339,15 +339,13 @@
 </div>
 
 <style>
-    .proxy-settings {
-        display: flex;
+    .proxy-settings { display: flex;
         flex-direction: column;
         gap: 1.25rem;
         padding: 1.25rem;
         background-color: var(--bg-primary);
-        border-radius: 0.5rem;
-        border: 1px solid var(--border-color);
-    }
+        border-radius: var(--radius-box);
+        border: 1px solid var(--border-color); }
 
     .section-header {
         display: flex;
@@ -355,12 +353,7 @@
         gap: 0.375rem;
     }
 
-    .section-title {
-        margin: 0;
-        font-size: 1rem;
-        font-weight: 600;
-        color: var(--text-primary);
-    }
+    .section-title { font-size: var(--hai-font-size-lg); font-weight: 650; }
 
     .section-description {
         margin: 0;
@@ -380,24 +373,18 @@
         color: var(--text-primary);
     }
 
-    .radio-group {
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-    }
+    .radio-group { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(240px,100%),1fr)); }
 
-    .radio-option {
-        display: flex;
+    .radio-option { display: flex;
         gap: 0.75rem;
-        padding: 0.75rem;
-        border-radius: 0.5rem;
+        padding: 1rem;
+        border-radius: 10px;
         border: 1px solid var(--border-color);
-        background-color: var(--bg-secondary);
+        background-color: var(--bg-primary);
         cursor: pointer;
         transition:
             border-color 0.2s ease,
-            box-shadow 0.2s ease;
-    }
+            box-shadow 0.2s ease; }
 
     .radio-option:hover {
         border-color: var(--accent-color);
@@ -508,10 +495,7 @@
         transform: none;
     }
 
-    .btn-primary {
-        background-color: var(--accent-color);
-        color: white;
-    }
+    .btn-primary { background-color: var(--accent-color); color: var(--text-on-accent); }
 
     .btn-primary:hover:not(:disabled) {
         background-color: var(--accent-hover);
@@ -594,4 +578,8 @@
             width: 100%;
         }
     }
+    .radio-option:has(input:checked) { border-color: var(--accent-color); background: var(--accent-soft); }
+    .radio-option:focus-within { outline: 2px solid var(--hai-focus-color); outline-offset: 2px; }
+    .proxy-example { overflow-wrap: anywhere; }
+    .action-buttons { flex-wrap: wrap; }
 </style>

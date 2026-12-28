@@ -62,22 +62,20 @@
 
 <style>
   :global(html), :global(body) { background: transparent; }
-  .focus {
-    --surface: light-dark(#f4f8fd, #253142);
-    --ink: light-dark(#14233a, #fafbff);
+  .focus { --surface: var(--color-base-100);
+    --ink: var(--color-base-content);
     --symbol: #de630a;
     display: flex;
     align-items: center;
     padding: 2px 4px;
-    border-radius: 8px;
+    border-radius: var(--hai-radius-md);
     background: color-mix(in srgb, var(--surface) var(--strength), transparent);
     color: var(--ink);
     height: 100%;
     font-size: 13px;
     text-shadow: 0 0 3px var(--surface);
     overflow: hidden;
-    user-select: none;
-  }
+    user-select: none; }
   .focus[data-background=navy] { --surface: #132642; --ink: #fff; }
   .focus[data-background=jade] { --surface: #103c38; --ink: #fff; }
   .focus[data-background=cream] { --surface: #fff7e7; --ink: #212d46; }
@@ -99,16 +97,14 @@
   }
   button:hover, button:focus-visible { background: color-mix(in srgb, currentColor 10%, transparent); }
   .jump { min-width: 0; flex: 1; gap: 8px; justify-content: flex-start; }
-  .symbol {
-    width: 27px;
+  .symbol { width: 27px;
     height: 27px;
     background: var(--symbol);
     display: grid;
     place-items: center;
-    border-radius: 50%;
+    border-radius: 9px;
     color: white;
-    flex: none;
-  }
+    flex: none; }
   .copy { display: flex; flex-direction: column; text-align: start; min-width: 0; gap: 1px; }
   .copy > * { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; line-height: 1.3; }
   .detail { font-size: 11.5px; }
@@ -119,4 +115,6 @@
     .detail { margin-inline-start: auto; max-width: 53%; flex-shrink: 0; }
     .focus[data-background=auto] { --surface: #132642; --ink: #fff; }
   }
+  .focus button:focus-visible { outline-offset: -2px; }
+  .focus .detail { font-variant-numeric: tabular-nums; }
 </style>

@@ -691,18 +691,16 @@
 </div>
 
 <style>
-  .todo-editor {
-    --task-indent: 0.45rem;
+  .todo-editor { --task-indent: 0.45rem;
     --branch-padding: 0.25rem;
     --icon-width: 1.45rem;
     --task-controls: 1rem;
     position: relative;
     flex: 1;
-    padding: 0.5rem;
+    padding: 8px 10px; font-size: 15px; line-height: 1.45;
     overflow: auto;
     min-height: 0;
-    color: var(--note-text);
-  }
+    color: var(--note-text); }
 
   .view-edit-shortcut {
     position: absolute;
@@ -721,13 +719,11 @@
     outline-offset: -2px;
   }
 
-  .todo-items {
-    --todo-row-border: color-mix(in srgb, var(--note-accent) 8%, transparent);
-    --todo-indent-border: color-mix(in srgb, var(--note-accent) 18%, transparent);
+  .todo-items { --todo-row-border: color-mix(in srgb, var(--note-text) 8%, transparent);
+    --todo-indent-border: color-mix(in srgb, var(--note-text) 14%, transparent);
     list-style: none;
     padding: 0;
-    margin: 0 0 0.5rem;
-  }
+    margin: 0 0 0.5rem; }
 
   .todo-items.editing {
     --todo-row-border: color-mix(in srgb, var(--note-text) 8%, transparent);
@@ -849,17 +845,15 @@
     .editing li:not(:hover, :focus-within) .reorder { opacity: 0.18; }
   }
 
-  .todo-controls {
-    display: flex;
+  .todo-controls { display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.25rem 0.5rem;
     margin-bottom: 0.25rem;
-    padding: 0.125rem 0.25rem;
+    padding: 4px 6px;
     border-radius: 0.5rem;
-    background: color-mix(in srgb, white 30%, transparent);
-    font-size: 0.75rem;
-  }
+    background: color-mix(in srgb, white 45%, transparent);
+    font-size: 13px; }
 
   .display-options {
     display: flex;
@@ -892,18 +886,16 @@
     margin-inline: 0.1rem;
   }
 
-  .todo-text {
-    flex: 1;
+  .todo-text { flex: 1;
     min-width: 0;
     min-height: 1.8rem;
     box-sizing: border-box;
-    padding: 0.25rem;
+    padding: 5px;
     color: inherit;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 0.25rem;
-    font: inherit;
-  }
+    border-radius: 6px;
+    font: inherit; }
 
   span.todo-text {
     cursor: text;
@@ -956,10 +948,8 @@
     color: color-mix(in srgb, var(--note-text) 65%, transparent);
   }
 
-  .completed .todo-text {
-    color: color-mix(in srgb, var(--note-text) 72%, transparent);
-    text-decoration: line-through;
-  }
+  .completed .todo-text { color: color-mix(in srgb, var(--note-text) 63%, transparent);
+    text-decoration: line-through; }
 
   input[type='checkbox'] {
     accent-color: var(--note-accent);
@@ -1104,4 +1094,7 @@
     min-height: 1.45rem;
     max-width: 100%;
   }
+  .todo-row:focus-within { background: rgb(255 255 255 / 26%); border-radius: var(--radius-field); }
+  .todo-metadata { font-variant-numeric: tabular-nums; }
+  .todo-row input[type='checkbox'] { accent-color: var(--note-text); }
 </style>

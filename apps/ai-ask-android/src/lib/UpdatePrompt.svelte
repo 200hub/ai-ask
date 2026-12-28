@@ -38,7 +38,9 @@
     font-size: 14px;
     line-height: 1.45;
   }
-  .inline { border-radius: 12px; padding: 12px; }
+  .inline { border-radius: var(--radius-field); padding: 14px; }
+  .actions { flex-wrap: wrap; max-width: 100%; }
+  @media (max-width: 380px) { .actions { width: 100%; justify-content: flex-end; } }
   .message { flex: 1 1 160px; overflow-wrap: anywhere; }
   strong { display: flex; gap: 6px; align-items: center; }
   strong :global(svg) { flex-shrink: 0; color: var(--accent); }

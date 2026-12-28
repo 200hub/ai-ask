@@ -100,6 +100,9 @@
   },
   "settings": {
     "title": "Settings",
+    "categories": "Categories",
+    "collapseNav": "Collapse settings navigation",
+    "expandNav": "Expand settings navigation",
     "general": "General",
     "platforms": "AI Platforms",
     "proxy": "Proxy",
@@ -506,6 +509,10 @@
     }
   },
   "welcome": {
+    "start": "Choose a model to start",
+    "manage": "Preferences",
+    "open": "Open {name}",
+    "tools": "Quick tools",
     "tipsTitle": "Get Started",
     "features": {
       "quickTitle": "Quick access",

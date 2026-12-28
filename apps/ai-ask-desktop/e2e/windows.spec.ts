@@ -1155,9 +1155,22 @@ test('native settings navigation keeps notes and sync accessible in compact wind
   const app = await openApp(testInfo)
   try {
     const page = app.main
+    await expect(page.locator('.welcome .providers button').first()).toBeVisible()
+    await screenshot(page, testInfo, 'home')
     await openSettings(page)
     await screenshot(page, testInfo, 'general')
     const navigation = page.getByRole('navigation', { name: '设置' })
+    const divider = page.locator('.settings-layout [role=separator]').first()
+    await expect(page.locator('.settings-layout [data-toggle-pane]:visible')).toHaveCount(0)
+    await divider.press('ArrowRight')
+    await expect(divider).toHaveAttribute('aria-valuenow', '212')
+    await page.getByRole('button', { name: '收起设置导航' }).click()
+    await expect(navigation.getByRole('button', { name: '通用' })).toBeVisible()
+    await expect(page.locator('.settings-sidebar')).toHaveCSS('width', '56px')
+    await expect(page.locator('.settings-layout [data-toggle-pane]:visible')).toHaveCount(0)
+    await screenshot(page, testInfo, 'settings-folded')
+    await page.getByRole('button', { name: '展开设置导航' }).click()
+    await expect(divider).toHaveAttribute('aria-valuenow', '212')
     await navigation.getByRole('button', { name: /桌面便签/ }).press('Enter')
     await expect(page.locator('.note-card')).toHaveCount(3)
     await screenshot(page, testInfo, 'notes')
@@ -1170,6 +1183,16 @@ test('native settings navigation keeps notes and sync accessible in compact wind
     await screenshot(page, testInfo, 'compact-sync')
     await navigation.getByRole('button', { name: /通用/ }).press('Enter')
     await expect(panel.getByRole('combobox').first()).toBeInViewport()
+    for (const section of await navigation.getByRole('button').all()) {
+      await section.press('Enter')
+      await expect.poll(() => panel.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+    }
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+    await page.evaluate(() => document.documentElement.classList.add('dark'))
+    for (const [index, section] of (await navigation.getByRole('button').all()).entries()) {
+      await section.press('Enter')
+      await screenshot(page, testInfo, `dark-settings-${index}`)
+    }
     await cdp.detach()
   }
   finally {

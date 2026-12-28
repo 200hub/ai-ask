@@ -623,15 +623,13 @@
     user-select: none;
   }
 
-  .result-header {
-    display: flex;
+  .result-header { display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.5rem 0.75rem;
-    background: var(--bg-secondary);
+    padding: 6px 12px;
+    background: var(--bg-primary);
     border-bottom: 1px solid var(--border-color);
-    min-height: 2.25rem;
-  }
+    min-height: 2.25rem; }
 
   .header-title {
     display: flex;
@@ -664,19 +662,17 @@
     gap: 0.25rem;
   }
 
-  .action-button {
-    display: inline-flex;
+  .action-button { display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.5rem;
-    height: 1.5rem;
+    width: 30px;
+    height: 30px;
     background: transparent;
     border: none;
-    border-radius: 0.25rem;
+    border-radius: var(--radius-field);
     color: var(--text-secondary);
     cursor: pointer;
-    transition: background 0.15s ease, color 0.15s ease;
-  }
+    transition: background 0.15s ease, color 0.15s ease; }
 
   .action-button:hover {
     background: var(--bg-tertiary);
@@ -692,9 +688,7 @@
     color: var(--error-color);
   }
 
-  .action-button.pinned {
-    background: var(--accent-bg, rgba(59, 130, 246, 0.1));
-  }
+  .action-button.pinned { background: var(--accent-soft); color: var(--accent-color); }
 
   .action-button.pinned:hover {
     background: var(--accent-bg, rgba(59, 130, 246, 0.2));
@@ -705,28 +699,11 @@
     height: 1rem;
   }
 
-  .result-content {
-    flex: 1;
-    overflow: auto;
-    padding: 0.75rem;
-  }
+  .result-content { flex: 1; min-height: 0; overflow: auto; padding: 16px; user-select: text; overflow-wrap: anywhere; }
 
-  .original-text {
-    margin-bottom: 0.75rem;
-    padding: 0.5rem 0.75rem;
-    background: var(--bg-tertiary);
-    border-radius: 0.375rem;
-    border-left: 3px solid var(--accent-color);
-  }
+  .original-text { margin-bottom: 16px; padding: 12px 16px; background: var(--bg-secondary); border-radius: var(--radius-field); border-inline-start: 3px solid var(--accent-color); }
 
-  .original-label {
-    font-size: 0.6875rem;
-    font-weight: 500;
-    color: var(--text-tertiary);
-    margin-bottom: 0.25rem;
-    text-transform: uppercase;
-    letter-spacing: 0.025em;
-  }
+  .original-label { font-size: 12px; font-weight: 620; color: var(--accent-color); margin-bottom: 5px; }
 
   .original-content {
     font-size: 0.8125rem;
@@ -906,4 +883,6 @@
       transform: rotate(360deg);
     }
   }
+    .result-markdown { max-width: 76ch; margin-inline: auto; }
+    .result-markdown :global(table) { display: block; overflow-x: auto; }
 </style>

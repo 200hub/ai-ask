@@ -90,7 +90,7 @@
   {/each}
 
   {#if appState.error}
-    <div class='error-toast'>
+    <div class='error-toast' role='alert'>
       <svg
         class='error-icon'
         fill='none'
@@ -126,6 +126,7 @@
 <style>
     .main-content {
         flex: 1;
+        min-width: 0;
         position: relative;
         overflow: hidden;
         background-color: var(--bg-primary);
@@ -152,11 +153,12 @@
         align-items: center;
         gap: 0.75rem;
         padding: 0.875rem 1.25rem;
-        background-color: var(--error-color);
-        color: white;
+        background-color: var(--error-tint);
+        border: 1px solid color-mix(in srgb, var(--error-color) 28%, transparent);
+        color: var(--error-color);
         border-radius: 0.5rem;
         box-shadow: var(--shadow-lg);
-        z-index: 10000;
+        z-index: var(--hai-z-toast);
         animation: slideUp 0.3s ease-out;
         max-width: 90%;
     }
@@ -189,7 +191,7 @@
         padding: 0;
         background: none;
         border: none;
-        color: white;
+        color: inherit;
         cursor: pointer;
         flex-shrink: 0;
         opacity: 0.8;

@@ -164,18 +164,19 @@
   :global(:root:has(.widget-layer)) { background: transparent; }
   .widget-layer { position: fixed; inset: 0; display: flex; align-items: end; justify-content: center; background: #091c184f; padding: max(10px, var(--safe-area-inset-top, 0px)) 10px max(12px, var(--safe-area-inset-bottom, 0px)); }
   .widget-layer.quick { background: none; }
-  .widget-sheet { width: min(100%, 460px); display: grid; gap: 14px; padding: 18px; background: var(--surface); border-radius: 24px; max-height: 100%; overflow: auto; box-shadow: 0 8px 40px #0f241630; }
+  .widget-sheet { width: min(100%, 460px); display: grid; gap: var(--hai-spacing-md); padding: 20px; background: var(--surface); border-radius: var(--radius-box); max-height: 100%; overflow: auto; box-shadow: 0 8px 40px #0f241630; }
   .sheet-title, .sheet-actions, .due, .due label { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
   .sheet-title div { overflow: hidden; }
   .sheet-title small { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; color: var(--muted); margin-bottom: 3px; }
   .sheet-title h2 { font-size: 20px; }
+  .sheet-actions { border-top: 1px solid var(--line); padding-top: 12px; flex-wrap: wrap; }
   .sheet-actions button:last-child { min-width: 45%; }
-  .task-input, .date-value { width: 100%; min-width: 0; border-radius: 12px; background: var(--surface-soft); border: 1px solid transparent; padding: 12px; color: var(--ink); }
+  .task-input, .date-value { width: 100%; min-width: 0; border-radius: var(--radius-field); background: var(--surface-soft); border: 1px solid transparent; padding: 12px; color: var(--ink); }
   .task-input:focus { outline: none; border-color: var(--accent); }
   .priorities { margin: 0; padding: 0; min-width: 0; border: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .priorities legend { margin-bottom: 8px; }
   .priorities legend, .due { font-weight: 620; font-size: 14px; }
-  .priorities button { border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--muted); font-size: 14px; min-height: 42px; padding: 4px; overflow-wrap: anywhere; }
+  .priorities button { border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--muted); font-size: 14px; min-height: var(--hai-touch-target-min); padding: 4px; overflow-wrap: anywhere; }
   .priorities button[aria-pressed='true'] { color: var(--accent); border-color: currentColor; background: var(--accent-soft); font-weight: 700; }
   .priorities button[data-priority='high'][aria-pressed='true'] { color: var(--error); background: var(--error-soft); }
   .due label { flex: 1; }

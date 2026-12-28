@@ -37,6 +37,6 @@
 </section>
 
 <style>
-  .translator { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--accent); padding: 0 12px; border-right: 1px solid var(--line); }
-  .translator :global(select) { flex: 1; min-width: 0; min-height: 46px; border: none; color: var(--ink); background: var(--surface); font-weight: 650; }
+  .translator { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--accent); padding: 0 12px; border-radius: 10px; background: var(--accent-soft); }
+  .translator :global(select) { flex: 1; min-width: 0; min-height: var(--hai-touch-target-min); border: none; color: var(--ink); background: transparent; font-weight: 650; }
 </style>

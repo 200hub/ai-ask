@@ -118,10 +118,12 @@
   select, .positions { background: var(--bg-secondary); border-radius: 8px; color: var(--text-primary); border: 1px solid var(--border-color); }
   select { max-width: 100%; font: inherit; font-size: 13px; padding: 6px 8px; }
   .positions { padding: 3px; gap: 2px; }
-  .positions button { background: none; border: 0; color: var(--text-secondary); cursor: pointer; padding: 5px 10px; border-radius: 5px; font: inherit; }
+  .positions button { background: none; border: 0; color: var(--text-secondary); cursor: pointer; padding: 5px 10px; border-radius: 5px; font: inherit;  border-radius: var(--radius-field); }
   .positions button:hover { color: var(--accent-color); }
-  .positions button[aria-pressed=true] { background: var(--accent-color); color: var(--text-on-accent); }
+  .positions button[aria-pressed=true] { color: var(--accent-color); border-color: var(--accent-color); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-color); }
   .range span { margin-right: auto; }
   .range input { flex: 0 1 180px; min-width: 64px; }
   output { min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+  .choices label { min-height: 32px; cursor: pointer; }
+  .range output { color: var(--accent-color); font-variant-numeric: tabular-nums; }
 </style>

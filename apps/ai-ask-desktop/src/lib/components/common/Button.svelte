@@ -141,7 +141,7 @@
     }
 
     .btn-icon {
-        padding: 0.375rem;
+        padding: var(--radius-field);
         width: auto;
         height: auto;
         color: var(--text-secondary);

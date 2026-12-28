@@ -57,9 +57,9 @@
     text-shadow: 1px 0 var(--edge), -1px 0 var(--edge), 0 1px var(--edge), 0 -1px var(--edge); }
   .inks, .choices { display: flex; gap: 4px; }
   .inks button { flex: 1; display: grid; place-items: center; background: none; border: 0; padding: 0; min-height: 48px; }
-  .inks span { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; border: 1px solid #7775; }
-  .inks [aria-pressed="true"] span { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .inks span { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; border: 1px solid #7775; }
+  .inks [aria-pressed="true"] span { outline: 2px solid var(--accent); outline-offset: 2px; }
   .choices { gap: 12px; padding-bottom: 10px; }
   label { flex: 1; display: grid; gap: 4px; min-width: 0; }
-  select { background: var(--surface); color: var(--ink); min-height: 40px; border-radius: 8px; border: 1px solid var(--line); padding: 0 8px; width: 100%; }
+  select { background: var(--surface); color: var(--ink); min-height: var(--hai-touch-target-min); border-radius: var(--radius-field); border: 1px solid var(--line); padding: 0 8px; width: 100%; }
 </style>

@@ -1324,4 +1324,8 @@
         color: var(--text-secondary);
         font-family: 'Consolas', 'Monaco', monospace;
     }
+    .debug-header { background: var(--bg-primary); gap: 12px; }
+    .debug-page :is(.control-panel, .logs-panel, .injection-panel, .result-panel) { border-radius: var(--radius-field); }
+    .debug-page .btn-primary { color: var(--text-on-accent); }
+    .debug-page .control-actions { flex-wrap: wrap; }
 </style>

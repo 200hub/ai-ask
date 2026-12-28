@@ -14,6 +14,7 @@
   /**
    * 通用设置标签页
    */
+  import { Monitor, Moon, Sun } from '@lucide/svelte'
   import { onMount } from 'svelte'
 
   const t = i18n.t
@@ -74,9 +75,9 @@
    * 主题选项
    */
   const themeOptions = [
-    { value: 'system', labelKey: 'general.themeSystem', icon: '🌓' },
-    { value: 'light', labelKey: 'general.themeLight', icon: '☀️' },
-    { value: 'dark', labelKey: 'general.themeDark', icon: '🌙' },
+    { value: 'system', labelKey: 'general.themeSystem', icon: Monitor },
+    { value: 'light', labelKey: 'general.themeLight', icon: Sun },
+    { value: 'dark', labelKey: 'general.themeDark', icon: Moon },
   ] as const
 
   /**
@@ -675,10 +676,11 @@
           <button
             class='theme-option'
             class:active={configStore.config.theme === option.value}
+            aria-pressed={configStore.config.theme === option.value}
             onclick={() => handleThemeChange(option.value)}
             disabled={isSaving}
           >
-            <span class='theme-icon'>{option.icon}</span>
+            <span class='theme-icon'><option.icon size={20} /></span>
             <span class='theme-label'>{t(option.labelKey)}</span>
           </button>
         {/each}
@@ -862,47 +864,38 @@
         gap: 0.5rem;
     }
 
-    .theme-option {
-        display: flex;
+    .theme-option { display: flex;
         flex-direction: column;
         align-items: center;
         gap: 0.375rem;
         padding: 0.625rem 0.875rem;
         background-color: var(--bg-primary);
-        border: 2px solid var(--border-color);
-        border-radius: 0.5rem;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-field);
         cursor: pointer;
-        transition: all 0.2s ease;
-        min-width: 80px;
-    }
+
+        min-width: 80px; }
 
     .theme-option:hover:not(:disabled) {
         border-color: var(--accent-color);
         transform: translateY(-2px);
     }
 
-    .theme-option.active {
-        border-color: var(--accent-color);
-        background-color: var(--accent-color);
-        color: white;
-    }
+    .theme-option.active { border-color: var(--accent-color); background: var(--accent-soft); color: var(--accent-color); }
 
     .theme-option:disabled {
         opacity: 0.5;
         cursor: not-allowed;
     }
 
-    .theme-icon {
-        font-size: 1.5rem;
-    }
+    .theme-icon { font-size: 20px; line-height: 1; display: grid; place-items: center; }
 
     .theme-label {
         font-size: 0.8125rem;
         font-weight: 500;
     }
 
-    .setting-select {
-        padding: 0.5rem 0.75rem;
+    .setting-select { padding: 0.5rem 0.75rem;
         font-size: 0.875rem;
         color: var(--text-primary);
         background-color: var(--bg-primary);
@@ -910,8 +903,7 @@
         border-radius: 0.375rem;
         cursor: pointer;
         transition: all 0.2s ease;
-        min-width: 180px;
-    }
+        width: min(220px, 100%); }
 
     .setting-select:hover {
         border-color: var(--accent-color);
@@ -935,7 +927,7 @@
         box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
     }
 
-    .setting-input {
+    .setting-input { min-width: 0;
         flex: 1;
         padding: 0.5rem 0.75rem;
         font-size: 0.875rem;
@@ -943,8 +935,7 @@
         background-color: var(--bg-primary);
         border: 1px solid var(--border-color);
         border-radius: 0.375rem;
-        transition: border-color 0.2s ease;
-    }
+        transition: border-color 0.2s ease; }
 
     .setting-input:focus {
         outline: none;
@@ -952,15 +943,7 @@
         box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
     }
 
-    .info-box {
-        display: flex;
-        gap: 0.75rem;
-        padding: 0.875rem;
-        background-color: var(--bg-secondary);
-        border-left: 3px solid var(--accent-color);
-        border-radius: 0.375rem;
-        margin-top: 1rem;
-    }
+    .info-box { display: flex; gap: 12px; padding: 14px; background-color: var(--accent-soft); border-radius: var(--radius-field); margin-top: 12px; }
 
     .info-icon {
         width: 24px;
@@ -1054,16 +1037,14 @@
         z-index: 1000;
     }
 
-    .modal-content {
-        background-color: var(--bg-primary);
-        border-radius: 0.5rem;
+    .modal-content { background-color: var(--bg-primary);
+        border-radius: var(--radius-box);
         width: 90%;
         max-width: 28rem;
         max-height: 80vh;
         display: flex;
         flex-direction: column;
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-    }
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15); }
 
     .modal-header {
         display: flex;
@@ -1183,17 +1164,15 @@
         border-top: 1px solid var(--border-color);
     }
 
-    .btn-primary {
-        padding: 0.5rem 1rem;
+    .btn-primary { padding: 0.5rem 1rem;
         font-size: 0.875rem;
         font-weight: 500;
-        color: white;
+        color: var(--text-on-accent);
         background-color: var(--accent-color);
         border: none;
         border-radius: 0.375rem;
         cursor: pointer;
-        transition: all 0.2s ease;
-    }
+        transition: all 0.2s ease; }
 
     .btn-primary:hover:not(:disabled) {
         opacity: 0.9;
@@ -1353,4 +1332,9 @@
     .permission-button.secondary:hover {
         background-color: var(--bg-secondary);
     }
+    .theme-options { flex-wrap: wrap; }
+    .theme-option:hover:not(:disabled) { color: var(--accent-color); }
+    .shortcut-controls { max-width: 100%; }
+    .setting-item:has(.shortcut-controls) { padding-block: 13px; }
+    @container (max-width: 410px) { .ignore-editor { flex-wrap: wrap; } }
 </style>

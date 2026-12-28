@@ -529,14 +529,7 @@
 
     .btn-primary,
     .btn-secondary,
-    .btn-danger {
-        padding: 0.55rem 1rem;
-        font-size: 0.875rem;
-        font-weight: 500;
-        border-radius: 0.5rem;
-        cursor: pointer;
-        transition: all 0.2s ease;
-    }
+    .btn-danger { padding: 8px 15px; font-size: 14px; font-weight: 560; border-radius: var(--radius-field); cursor: pointer; }
 
     .btn-primary {
         border: none;
@@ -551,8 +544,8 @@
     }
 
     .btn-danger {
-        border: 1px solid color-mix(in srgb, var(--error-color) 55%, transparent);
-        background: color-mix(in srgb, var(--error-color) 12%, var(--bg-primary));
+        border: none;
+        background: transparent;
         color: var(--error-color);
     }
 
@@ -563,22 +556,9 @@
         cursor: not-allowed;
     }
 
-    .note-list {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
-        gap: 0.75rem;
-    }
+    .note-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 12px; }
 
-    .note-card {
-        min-width: 0;
-        background: var(--bg-primary);
-        border: 1px solid var(--border-color);
-        border-radius: 0.75rem;
-        padding: 0.875rem;
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-    }
+    .note-card { min-width: 0; background: var(--bg-primary); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 
     .note-card-header {
         display: flex;
@@ -586,15 +566,7 @@
         align-items: center;
     }
 
-    .note-color {
-        flex-shrink: 0;
-        border-radius: 999px;
-        border: 1px solid var(--border-color);
-        padding: 0.25rem 0.5rem;
-        font-size: 0.75rem;
-        font-weight: 600;
-        text-align: center;
-    }
+    .note-color { flex-shrink: 0; border-radius: 7px; padding: 5px 7px; font-size: 12px; font-weight: 600; }
 
     .note-meta {
         display: flex;
@@ -633,13 +605,7 @@
         word-break: break-word;
     }
 
-    .note-actions {
-        margin-top: auto;
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: 0.75rem;
-    }
+    .note-actions { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border-color); display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 
     .empty-state,
     .status-box,
@@ -657,17 +623,9 @@
         word-break: break-word;
     }
 
-    .auth-form {
-        display: flex;
-        flex-direction: column;
-        gap: 0.625rem;
-    }
+    .auth-form { display: grid; gap: 12px; max-width: 440px; }
 
-    .auth-tabs {
-        display: flex;
-        gap: 0;
-        border-bottom: 1px solid var(--border-color);
-    }
+    .auth-tabs { display: flex; padding: 4px; gap: 4px; border-radius: 10px; background: var(--bg-secondary); }
 
     .auth-tab {
         flex: 1;
@@ -682,10 +640,7 @@
         transition: all 0.2s ease;
     }
 
-    .auth-tab.active {
-        color: var(--accent-color);
-        border-bottom-color: var(--accent-color);
-    }
+    .auth-tab.active { color: var(--accent-color); background: var(--bg-primary); box-shadow: var(--shadow-sm); border-radius: var(--radius-field); font-weight: 640; }
 
     .auth-input {
         width: 100%;
@@ -735,4 +690,10 @@
         word-break: break-word;
     }
 
+    .note-actions .btn-danger { margin-inline-start: auto; padding: 6px 10px; }
+    .btn-danger:hover { background: var(--error-tint); }
+    .note-card:focus-within, .note-card:hover { box-shadow: inset 3px 0 var(--accent-color); }
+    .note-card .btn-secondary { padding: 6px 14px; background: var(--accent-soft); color: var(--accent-color); border-color: transparent; }
+    .note-card .btn-secondary:hover { background: var(--accent-color); color: var(--text-on-accent); }
+    .sync-link { gap: 6px; }
 </style>

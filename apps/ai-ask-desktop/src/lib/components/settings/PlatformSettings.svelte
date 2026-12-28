@@ -246,6 +246,7 @@
       <label class='toggle-switch'>
         <input
           type='checkbox'
+          aria-label={t('platforms.preloadTitle')}
           checked={configStore.config.preloadDefaultPlatforms}
           onchange={handleGlobalPreloadChange}
         />
@@ -311,6 +312,7 @@
                 <label class='toggle-switch'>
                   <input
                     type='checkbox'
+                    aria-label={platform.name}
                     checked={platform.enabled}
                     onchange={() => togglePlatform(platform.id)}
                   />
@@ -346,7 +348,8 @@
                   type='button'
                   class='expand-btn'
                   onclick={() => toggleExpanded(platform.id)}
-                  aria-label={isExpanded ? 'Collapse' : 'Expand'}
+                  aria-expanded={isExpanded}
+                  aria-label={platform.name}
                 >
                   {#if isExpanded}
                     <ChevronUp size={18} />
@@ -527,35 +530,13 @@
     gap: 1.5rem;
   }
 
-  .setting-group {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    background-color: var(--bg-secondary);
-    border-radius: 0.75rem;
-    padding: 1.25rem;
-    border: 1px solid var(--border-color);
-  }
+  .setting-group { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--hai-spacing-md); }
 
-  .group-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-  }
+  .group-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 
-  .header-content {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
+  .header-content { flex: 1 1 200px; min-width: 0; }
 
-  .group-title {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--text-primary);
-  }
+  .group-title { font-size: var(--hai-font-size-lg); font-weight: 650; margin-bottom: 6px; }
 
   .group-description {
     margin: 0;
@@ -563,39 +544,17 @@
     color: var(--text-secondary);
   }
 
-  .platform-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
+  .platform-list { overflow: hidden; background: var(--bg-primary); }
 
-  .platform-card {
-    background-color: var(--bg-primary);
-    border-radius: 0.5rem;
-    border: 1px solid var(--border-color);
-    overflow: hidden;
-    transition: border-color 0.2s ease;
-  }
+  .platform-card { background: var(--bg-primary); }
 
-  .platform-card:hover {
-    border-color: var(--border-color-hover, var(--border-color));
-  }
+  .platform-card:hover { background: var(--bg-secondary); }
 
-  .platform-card.disabled {
-    opacity: 0.6;
-  }
+  .platform-card.disabled { color: var(--text-secondary); }
 
-  .platform-card.expanded {
-    border-color: var(--accent-color);
-  }
+  .platform-card.expanded { background: var(--accent-soft); }
 
-  .platform-main {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.75rem 1rem;
-    gap: 1rem;
-  }
+  .platform-main { display: flex; align-items: center; gap: 12px; padding: 11px 16px; justify-content: space-between; }
 
   .platform-info {
     display: flex;
@@ -619,14 +578,7 @@
     flex-shrink: 0;
   }
 
-  .platform-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 0.375rem;
-    object-fit: cover;
-    background-color: var(--bg-secondary);
-    flex-shrink: 0;
-  }
+  .platform-icon { width: 34px; height: 34px; padding: 4px; background: white; border-radius: 10px; object-fit: contain; flex: none; }
 
   .platform-details {
     display: flex;
@@ -692,25 +644,9 @@
     gap: 0.75rem;
   }
 
-  .order-buttons {
-    display: flex;
-    flex-direction: column;
-    gap: 0.125rem;
-  }
+  .order-buttons { display: flex; align-items: center; gap: 3px; }
 
-  .order-btn {
-    width: 24px;
-    height: 18px;
-    border-radius: 0.25rem;
-    border: 1px solid var(--border-color);
-    background-color: var(--bg-primary);
-    color: var(--text-tertiary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: all 0.15s ease;
-  }
+  .order-btn { width: 29px; height: 30px; display: grid; place-items: center; cursor: pointer; color: var(--text-secondary); background: transparent; border-radius: 6px; border: 1px solid var(--border-color); }
 
   .order-btn:hover:not(:disabled) {
     color: var(--text-primary);
@@ -825,8 +761,7 @@
     z-index: 1000;
   }
 
-  .modal {
-    width: min(440px, 100%);
+  .modal { width: min(440px, 100%);
     background-color: var(--bg-primary);
     border-radius: 0.75rem;
     border: 1px solid var(--border-color);
@@ -835,7 +770,7 @@
     flex-direction: column;
     gap: 1rem;
     box-shadow: var(--shadow-lg);
-  }
+   max-height: 88vh; overflow-y: auto; }
 
   .modal-title {
     margin: 0;
@@ -937,5 +872,13 @@
   @keyframes spin {
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
+  }
+  .platform-card + .platform-card { border-top: 1px solid var(--border-color); }
+  .platform-card.disabled .platform-icon { filter: grayscale(80%); }
+  .platform-card:focus-within { box-shadow: inset 3px 0 var(--accent-color); }
+  .platform-actions { flex: none; }
+  @container (max-width: 470px) {
+    .platform-main { padding: 12px; flex-wrap: wrap; }
+    .platform-actions { flex: 1 1 100%; justify-content: flex-end; }
   }
 </style>

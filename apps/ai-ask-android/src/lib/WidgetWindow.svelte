@@ -154,9 +154,10 @@
     width: max-content;
     max-width: calc(100% - 32px);
     padding: 14px 18px;
-    border-radius: 18px;
+    border-radius: var(--radius-box);
+    border: 1px solid var(--line);
     background: var(--surface);
-    box-shadow: 0 2px 16px #0003;
+    box-shadow: var(--shadow-panel);
     font-size: 14px;
   }
   p[role='alert'] { width: 100%; color: var(--error); }

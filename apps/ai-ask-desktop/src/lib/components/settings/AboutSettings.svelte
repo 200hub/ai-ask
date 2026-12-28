@@ -8,6 +8,7 @@
   import { APP_INFO } from '$lib/utils/constants'
   import { desktopUpdate } from '$lib/utils/desktop-update.svelte'
   import { logger } from '$lib/utils/logger'
+  import { Bot, Languages, Palette, Settings2 } from '@lucide/svelte'
   import { openUrl } from '@tauri-apps/plugin-opener'
 
   const t = i18n.t
@@ -50,36 +51,7 @@
 <div class='about-section'>
   <!-- 应用信息 -->
   <div class='app-info-card'>
-    <div class='app-logo'>
-      <svg
-        class='logo-icon'
-        viewBox='0 0 24 24'
-        fill='none'
-        xmlns='http://www.w3.org/2000/svg'
-      >
-        <path
-          d='M12 2L2 7L12 12L22 7L12 2Z'
-          stroke='currentColor'
-          stroke-width='2'
-          stroke-linecap='round'
-          stroke-linejoin='round'
-        />
-        <path
-          d='M2 17L12 22L22 17'
-          stroke='currentColor'
-          stroke-width='2'
-          stroke-linecap='round'
-          stroke-linejoin='round'
-        />
-        <path
-          d='M2 12L12 17L22 12'
-          stroke='currentColor'
-          stroke-width='2'
-          stroke-linecap='round'
-          stroke-linejoin='round'
-        />
-      </svg>
-    </div>
+    <img class='app-logo' src='./favicon.png' alt='' width='54' height='54' />
     <h1 class='app-name'>{APP_INFO.name}</h1>
     <p class='app-version'>
       {t('about.version')}: {desktopUpdate.version}
@@ -99,19 +71,19 @@
     <h3 class='card-title'>{t('about.features')}</h3>
     <div class='features-list'>
       <div class='feature-item'>
-        <span class='feature-icon'>🤖</span>
+        <Bot size={19} />
         <span class='feature-text'>{t('about.feature1')}</span>
       </div>
       <div class='feature-item'>
-        <span class='feature-icon'>🌐</span>
+        <Languages size={19} />
         <span class='feature-text'>{t('about.feature2')}</span>
       </div>
       <div class='feature-item'>
-        <span class='feature-icon'>⚙️</span>
+        <Settings2 size={19} />
         <span class='feature-text'>{t('about.feature3')}</span>
       </div>
       <div class='feature-item'>
-        <span class='feature-icon'>🎨</span>
+        <Palette size={19} />
         <span class='feature-text'>{t('about.feature4')}</span>
       </div>
     </div>
@@ -198,246 +170,22 @@
 </div>
 
 <style>
-    .about-section {
-        width: 100%;
-        max-width: none;
-    }
-
-    .app-info-card {
-        text-align: center;
-        padding: 1.5rem;
-        background: linear-gradient(
-            135deg,
-            var(--bg-secondary) 0%,
-            var(--bg-primary) 100%
-        );
-        border-radius: 0.75rem;
-        margin-bottom: 1rem;
-    }
-
-    .app-logo {
-        width: 64px;
-        height: 64px;
-        margin: 0 auto 0.75rem;
-        background: linear-gradient(
-            135deg,
-            var(--accent-color) 0%,
-            #8b5cf6 100%
-        );
-        border-radius: 20px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: var(--shadow-lg);
-    }
-
-    .logo-icon {
-        width: 40px;
-        height: 40px;
-        color: white;
-    }
-
-    .app-name {
-        font-size: 1.75rem;
-        font-weight: 700;
-        color: var(--text-primary);
-        margin: 0 0 0.375rem 0;
-        background: linear-gradient(
-            135deg,
-            var(--accent-color) 0%,
-            #8b5cf6 100%
-        );
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
-    }
-
-    .app-version {
-        font-size: 0.9375rem;
-        color: var(--text-secondary);
-        margin: 0 0 0.75rem 0;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-        align-items: baseline;
-    }
-
-    .app-description {
-        font-size: 0.9375rem;
-        color: var(--text-secondary);
-        margin: 0;
-        line-height: 1.5;
-    }
-
-    .info-card {
-        background-color: var(--bg-secondary);
-        border-radius: 0.625rem;
-        padding: 1rem;
-        margin-bottom: 1rem;
-        border: 1px solid var(--border-color);
-    }
-
-    .update-card {
-        background: linear-gradient(
-            135deg,
-            var(--bg-secondary) 0%,
-            rgba(59, 130, 246, 0.08) 100%
-        );
-    }
-
-    .card-title {
-        font-size: 1.0625rem;
-        font-weight: 600;
-        color: var(--text-primary);
-        margin: 0 0 0.75rem 0;
-        padding-bottom: 0.375rem;
-        border-bottom: 1px solid var(--border-color);
-    }
-
-    .opensource-info {
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-    }
-
-    .info-text {
-        font-size: 0.9375rem;
-        color: var(--text-primary);
-        margin: 0;
-    }
-
-    .info-text.muted {
-        color: var(--text-tertiary);
-    }
-
-    .link-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-        padding: 0.625rem 1.25rem;
-        font-size: 0.875rem;
-        font-weight: 500;
-        color: white;
-        background-color: var(--accent-color);
-        border: none;
-        border-radius: 0.5rem;
-        cursor: pointer;
-        transition: all 0.2s ease;
-        align-self: flex-start;
-    }
-
-    .link-btn:hover {
-        background-color: var(--accent-hover);
-        transform: translateY(-1px);
-        box-shadow: var(--shadow-md);
-    }
-
-    .link-btn.secondary {
-        background: transparent;
-        color: var(--accent-color);
-        border: 1px solid var(--accent-color);
-    }
-
-    .link-btn.secondary:hover {
-        background-color: rgba(59, 130, 246, 0.12);
-        transform: translateY(-1px);
-        box-shadow: var(--shadow-sm);
-    }
-
-    .link-icon {
-        width: 16px;
-        height: 16px;
-    }
-
-    .link-group {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-        align-items: center;
-    }
-
-    .features-list {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 0.75rem;
-    }
-
-    .feature-item {
-        display: flex;
-        align-items: center;
-        gap: 0.625rem;
-        padding: 0.625rem;
-        background-color: var(--bg-primary);
-        border-radius: 0.375rem;
-        border: 1px solid var(--border-color);
-    }
-
-    .feature-icon {
-        font-size: 1.375rem;
-    }
-
-    .feature-text {
-        font-size: 0.875rem;
-        color: var(--text-primary);
-        font-weight: 500;
-    }
-
-    .copyright {
-        text-align: center;
-        padding: 0.75rem 0;
-    }
-
-    .copyright p {
-        font-size: 0.8125rem;
-        color: var(--text-tertiary);
-        margin: 0;
-    }
-
-    .developer-options {
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-    }
-
-    .debug-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-        padding: 0.625rem 1.25rem;
-        font-size: 0.875rem;
-        font-weight: 500;
-        color: white;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        border: none;
-        border-radius: 0.5rem;
-        cursor: pointer;
-        transition: all 0.2s ease;
-        align-self: flex-start;
-    }
-
-    .debug-btn:hover {
-        transform: translateY(-1px);
-        box-shadow: var(--shadow-md);
-        opacity: 0.9;
-    }
-
-    .debug-icon {
-        width: 16px;
-        height: 16px;
-    }
-
-    /* 响应式设计 */
-    @media (max-width: 768px) {
-        .app-info-card {
-            padding: 1.25rem;
-        }
-
-        .app-name {
-            font-size: 1.375rem;
-        }
-
-        .features-list {
-            grid-template-columns: 1fr;
-        }
-    }
+  .about-section { display: grid; gap: 18px; font-size: var(--hai-font-size-sm); line-height: 1.6; }
+  .app-info-card { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 16px; }
+  .app-logo { grid-row: span 2; border-radius: 14px; }
+  .app-name { font-size: var(--hai-font-size-2xl); line-height: 1.2; letter-spacing: -.03em; }
+  .app-version { grid-column: 2; color: var(--text-secondary); }
+  .app-description { grid-column: 1 / -1; color: var(--text-secondary); margin-top: 10px; }
+  .info-card { background: var(--bg-primary); padding: 20px; }
+  .card-title { font-size: 16px; margin: 0 0 12px; }
+  .opensource-info, .info-text { color: var(--text-secondary); overflow-wrap: anywhere; }
+  .muted, .copyright { font-size: 13px; color: var(--text-tertiary); }
+  .link-group { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  .link-btn, .debug-btn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; border-radius: var(--radius-field); padding: 8px 14px; font-size: 14px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); }
+  .link-btn:hover, .debug-btn:hover { background: var(--accent-soft); color: var(--accent-color); }
+  .link-icon, .debug-icon { width: 16px; height: 16px; }
+  .features-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px; }
+  .feature-item { display: flex; align-items: center; gap: 10px; }
+  .feature-item :global(svg) { color: var(--accent-color); flex: none; }
+  .copyright { display: flex; flex-direction: column; gap: 10px; align-items: center; }
 </style>
