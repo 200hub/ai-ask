@@ -13,9 +13,9 @@ export interface QuickTabs {
 
 /** 新建条目取首行作标题。用户起过的标题不随正文更新。 @example quickTitle('# 会议') */
 export function quickTitle(content: string, previous?: QuickNote) {
-  const firstLine = (text: string) => text.trimStart().slice(0, 256).split(/\r?\n/, 1)[0].replace(/^(?:#{1,6}|[\-*+>]|\d+[.)])\s+/, '').replace(/^\[[ x]\]\s+/i, '').replace(/(\*\*|__|~~|[`*_])(.+?)\1/g, '$2').trim().slice(0, 60)
-  if (previous?.title && previous.title !== firstLine(previous.content))
-    return previous.title
+  const firstLine = (text: string) => Array.from(text.trimStart().slice(0, 256).split(/\r?\n/, 1)[0].replace(/^(?:#{1,6}|[\-*+>]|\d+[.)])\s+/, '').replace(/^\[[ x]\]\s+/i, '').replace(/(\*\*|__|~~|[`*_])(.+?)\1/g, '$2').trim()).slice(0, 60).join('')
+  if (previous?.title.trim() && previous.title.trim() !== firstLine(previous.content))
+    return previous.title.trim()
   return firstLine(content)
 }
 

@@ -8,6 +8,7 @@
   import { registerExitFlush } from '$lib/utils/exit-flush'
   import { logger } from '$lib/utils/logger'
   import { getConfig, initStore, watchDesktopNotes, withConfigWrite } from '$lib/utils/storage'
+  import { Tooltip } from '@h-ai/ui/components/compounds/index'
   import { Pin, PinOff, X } from '@lucide/svelte'
   import { emit, emitTo, listen } from '@tauri-apps/api/event'
   import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
@@ -246,11 +247,15 @@
           readTabs={async () => (await initStore()).get(tabsKey)}
           writeTabs={(tabs: QuickTabs) => writePreference(tabsKey, tabs)}>
           {#snippet controls()}
-            <button class='window-control' type='button' aria-label={t(pinned ? 'quickNotes.unpin' : 'quickNotes.pin')}
-              title={t(pinned ? 'quickNotes.unpin' : 'quickNotes.pin')} aria-pressed={pinned} onclick={togglePin}>
-              {#if pinned}<PinOff size={17} />{:else}<Pin size={17} />{/if}
-            </button>
-            <button class='window-control' type='button' aria-label={t('quickNotes.hide')} title={t('quickNotes.hide')} onclick={hide}><X size={18} /></button>
+            {@const pinLabel = t(pinned ? 'quickNotes.unpin' : 'quickNotes.pin')}
+            <Tooltip portal position='bottom' content={pinLabel} class='quick-tip' delay={220}>
+              <button class='window-control' type='button' aria-label={pinLabel} aria-pressed={pinned} onclick={togglePin}>
+                {#if pinned}<PinOff size={16} />{:else}<Pin size={16} />{/if}
+              </button>
+            </Tooltip>
+            <Tooltip portal position='bottom' content={`${t('quickNotes.hide')} · Esc`} class='quick-tip' delay={220}>
+              <button class='window-control' type='button' aria-label={t('quickNotes.hide')} onclick={hide}><X size={17} /></button>
+            </Tooltip>
           {/snippet}
         </QuickNotes>
       {/key}

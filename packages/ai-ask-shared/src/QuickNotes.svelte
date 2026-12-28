@@ -1,6 +1,7 @@
 <script lang='ts' generics="Note extends QuickNote">
   import type { Snippet } from 'svelte'
   import type { QuickNote, QuickTabs } from './quick-note-tabs'
+  import { Tooltip } from '@h-ai/ui/components/compounds/index'
   import { AiDocumentEditor } from '@h-ai/ui/components/scenes/ai/index'
   import { Bold, Check, FileText, Heading2, Italic, LayoutGrid, List, NotebookPen, Plus, Search, X } from '@lucide/svelte'
   import { onMount, tick } from 'svelte'
@@ -51,7 +52,10 @@
   let pending = Promise.resolve()
   let disposed = false
   const current = $derived(notes.find(note => note.id === opened?.id))
+  const activeTitle = $derived(quickTitle(content, opened) || t(opened ? 'desktopNotes.untitled' : 'quickNotes.new'))
+  const modifier = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'
   const onDesktop = $derived(current && added?.(current))
+  const placement = $derived(mobile ? t('android.notes.pin') : onDesktop ? t('quickNotes.remove') : t('quickNotes.add'))
   const results = $derived.by(() => {
     const needle = query.trim().toLocaleLowerCase()
     return needle ? notes.filter(note => note.title.toLocaleLowerCase().includes(needle) || note.content.toLocaleLowerCase().includes(needle)) : notes
@@ -277,11 +281,12 @@
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key))
       return
     event.preventDefault()
-    const next = event.key === 'Home'
-? 0
-: event.key === 'End'
-? ids.length - 1
-      : (ids.indexOf(id) + (event.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length
+    const step = event.key === 'ArrowRight' ? 1 : -1
+    let next = (ids.indexOf(id) + step + ids.length) % ids.length
+    if (event.key === 'Home')
+      next = 0
+    if (event.key === 'End')
+      next = ids.length - 1
     void switchTab(ids[next]).then(() => strip?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus())
   }
 
@@ -338,6 +343,15 @@
   }
 
   $effect(() => {
+    if (!strip || !activeTitle)
+      return
+    const observer = new ResizeObserver(revealTab)
+    observer.observe(strip)
+    revealTab()
+    return () => observer.disconnect()
+  })
+
+  $effect(() => {
     if (!ready || !opened || dirty || saving || busy)
       return
     if (!current) {
@@ -373,35 +387,51 @@
 </script>
 
 <section class='quick' class:mobile aria-label={t('quickNotes.title')}>
-  <div class='quick-bar'>
+  <header class='top' data-tauri-drag-region>
     <div class='brand' data-tauri-drag-region>
-      <NotebookPen size={18} />{t('quickNotes.title')}
+      <NotebookPen size={16} /><span>{t('quickNotes.title')}</span>
     </div>
-    <button type='button' aria-label={t('quickNotes.search')} title={t('quickNotes.search')} onclick={find} disabled={!ready}><Search size={18} /></button>
-    <button type='button' class:active={onDesktop} aria-label={mobile ? t('android.notes.pin') : onDesktop ? t('quickNotes.remove') : t('quickNotes.add')}
-      title={mobile ? t('android.notes.pin') : onDesktop ? t('quickNotes.remove') : t('quickNotes.add')}
-      onclick={addToDesktop} disabled={!ready || busy || (!opened && !content.trim())}><LayoutGrid size={18} /></button>
-    {@render controls?.()}
-  </div>
-  {#if ready}
-    <div class='tab-bar'>
-      <div class='strip' bind:this={strip} role='tablist' aria-label={t('quickNotes.title')}>
-        {#each ids as id (id)}
-          {@const note = notes.find(item => item.id === id)}
-          {#if note}
-            {@const label = note.title || quickTitle(note.content) || t('desktopNotes.untitled')}
-            <div class='tab' class:selected={opened?.id === id}>
-              <button type='button' role='tab' aria-selected={opened?.id === id} title={label} tabindex={opened?.id === id ? 0 : -1} onkeydown={event => tabKeys(event, id)} onclick={() => switchTab(id)}><span>{label}</span></button>
-              <button type='button' class='close-tab' aria-label={i18n.format('quickNotes.closeTab', { title: label })} title={t('common.close')} onclick={() => switchTab(undefined, id)}><X size={14} /></button>
+    {#if ready}
+      <div class='tab-bar' data-tauri-drag-region>
+        <div class='strip' bind:this={strip} role='tablist' aria-label={t('quickNotes.title')}>
+          {#each ids as id (id)}
+            {@const selected = opened?.id === id}
+            {@const note = selected ? opened : notes.find(item => item.id === id)}
+            {#if note}
+              {@const label = selected ? activeTitle : note.title.trim() || quickTitle(note.content) || t('desktopNotes.untitled')}
+              {@const closeLabel = i18n.format('quickNotes.closeTab', { title: label })}
+              <div class='tab' class:selected>
+                <button type='button' role='tab' aria-selected={selected} title={label} tabindex={selected ? 0 : -1}
+                  onkeydown={event => tabKeys(event, id)} onclick={() => selected ? focusEditor() : switchTab(id)}><span>{label}</span></button>
+                <Tooltip portal position='bottom' class='quick-tip' delay={220} content={closeLabel + (selected && !mobile ? ` · ${modifier} W` : '')}>
+                  <button type='button' class='close-tab' aria-label={closeLabel} onclick={() => switchTab(undefined, id)}><X size={13} /></button>
+                </Tooltip>
+              </div>
+            {/if}
+          {/each}
+          {#if !opened}
+            <div class='tab selected'>
+              <button role='tab' aria-selected='true' type='button' title={activeTitle} onclick={focusEditor}><span>{activeTitle}</span></button>
             </div>
           {/if}
-        {/each}
-        {#if !opened}
-          <div class='tab selected'><button role='tab' aria-selected='true' type='button' onclick={focusEditor}>{t('quickNotes.new')}</button></div>
-        {/if}
+        </div>
+        <Tooltip portal position='bottom' class='quick-tip' delay={220} content={t('quickNotes.new') + (mobile ? '' : ` · ${modifier} N`)}>
+          <button type='button' class='plus' aria-label={t('quickNotes.new')} disabled={busy} onclick={newTab}><Plus size={17} /></button>
+        </Tooltip>
       </div>
-      <button type='button' class='plus' aria-label={t('quickNotes.new')} title={t('quickNotes.new')} disabled={busy} onclick={newTab}><Plus size={19} /></button>
+    {/if}
+    <div class='quick-bar'>
+      <Tooltip portal position='bottom' class='quick-tip' delay={220} content={t('quickNotes.search') + (mobile ? '' : ` · ${modifier} K`)}>
+        <button type='button' aria-label={t('quickNotes.search')} onclick={find} disabled={!ready}><Search size={16} /></button>
+      </Tooltip>
+      <Tooltip portal position='bottom' class='quick-tip' delay={220} content={placement}>
+        <button type='button' class:active={onDesktop} aria-label={placement}
+          onclick={addToDesktop} disabled={!ready || busy || (!opened && !content.trim())}><LayoutGrid size={16} /></button>
+      </Tooltip>
+      {@render controls?.()}
     </div>
+  </header>
+  {#if ready}
     <div class='quick-editor'>
       {#if !content && !opened}
         <span class='placeholder'>{t('quickNotes.placeholder')}</span>
@@ -409,7 +439,9 @@
       {#if selection}
         <div class='format' role='group' aria-label={t('quickNotes.format')} style:left={`${selection.x}px`} style:top={`${selection.y}px`}>
           {#each formats as action (action.command)}
-            <button type='button' title={t(action.label)} aria-label={t(action.label)} onpointerdown={event => event.preventDefault()} onclick={() => applyFormat(action.command)}><action.icon size={17} /></button>
+            <Tooltip portal class='quick-tip' content={t(action.label)} delay={220}>
+              <button type='button' aria-label={t(action.label)} onpointerdown={event => event.preventDefault()} onclick={() => applyFormat(action.command)}><action.icon size={17} /></button>
+            </Tooltip>
           {/each}
         </div>
       {/if}
@@ -432,19 +464,21 @@
     <div class='foot'>
       {#if !dirty && !saving}<Check size={14} />{/if}
       <span>{dirty || saving ? t('quickNotes.saving') : cloud ? t('quickNotes.sync') : t('quickNotes.local')}</span>
-      {#if !mobile}<kbd title={t('quickNotes.search')}>Ctrl K</kbd><kbd title={t('quickNotes.new')}>Ctrl N</kbd>{/if}
+      {#if !mobile}<kbd title={t('quickNotes.search')}>{modifier} K</kbd><kbd title={t('quickNotes.new')}>{modifier} N</kbd>{/if}
     </div>
   {/if}
   <dialog bind:this={search} aria-label={t('quickNotes.search')}>
     <form onsubmit={submitSearch}>
       <Search size={17} />
       <input type='search' bind:this={field} bind:value={query} placeholder={t('quickNotes.search')} aria-label={t('quickNotes.search')} />
-      <button type='button' aria-label={t('common.close')} onclick={() => search.close()}><X size={17} /></button>
+      <Tooltip portal position='bottom' class='quick-tip' content={`${t('common.close')} · Esc`} delay={220}>
+        <button type='button' aria-label={t('common.close')} onclick={() => search.close()}><X size={17} /></button>
+      </Tooltip>
     </form>
     <div class='results'>
       {#each results as note (note.id)}
         <button type='button' onclick={() => selectResult(note.id)}>
-          <FileText size={16} /><span>{note.title || quickTitle(note.content) || t('desktopNotes.untitled')}</span>
+          <FileText size={16} /><span>{note.title.trim() || quickTitle(note.content) || t('desktopNotes.untitled')}</span>
         </button>
       {:else}
         <p>{t('quickNotes.noResults')}</p>
@@ -464,50 +498,63 @@
     display: flex; flex-direction: column; min-height: 0; height: 100%;
     background: var(--paper); color: var(--fg); font-size: 14px;
   }
-  .quick-bar, .brand, .tab-bar, .tab, .strip, .foot, .failure, form, button {
+  .top, .quick-bar, .brand, .tab-bar, .tab, .strip, .foot, .failure, form, button {
     display: flex; align-items: center;
   }
-  .quick-bar { padding: 5px 8px 4px 16px; background: var(--paper); gap: 3px; }
-  .quick-bar > button:first-of-type { margin-left: auto; }
-  .brand { gap: 8px; flex: 1; min-width: 0; font-size: 14px; font-weight: 650; height: 34px; user-select: none; }
-  .brand :global(svg) { color: var(--primary); pointer-events: none; }
+  .top { flex: none; height: 40px; padding: 0 5px 0 0; user-select: none; border-bottom: 1px solid var(--edge); }
+  .brand { flex: none; width: 36px; height: 100%; justify-content: center; color: var(--primary); }
+  .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .brand :global(svg), .brand span { pointer-events: none; }
+  .quick-bar { margin-left: auto; flex-shrink: 0; gap: 1px; }
+  .quick-bar::before { content: ''; height: 15px; border-left: 1px solid var(--edge); margin-right: 5px; }
+  .quick :global(.inline-flex) { display: inline-flex; flex-shrink: 0; }
   button, .quick-bar :global(.window-control) {
     color: var(--subtle); background: transparent; border: 0; justify-content: center;
-    border-radius: 7px; cursor: pointer; height: 34px; min-width: 34px; padding: 0 7px;
+    border-radius: var(--hai-radius-sm); cursor: pointer; height: 30px; min-width: 30px; padding: 0 6px;
     font: inherit; display: inline-flex; align-items: center; flex-shrink: 0;
   }
-  button:hover, .quick-bar :global(.window-control:hover) { background: var(--edge); }
+  button:enabled:hover, .quick-bar :global(.window-control:hover) { background: var(--surface-hover); color: var(--fg); }
   button:disabled { opacity: .45; cursor: default; }
-  button.active, .quick-bar :global(.window-control[aria-pressed=true]), .plus { color: var(--primary); background: var(--surface-tint); }
-  .tab-bar { min-height: 43px; padding: 0 10px; gap: 6px; background: var(--paper); border-bottom: 1px solid var(--edge); }
-  .strip { overscroll-behavior-inline: contain; }
-  .plus { min-width: 28px; height: 28px; padding: 0; }
-  .strip { flex: 0 1 auto; min-width: 0; gap: 3px; overflow-x: auto; scrollbar-width: none; height: 100%; }
-  .tab { flex: none; max-width: min(176px, 70%); align-self: stretch; padding: 0 4px; border-bottom: 2px solid transparent; }
+  button.active, .quick-bar :global(.window-control[aria-pressed=true]) { color: var(--primary); background: var(--surface-tint); }
+  .tab-bar { flex: 1; height: 100%; min-width: 0; gap: 4px; padding-right: 10px; }
+  .strip { flex: 0 1 auto; min-width: 0; gap: 2px; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: none; height: 100%; }
+  .tab { flex: none; max-width: min(176px, 100%); align-self: stretch; padding: 2px 3px 0; border-bottom: 2px solid transparent; }
   .tab.selected { border-color: var(--primary); }
   .tab.selected [role=tab] { color: var(--primary); font-weight: 600; }
   .tab [role=tab] { min-width: 0; flex-shrink: 1; font-size: 13px; white-space: nowrap; }
-  .close-tab { min-width: 24px; height: 24px; padding: 0; }
+  .close-tab { min-width: 20px; height: 22px; padding: 0; color: var(--ink-quiet); }
+  .tab:not(.selected, :hover, :focus-within) .close-tab { opacity: 0; }
+  .plus { min-width: 26px; height: 26px; padding: 0; color: var(--primary); }
+  .tab button:focus-visible { outline-offset: -2px; }
   button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  /* Hai 的浮层挂到 body，滚动标签和窄窗口中都能完整显示。 */
+  :global(.quick-tip[role=tooltip]) {
+    position: fixed; z-index: var(--hai-z-tooltip, 9999); margin: 0; padding: 5px 9px;
+    max-width: min(22rem, calc(100vw - 16px)); color: var(--color-base-100); background: var(--color-base-content);
+    border: none; border-radius: var(--hai-radius-sm); pointer-events: none; overflow-wrap: anywhere;
+    font: 12px/1.5 var(--ui-font); box-shadow: var(--shadow-panel);
+  }
   .quick-editor { position: relative; flex: 1; min-height: 0; overflow: auto; user-select: text; }
-  /* 编辑器占满窗口，工具区与正文只用分隔线区分。 */
   .quick-editor :global(.quick-document) { border: 0; border-radius: 0; box-shadow: none; background: var(--paper); }
-  .placeholder { position: absolute; pointer-events: none; top: 28px; left: 25px; color: var(--ink-quiet); font-size: 15px; z-index: 1; }
+  .quick-editor :global(.quick-document [role=document]) { max-width: none; padding: 10px 16px 24px; }
+  .quick-editor :global(.quick-document [role=document] > :first-child) { margin-top: 0; }
+  .placeholder { position: absolute; pointer-events: none; top: 15px; left: 16px; color: var(--ink-quiet); font-size: 15px; z-index: 1; }
   .format { display: flex; position: fixed; transform: translateX(-50%); gap: 2px; z-index: var(--hai-z-dropdown); padding: 4px;
     background: var(--paper); border: 1px solid var(--edge); box-shadow: var(--shadow-panel); }
   .format button { color: var(--fg); }
-  .foot, .failure { padding: 5px 14px 8px; gap: 5px; font-size: 12px; color: var(--subtle); }
-  .failure { color: var(--error-color, var(--error)); }
+  .foot, .failure { flex: none; padding: 3px 12px 5px; gap: 5px; font-size: 12px; line-height: 16px; color: var(--subtle); }
+  .failure { color: var(--color-error); }
   .foot :global(svg) { color: var(--primary); }
-  kbd { font: 500 11px var(--ui-font); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--edge); color: var(--ink-quiet); }
+  kbd { font: 500 11px var(--ui-font); padding-inline: 3px; color: var(--ink-quiet); }
   kbd:first-of-type { margin-left: auto; }
+  .mobile .top { height: calc(var(--hai-touch-target-min) + 5px); }
   .mobile button { min-width: var(--hai-touch-target-min); height: var(--hai-touch-target-min); }
-  .mobile .tab { max-width: min(160px, 70%); }
+  .mobile .tab { max-width: min(160px, 100%); }
+  .mobile .tab:not(:only-child) { max-width: min(160px, max(108px, 50% - 1px)); }
   .mobile .tab:not(.selected) .close-tab { display: none; }
-  .mobile .brand { font-size: 17px; }
-  .mobile .quick-bar { padding-block: 4px; }
-  .mobile .placeholder { left: 22px; top: 26px; }
-  .mobile .tab-bar { min-height: 48px; }
+  .mobile .brand { display: none; }
+  .mobile .tab-bar { gap: 0; padding-right: 0; }
+  .mobile .quick-bar::before { display: none; }
   .mobile .close-tab { min-width: 32px; }
   .mobile .format button { padding: 0; }
   .mobile .tab [role=tab] { font-size: 14px; }
