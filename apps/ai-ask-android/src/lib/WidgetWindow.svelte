@@ -5,6 +5,7 @@
   import { onMount, tick } from 'svelte'
   import { AppError, errorText } from './cloud'
   import { NoteWidgets } from './native'
+  import { appearance } from './theme.svelte'
   import { loadLanguage, publishWidgets, watchWorkspace } from './widgetBridge'
   import { prepareWidgetAction, syncWidget } from './widgetSync'
   import WidgetTask from './WidgetTask.svelte'
@@ -89,7 +90,7 @@
       else
         void NoteWidgets.closeTask()
     })
-    const loaded = workspace.initialize(true).then(loadLanguage).catch(() => {
+    const loaded = workspace.initialize(true).then(() => Promise.all([loadLanguage(), appearance.load()])).catch(() => {
       error = t('android.loadFailed')
     })
     const action = NoteWidgets.addListener('openNote', async (input) => {

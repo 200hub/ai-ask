@@ -1,11 +1,13 @@
 <script lang='ts'>
   import type { Locale } from 'ai-ask-shared/i18n'
   import type { Workspace } from './workspace.svelte'
-  import { Cloud, CloudAlert, CloudCheck, Globe2, Languages, LogOut, RefreshCw } from '@lucide/svelte'
+  import { Cloud, CloudAlert, CloudCheck, Globe2, Languages, LogOut, Palette, RefreshCw } from '@lucide/svelte'
   import { i18n, SUPPORTED_LOCALES } from 'ai-ask-shared/i18n'
   import { passwordResetErrorKey, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
+  import ThemePicker from 'ai-ask-shared/theme-picker'
   import { errorText } from './cloud'
   import { MOBILE } from './constants'
+  import { appearance } from './theme.svelte'
   import { translationPreferences } from './translation.svelte'
   import TranslatorSelect from './TranslatorSelect.svelte'
   import VersionInfo from './VersionInfo.svelte'
@@ -120,6 +122,10 @@
   {/if}
 
   <div class='card form'>
+    <div class='appearance'>
+      <span class='form-title'><Palette size={18} />{t('general.theme')}</span>
+      <ThemePicker value={appearance.theme} disabled={busy} onselect={theme => run(() => appearance.set(theme))} />
+    </div>
     <label><span class='form-title'><Globe2 size={18} />{t('android.language')}</span>
       <select value={i18n.locale.get()} onchange={(event) => {
         const locale = SUPPORTED_LOCALES.find(item => item.code === event.currentTarget.value)
@@ -150,7 +156,9 @@
 <style>
   .auth-actions { display: flex; flex-wrap: wrap; column-gap: 16px; }
   .auth-actions button { flex: 1 0 auto; max-width: 100%; font-size: 14px; }
-  label .form-title { font-size: 15px; font-weight: 620; }
+  .appearance { display: grid; gap: 10px; }
+  .appearance :global(.theme-options) { width: 100%; }
+  .appearance .form-title, label .form-title { font-size: 15px; font-weight: 620; }
   .auth-actions { justify-content: space-between; padding-top: 4px; border-top: 1px solid var(--line); }
   form .field-help { margin-top: -6px; line-height: 1.6; }
   @media (min-width: 640px) {

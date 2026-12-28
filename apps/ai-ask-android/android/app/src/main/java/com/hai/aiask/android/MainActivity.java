@@ -59,5 +59,6 @@ public class MainActivity extends BridgeActivity {
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         bars.setAppearanceLightStatusBars(light);
         bars.setAppearanceLightNavigationBars(light);
+        AiAskApplication.reportAppearance(bridge, config);
     }
 }

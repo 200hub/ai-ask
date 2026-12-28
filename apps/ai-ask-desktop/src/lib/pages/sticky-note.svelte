@@ -71,12 +71,6 @@
     }
   }
 
-  function applyTheme(theme: 'system' | 'light' | 'dark') {
-    const dark = theme === 'dark'
-      || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-    document.documentElement.classList.toggle('dark', dark)
-  }
-
   function commitCurrentGeometry() {
     pendingGeometry = pendingGeometry.catch(() => {}).then(async () => {
       if (!noteId) {
@@ -202,7 +196,6 @@
         return ready
       }
       const loadAppearance = configStore.init().then(async () => {
-        applyTheme(configStore.config.theme)
         const requestedLocale = configStore.config.locale ?? DEFAULT_LOCALE
         await i18n.locale.set(requestedLocale)
         if (!disposed) {
@@ -270,8 +263,12 @@
       }
     }))
 
-    register(listen<{ theme?: 'system' | 'light' | 'dark' }>('theme-changed', event =>
-      applyTheme(event.payload?.theme ?? configStore.config.theme)))
+    register(listen<{ theme?: 'system' | 'light' | 'dark' }>('theme-changed', ({ payload }) => {
+      if (payload.theme) {
+        configStore.config.theme = payload.theme
+        configStore.applyTheme()
+      }
+    }))
     register(registerExitFlush({
       flush: async () => {
         await initializeReady()
@@ -470,9 +467,11 @@
     }
 
     .note-shell {
-        --note-bg: #FFF4B5;
-        --note-accent: #E5B300;
+        --paper-color: #FFF4B5;
+        --paper-accent: #E5B300;
         --note-text: #3A2A00;
+        --note-bg: var(--paper-color);
+        --note-accent: var(--paper-accent);
         width: 100vw;
         height: 100vh;
         display: flex;
@@ -484,33 +483,39 @@
     }
 
     .note-shell[data-color='mint'] {
-        --note-bg: #DDF8E8;
-        --note-accent: #23A56B;
+        --paper-color: #DDF8E8;
+        --paper-accent: #23A56B;
         --note-text: #123A27;
     }
 
     .note-shell[data-color='sky'] {
-        --note-bg: #DDEEFF;
-        --note-accent: #2B78E4;
+        --paper-color: #DDEEFF;
+        --paper-accent: #2B78E4;
         --note-text: #102A43;
     }
 
     .note-shell[data-color='lavender'] {
-        --note-bg: #EEE6FF;
-        --note-accent: #7C4DFF;
+        --paper-color: #EEE6FF;
+        --paper-accent: #7C4DFF;
         --note-text: #28185A;
     }
 
     .note-shell[data-color='rose'] {
-        --note-bg: #FFE2EA;
-        --note-accent: #E64980;
+        --paper-color: #FFE2EA;
+        --paper-accent: #E64980;
         --note-text: #5B1830;
     }
 
     .note-shell[data-color='slate'] {
-        --note-bg: #E6ECF5;
-        --note-accent: #52667A;
+        --paper-color: #E6ECF5;
+        --paper-accent: #52667A;
         --note-text: #1E2933;
+    }
+
+    :global(:root.dark) .note-shell {
+        --note-bg: color-mix(in srgb, var(--paper-accent) 16%, var(--color-base-100));
+        --note-accent: color-mix(in srgb, var(--paper-accent) 52%, var(--paper-color));
+        --note-text: var(--paper-color);
     }
 
     .note-header { display: flex; align-items: center; gap: 6px; padding: 3px 8px; min-height: 34px; border-bottom: 1px solid color-mix(in srgb, var(--note-text) 9%, transparent); }
@@ -584,7 +589,7 @@
         height: 14px;
         border-radius: 50%;
         background: var(--note-accent);
-        border: 2px solid color-mix(in srgb, var(--note-accent) 60%, white);
+        border: 2px solid color-mix(in srgb, var(--note-accent) 60%, var(--color-base-100));
         transition: transform 0.15s ease;
     }
 
@@ -598,7 +603,7 @@
         align-items: center;
         gap: 0.4rem;
         padding: 0.35rem 0.5rem;
-        background: color-mix(in srgb, white 55%, var(--note-bg));
+        background: color-mix(in srgb, var(--color-base-100) 55%, var(--note-bg));
         border-bottom: 1px solid color-mix(in srgb, var(--note-accent) 15%, transparent);
     }
 
@@ -640,7 +645,7 @@
     }
 
     .color-dot-option.active {
-        box-shadow: 0 0 0 2px color-mix(in srgb, var(--dot-border) 40%, white);
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--dot-border) 40%, var(--color-base-100));
         transform: scale(1.15);
     }
 
@@ -706,8 +711,8 @@
     .note-preview :global(blockquote) {
         margin: 0.45rem 0;
         padding: 0.25rem 0.55rem;
-        border-left: 3px solid color-mix(in srgb, var(--note-accent) 65%, white 20%);
-        background: color-mix(in srgb, var(--note-accent) 8%, white 82%);
+        border-left: 3px solid color-mix(in srgb, var(--note-accent) 65%, var(--color-base-100) 20%);
+        background: color-mix(in srgb, var(--note-accent) 8%, var(--color-base-100) 82%);
         border-radius: 0.2rem;
         color: color-mix(in srgb, var(--note-text) 90%, black);
     }
@@ -737,35 +742,35 @@
         width: 100%;
         margin: 0.5rem 0;
         border-collapse: collapse;
-        border: 1px solid color-mix(in srgb, var(--note-accent) 35%, white 40%);
+        border: 1px solid color-mix(in srgb, var(--note-accent) 35%, var(--color-base-100) 40%);
         font-size: 0.84rem;
-        background: color-mix(in srgb, white 65%, var(--note-bg));
+        background: color-mix(in srgb, var(--color-base-100) 65%, var(--note-bg));
     }
 
     .note-preview :global(th),
     .note-preview :global(td) {
-        border: 1px solid color-mix(in srgb, var(--note-accent) 28%, white 45%);
+        border: 1px solid color-mix(in srgb, var(--note-accent) 28%, var(--color-base-100) 45%);
         padding: 0.35rem 0.45rem;
         text-align: left;
         vertical-align: top;
     }
 
     .note-preview :global(thead th) {
-        background: color-mix(in srgb, var(--note-accent) 14%, white 75%);
+        background: color-mix(in srgb, var(--note-accent) 14%, var(--color-base-100) 75%);
         font-weight: 600;
     }
 
     .note-preview :global(tbody tr:nth-child(even)) {
-        background: color-mix(in srgb, var(--note-accent) 6%, white 82%);
+        background: color-mix(in srgb, var(--note-accent) 6%, var(--color-base-100) 82%);
     }
 
     .note-preview :global(pre) {
         padding: 0.55rem;
         border-radius: 0.4rem;
-        background: color-mix(in srgb, var(--note-accent) 8%, white 70%);
+        background: color-mix(in srgb, var(--note-accent) 8%, var(--color-base-100) 70%);
         overflow: auto;
         font-size: 0.82rem;
-        border: 1px solid color-mix(in srgb, var(--note-accent) 22%, white 50%);
+        border: 1px solid color-mix(in srgb, var(--note-accent) 22%, var(--color-base-100) 50%);
     }
 
     .note-preview :global(code) {
@@ -775,8 +780,8 @@
     .note-preview :global(:not(pre) > code) {
         padding: 0.08rem 0.25rem;
         border-radius: 0.24rem;
-        background: color-mix(in srgb, var(--note-accent) 10%, white 74%);
-        border: 1px solid color-mix(in srgb, var(--note-accent) 22%, white 55%);
+        background: color-mix(in srgb, var(--note-accent) 10%, var(--color-base-100) 74%);
+        border: 1px solid color-mix(in srgb, var(--note-accent) 22%, var(--color-base-100) 55%);
         font-size: 0.82rem;
     }
 
@@ -818,7 +823,6 @@
         font-size: 0.875rem;
     }
     .drag-region span { pointer-events: none; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font: 600 12px var(--ui-font); opacity: .8; }
-    .note-shell { color-scheme: light; }
     .note-shell .close-dialog button:last-child { background: var(--note-text); color: var(--note-bg); }
     .note-editor:focus-visible { outline: 1px solid color-mix(in srgb, var(--note-accent) 40%, transparent); outline-offset: -2px; }
     .close-btn :global(svg) { pointer-events: none; }

@@ -2748,6 +2748,54 @@ test('native quick notes save on hide, restore tabs, pin only on request and flu
   }
 })
 
+test('native quick notes share the selected theme with settings and sticky windows across restarts', async () => {
+  await seedConfig()
+  let app = await openApp(test.info())
+  try {
+    await invoke(app.main, 'toggle_quick_notes')
+    const quick = await findWindow(app.context, 'quick-notes')
+    await quick.locator('.quick-document article').fill('主题切换保留正文')
+    await quick.getByRole('button', { name: '添加到桌面' }).click()
+    const sticky = await findWindow(app.context, 'desktop-note-')
+    await expect(sticky.locator('.note-preview')).toHaveText('主题切换保留正文')
+    await openSettings(app.main)
+    const picker = app.main.getByRole('group', { name: '主题模式' })
+    const pages = [app.main, quick, sticky]
+    const check = async (mode: 'dark' | 'light') => {
+      for (const page of pages)
+        await expect(page.locator('html')).toHaveCSS('color-scheme', mode)
+      await expect(quick.locator('.quick-document article')).toHaveText('主题切换保留正文')
+    }
+    await picker.getByRole('button', { name: '跟随系统' }).click()
+    for (const page of pages)
+      await page.emulateMedia({ colorScheme: 'dark' })
+    await check('dark')
+    const darkPaper = await sticky.locator('.note-shell').evaluate(node => getComputedStyle(node).backgroundColor)
+    await picker.getByRole('button', { name: '浅色' }).click()
+    await check('light')
+    await expect(sticky.locator('.note-shell')).not.toHaveCSS('background-color', darkPaper)
+    for (const page of pages)
+      await page.emulateMedia({ colorScheme: 'light' })
+    await picker.getByRole('button', { name: '深色' }).click()
+    await check('dark')
+    await expect(picker.getByRole('button', { name: '深色' })).toHaveAttribute('aria-pressed', 'true')
+    await screenshot(app.main, test.info(), 'settings-dark')
+    await screenshot(quick, test.info(), 'quick-dark')
+    await screenshot(sticky, test.info(), 'sticky-dark')
+    await requestGracefulExit(app)
+    await app.close()
+    app = await openApp(test.info())
+    await invoke(app.main, 'toggle_quick_notes')
+    const restored = await findWindow(app.context, 'quick-notes')
+    await expect(restored.locator('html')).toHaveCSS('color-scheme', 'dark')
+    await expect(restored.getByRole('tab', { selected: true })).toHaveText('主题切换保留正文')
+    await expect(restored.locator('.quick-document article')).toHaveText('主题切换保留正文')
+  }
+  finally {
+    await app.close()
+  }
+})
+
 test('native quick notes keep the first title and draft on a real local save failure and retry once', async () => {
   await seedConfig()
   const app = await openApp(test.info())

@@ -14,7 +14,7 @@
   /**
    * 通用设置标签页
    */
-  import { Monitor, Moon, Sun } from '@lucide/svelte'
+  import ThemePicker from 'ai-ask-shared/theme-picker'
   import { onMount } from 'svelte'
 
   const t = i18n.t
@@ -70,15 +70,6 @@
 
   // 计算已选择的平台数量
   const selectedCount = $derived(cacheablePlatforms.filter(p => p.selected).length)
-
-  /**
-   * 主题选项
-   */
-  const themeOptions = [
-    { value: 'system', labelKey: 'general.themeSystem', icon: Monitor },
-    { value: 'light', labelKey: 'general.themeLight', icon: Sun },
-    { value: 'dark', labelKey: 'general.themeDark', icon: Moon },
-  ] as const
 
   /**
    * 格式化禁用恢复时间戳为本地化日期时间字符串
@@ -671,20 +662,7 @@
         <span class='label-text'>{t('general.theme')}</span>
         <span class='label-description'>{t('general.themeDescription')}</span>
       </div>
-      <div class='theme-options'>
-        {#each themeOptions as option (option.value)}
-          <button
-            class='theme-option'
-            class:active={configStore.config.theme === option.value}
-            aria-pressed={configStore.config.theme === option.value}
-            onclick={() => handleThemeChange(option.value)}
-            disabled={isSaving}
-          >
-            <span class='theme-icon'><option.icon size={20} /></span>
-            <span class='theme-label'>{t(option.labelKey)}</span>
-          </button>
-        {/each}
-      </div>
+      <ThemePicker value={configStore.config.theme} disabled={isSaving} onselect={handleThemeChange} />
     </div>
   </div>
 
@@ -859,42 +837,6 @@
 </div>
 
 <style>
-    .theme-options {
-        display: flex;
-        gap: 0.5rem;
-    }
-
-    .theme-option { display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 0.375rem;
-        padding: 0.625rem 0.875rem;
-        background-color: var(--bg-primary);
-        border: 1px solid var(--border-color);
-        border-radius: var(--radius-field);
-        cursor: pointer;
-
-        min-width: 80px; }
-
-    .theme-option:hover:not(:disabled) {
-        border-color: var(--accent-color);
-        transform: translateY(-2px);
-    }
-
-    .theme-option.active { border-color: var(--accent-color); background: var(--accent-soft); color: var(--accent-color); }
-
-    .theme-option:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-    }
-
-    .theme-icon { font-size: 20px; line-height: 1; display: grid; place-items: center; }
-
-    .theme-label {
-        font-size: 0.8125rem;
-        font-weight: 500;
-    }
-
     .setting-select { padding: 0.5rem 0.75rem;
         font-size: 0.875rem;
         color: var(--text-primary);
@@ -969,16 +911,6 @@
 
     /* 响应式设计 */
     @container (max-width: 520px) {
-        .theme-options {
-            width: 100%;
-            justify-content: space-between;
-        }
-
-        .theme-option {
-            flex: 1;
-            min-width: unset;
-        }
-
         .setting-select {
             width: 100%;
         }
@@ -1332,8 +1264,6 @@
     .permission-button.secondary:hover {
         background-color: var(--bg-secondary);
     }
-    .theme-options { flex-wrap: wrap; }
-    .theme-option:hover:not(:disabled) { color: var(--accent-color); }
     .shortcut-controls { max-width: 100%; }
     .setting-item:has(.shortcut-controls) { padding-block: 13px; }
     @container (max-width: 410px) { .ignore-editor { flex-wrap: wrap; } }

@@ -9,6 +9,15 @@
 
   let view = $state.raw<FocusView | null>(null)
 
+  $effect(() => {
+    const theme = view?.theme ?? 'system'
+    const system = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && system.matches))
+    apply()
+    system.addEventListener('change', apply)
+    return () => system.removeEventListener('change', apply)
+  })
+
   onMount(() => {
     let revision = 0
     let disposed = false
@@ -45,7 +54,6 @@
 
 {#if view}
   <div class='focus' data-background={view.background} data-tone={view.tone}
-    style:color-scheme={view.theme === 'system' ? 'light dark' : view.theme}
     style:--strength={`${100 - view.transparency}%`}>
     <button class='jump' type='button' onclick={() => send('open')} aria-label={`${view.open} · ${view.text} · ${view.detail}`} title={view.text}>
       <span class='symbol'><CalendarCheck size={17} /></span>

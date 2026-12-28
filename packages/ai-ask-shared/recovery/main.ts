@@ -7,6 +7,9 @@ import { readRecoveryLink, readSignupLink } from './recovery'
 import Recovery from './Recovery.svelte'
 import './style.css'
 
+const system = window.matchMedia('(prefers-color-scheme: dark)')
+document.documentElement.classList.toggle('dark', system.matches)
+system.addEventListener('change', event => document.documentElement.classList.toggle('dark', event.matches))
 const url = new URL(window.location.href)
 const link = readRecoveryLink(url)
 const signup = readSignupLink(url)

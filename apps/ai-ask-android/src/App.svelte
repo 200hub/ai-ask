@@ -8,6 +8,7 @@
   import { NoteWidgets } from '$lib/native'
   import NotesPage from '$lib/NotesPage.svelte'
   import SettingsPage from '$lib/SettingsPage.svelte'
+  import { appearance } from '$lib/theme.svelte'
   import { translationPreferences } from '$lib/translation.svelte'
   import TranslationPage from '$lib/TranslationPage.svelte'
   import UpdatePrompt from '$lib/UpdatePrompt.svelte'
@@ -50,7 +51,7 @@
     try {
       await workspace.initialize()
       void translationPreferences.load()
-      await loadLanguage()
+      await Promise.all([loadLanguage(), appearance.load()])
       initialized = true
     }
     catch (error) {

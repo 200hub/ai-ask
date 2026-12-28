@@ -795,7 +795,7 @@
     inset: 50% 4px auto auto;
     transform: translateY(-50%);
     background: var(--note-accent);
-    color: var(--note-bg, white);
+    color: var(--note-bg, var(--color-base-100));
     padding: 2px 6px;
     font-size: 0.75rem;
     border-radius: 4px;
@@ -825,7 +825,7 @@
   }
 
   .editing li:focus-within > .todo-row {
-    background: color-mix(in srgb, white 44%, transparent);
+    background: color-mix(in srgb, var(--color-base-100) 44%, transparent);
     border-radius: 0.45rem;
   }
 
@@ -852,7 +852,7 @@
     margin-bottom: 0.25rem;
     padding: 4px 6px;
     border-radius: 0.5rem;
-    background: color-mix(in srgb, white 45%, transparent);
+    background: color-mix(in srgb, var(--color-base-100) 45%, transparent);
     font-size: 13px; }
 
   .display-options {
@@ -904,7 +904,7 @@
 
   span.todo-text:hover,
   .quick-edit {
-    background: color-mix(in srgb, white 40%, transparent);
+    background: color-mix(in srgb, var(--color-base-100) 40%, transparent);
   }
 
   .todo-row input.todo-text:focus {
@@ -922,7 +922,7 @@
     max-height: 70vh;
     border-radius: 0.5rem;
     padding-block: 0.4rem;
-    background: color-mix(in srgb, white 32%, transparent);
+    background: color-mix(in srgb, var(--color-base-100) 32%, transparent);
     overflow: auto;
     resize: none;
   }
@@ -1079,7 +1079,6 @@
     border-radius: 0.25rem;
     background: var(--note-bg);
     color: inherit;
-    color-scheme: light;
     font: inherit;
   }
 

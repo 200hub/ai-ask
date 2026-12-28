@@ -17,6 +17,7 @@
     "./supabase-sync": "./src/supabase-sync.ts",
     "./sync-watch": "./src/sync-watch.ts",
     "./theme.css": "./src/theme.css",
+    "./theme-picker": "./src/ThemePicker.svelte",
     "./todo": "./src/todo.ts",
     "./todo-constants": "./src/todo-constants.ts"
   },
