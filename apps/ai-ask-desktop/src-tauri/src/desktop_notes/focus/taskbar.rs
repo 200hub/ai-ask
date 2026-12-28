@@ -1,20 +1,18 @@
 use super::{Display, Placement, Position};
+use crate::windows_uia::with_automation;
+use std::time::Duration;
 use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
+use tokio::sync::Semaphore;
 use windows::{
     core::{w, PCWSTR},
     Win32::{
         Foundation::{HWND, POINT, RECT},
-        System::Com::{
-            CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
-            COINIT_MULTITHREADED,
-        },
         UI::{
             Accessibility::{
-                CUIAutomation, IUIAutomation, TreeScope_Descendants,
-                UIA_BoundingRectanglePropertyId, UIA_ButtonControlTypeId,
-                UIA_ControlTypePropertyId, UIA_GroupControlTypeId, UIA_IsOffscreenPropertyId,
-                UIA_ListControlTypeId, UIA_PaneControlTypeId, UIA_ToolBarControlTypeId,
-                UIA_WindowControlTypeId,
+                AutomationElementMode_None, TreeScope_Descendants, UIA_BoundingRectanglePropertyId,
+                UIA_ButtonControlTypeId, UIA_ControlTypePropertyId, UIA_GroupControlTypeId,
+                UIA_IsOffscreenPropertyId, UIA_ListControlTypeId, UIA_PaneControlTypeId,
+                UIA_ToolBarControlTypeId, UIA_WindowControlTypeId,
             },
             Shell::{
                 SHQueryUserNotificationState, QUNS_NOT_PRESENT, QUNS_PRESENTATION_MODE,
@@ -38,26 +36,12 @@ pub(super) fn suppress() -> bool {
     }
 }
 
-struct Apartment;
-impl Drop for Apartment {
-    fn drop(&mut self) {
-        // 对应本线程成功的 CoInitializeEx，所有自动化接口已先释放。
-        unsafe {
-            CoUninitialize();
-        }
-    }
-}
-
 // 仅查询外壳主任务栏的可见控件边界。通过缓存一次取回，避免逐项跨进程读取。
 fn occupied(tray: HWND) -> windows::core::Result<Vec<(i32, i32)>> {
-    // 使用后台线程自己的 COM 单元，不持有跨线程接口，不读取控件名称。
-    unsafe {
-        CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
-        let _apartment = Apartment;
-        let automation: IUIAutomation =
-            CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
+    with_automation(|automation| unsafe {
         let root = automation.ElementFromHandle(tray)?;
         let cache = automation.CreateCacheRequest()?;
+        cache.SetAutomationElementMode(AutomationElementMode_None)?;
         for prop in [
             UIA_ControlTypePropertyId,
             UIA_IsOffscreenPropertyId,
@@ -99,7 +83,7 @@ fn occupied(tray: HWND) -> windows::core::Result<Vec<(i32, i32)>> {
             ranges.clear();
         }
         Ok(ranges)
-    }
+    })
 }
 
 fn gap(left: i32, right: i32, width: i32, margin: i32, ranges: &mut [(i32, i32)]) -> Option<i32> {
@@ -120,7 +104,34 @@ fn gap(left: i32, right: i32, width: i32, margin: i32, ranges: &mut [(i32, i32)]
     None
 }
 
+static PROBE_SLOT: Semaphore = Semaphore::const_new(1);
+
 pub(super) fn measure(display: &Display) -> Option<Placement> {
+    let display = display.clone();
+    probe(Duration::from_millis(500), move || {
+        measure_taskbar(&display)
+    })
+}
+
+// UIA 超时针对单次请求。提醒布局在后台等待本次探测，超时后丢弃迟到结果。
+fn probe<T: Send + 'static>(
+    budget: Duration,
+    read: impl FnOnce() -> Option<T> + Send + 'static,
+) -> Option<T> {
+    let permit = PROBE_SLOT.try_acquire().ok()?;
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+    std::thread::Builder::new()
+        .name("taskbar-probe".into())
+        .spawn(move || {
+            // 调用方即使已超时，仍由实际查询线程持有许可，防止下次轮询堆积。
+            let _permit = permit;
+            let _ = sender.send(read());
+        })
+        .ok()?;
+    receiver.recv_timeout(budget).ok()?
+}
+
+fn measure_taskbar(display: &Display) -> Option<Placement> {
     let mut r = RECT::default();
     // 获取矩形时使用实时外壳窗口句柄；自动隐藏、纵向或布局切换期间退回工作区。
     let tray = unsafe {
@@ -173,6 +184,27 @@ pub(super) fn restore_layer(window: &WebviewWindow, layout: Placement) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn late_probe_is_discarded_and_does_not_overlap_the_next_probe() {
+        let (release, wait) = std::sync::mpsc::channel();
+        assert_eq!(
+            probe(Duration::from_millis(20), move || {
+                let _ = wait.recv_timeout(Duration::from_secs(3));
+                Some(1)
+            }),
+            None
+        );
+        assert_eq!(probe(Duration::from_secs(1), || Some(2)), None);
+        release.send(()).unwrap();
+        let released = tokio::time::timeout(Duration::from_secs(2), PROBE_SLOT.acquire())
+            .await
+            .unwrap()
+            .unwrap();
+        drop(released);
+        assert_eq!(probe(Duration::from_secs(1), || Some(3)), Some(3));
+    }
+
     #[test]
     fn requires_confirmed_space_between_controls() {
         assert_eq!(

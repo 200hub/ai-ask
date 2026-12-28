@@ -233,6 +233,26 @@ fn normalize_selection(text: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn automatic_capture_recognizes_shell_process_and_window_classes() {
+        for id in [
+            "explorer.exe",
+            "cabinetwclass",
+            "explorewclass",
+            "progman",
+            "workerw",
+            "shell_traywnd",
+            "shell_secondarytraywnd",
+        ] {
+            assert!(is_windows_shell(&["other".into(), id.into()]), "{id}");
+        }
+        assert!(!is_windows_shell(&[
+            "iexplore.exe".into(),
+            "notepad".into()
+        ]));
+    }
+
     #[test]
     fn captures_drags_and_nearby_double_clicks() {
         let now = Instant::now();
@@ -265,25 +285,81 @@ mod tests {
 #[cfg(target_os = "windows")]
 mod windows_uia {
     use super::{normalize_selection, GlobalSelectionProvider};
+    use crate::windows_uia::with_automation;
     use std::collections::VecDeque;
     use std::time::{Duration, Instant};
     use tauri::AppHandle;
-    use windows::core::Interface;
-    use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
-        COINIT_MULTITHREADED,
-    };
+    use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Accessibility::{
-        CUIAutomation, IUIAutomation, IUIAutomation2, IUIAutomationElement,
-        IUIAutomationTextPattern, UIA_TextPatternId,
+        IUIAutomation, IUIAutomationElement, IUIAutomationTextPattern, UIA_ControlTypePropertyId,
+        UIA_DocumentControlTypeId, UIA_EditControlTypeId, UIA_TextControlTypeId, UIA_TextPatternId,
+        UIA_CONTROLTYPE_ID,
     };
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
-    const UIA_CALL_TIMEOUT_MS: u32 = 250;
     const UIA_SEARCH_BUDGET_MS: u64 = 450;
     const UIA_MAX_DEPTH: u8 = 3;
     const UIA_MAX_NODES: usize = 32;
     const UIA_MAX_TEXT_LENGTH: i32 = 32768;
+
+    fn focused_text(
+        kind: UIA_CONTROLTYPE_ID,
+        read: impl FnOnce() -> Option<String>,
+    ) -> Option<String> {
+        if [
+            UIA_EditControlTypeId,
+            UIA_TextControlTypeId,
+            UIA_DocumentControlTypeId,
+        ]
+        .contains(&kind)
+        {
+            read()
+        } else {
+            None
+        }
+    }
+
+    // 文件列表、图标和任务栏按钮不读取选区，也不遍历外壳窗口的子树。
+    pub(super) fn capture_shell_text() -> Option<String> {
+        with_automation(|ui| unsafe {
+            let cache = ui.CreateCacheRequest()?;
+            cache.AddProperty(UIA_ControlTypePropertyId)?;
+            let focused = ui.GetFocusedElementBuildCache(&cache)?;
+            Ok(focused_text(focused.CachedControlType()?, || {
+                selected_text(&focused)
+            }))
+        })
+        .ok()
+        .flatten()
+    }
+
+    #[test]
+    fn shell_selection_skips_lists_grids_and_buttons() {
+        use windows::Win32::UI::Accessibility::*;
+        for kind in [
+            UIA_ListControlTypeId,
+            UIA_ListItemControlTypeId,
+            UIA_DataGridControlTypeId,
+            UIA_DataItemControlTypeId,
+            UIA_TreeItemControlTypeId,
+            UIA_ButtonControlTypeId,
+        ] {
+            assert_eq!(
+                focused_text(kind, || panic!("Unexpected text request")),
+                None
+            );
+        }
+        for kind in [
+            UIA_EditControlTypeId,
+            UIA_TextControlTypeId,
+            UIA_DocumentControlTypeId,
+        ] {
+            assert_eq!(
+                focused_text(kind, || Some("text".into())).as_deref(),
+                Some("text")
+            );
+        }
+    }
 
     fn selected_text(element: &IUIAutomationElement) -> Option<String> {
         unsafe {
@@ -350,29 +426,26 @@ mod windows_uia {
         }
 
         fn capture(&self, _app: &AppHandle) -> Option<String> {
-            unsafe {
-                CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()?;
-                let result = capture();
-                CoUninitialize();
-                result
+            let hwnd = unsafe { GetForegroundWindow() };
+            if hwnd.0.is_null() {
+                return None;
             }
+            with_automation(|ui| Ok(unsafe { capture(ui, hwnd) }))
+                .ok()
+                .flatten()
         }
     }
 
-    unsafe fn capture() -> Option<String> {
-        let hwnd = GetForegroundWindow();
-        if hwnd.0.is_null() {
+    unsafe fn capture(ui: &IUIAutomation, hwnd: HWND) -> Option<String> {
+        // COM 初始化或读取焦点期间切换了窗口时，不再探查新前台的子树。
+        if hwnd != GetForegroundWindow() {
             return None;
         }
-        let ui: IUIAutomation =
-            CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
-        if let Ok(options) = ui.cast::<IUIAutomation2>() {
-            let _ = options.SetConnectionTimeout(UIA_CALL_TIMEOUT_MS);
-            let _ = options.SetTransactionTimeout(UIA_CALL_TIMEOUT_MS);
-        }
-
         let deadline = Instant::now() + Duration::from_millis(UIA_SEARCH_BUDGET_MS);
         let focused = ui.GetFocusedElement().ok();
+        if hwnd != GetForegroundWindow() {
+            return None;
+        }
         if let Some(text) = focused.as_ref().and_then(selected_text) {
             return Some(text);
         }
@@ -380,7 +453,7 @@ mod windows_uia {
         if let Some(text) = root.as_ref().and_then(selected_text) {
             return Some(text);
         }
-        search_descendants(&ui, focused.into_iter().chain(root).collect(), deadline)
+        search_descendants(ui, focused.into_iter().chain(root).collect(), deadline)
     }
 }
 
@@ -854,6 +927,8 @@ fn queue_selection_capture(
     let toolbar_manager = toolbar_manager.clone();
     let providers = providers.clone();
     tauri::async_runtime::spawn(async move {
+        #[cfg(target_os = "windows")]
+        let foreground = foreground_window_token();
         if foreground_belongs_to_app(&app) {
             return;
         }
@@ -870,11 +945,20 @@ fn queue_selection_capture(
         let Some(guard) = CaptureGuard::try_acquire() else {
             return;
         };
-        #[cfg(target_os = "windows")]
-        let foreground = foreground_window_token();
         let capture_app = app.clone();
         let capture = tauri::async_runtime::spawn_blocking(move || {
             let _guard = guard;
+            #[cfg(target_os = "windows")]
+            {
+                if foreground == 0 || foreground != foreground_window_token() {
+                    return None;
+                }
+                if is_windows_shell(&identifiers) {
+                    return WindowsWin32EditProvider::new()
+                        .capture(&capture_app)
+                        .or_else(windows_uia::capture_shell_text);
+                }
+            }
             capture_with_providers(&capture_app, &providers)
         });
 
@@ -901,6 +985,23 @@ fn queue_selection_capture(
             log::warn!("Failed to show selection toolbar from global monitor: {error}");
         }
     });
+}
+
+#[cfg(target_os = "windows")]
+fn is_windows_shell(identifiers: &[String]) -> bool {
+    // 标识已转为小写。进程路径读取失败时仍可按系统窗口类识别。
+    identifiers.iter().any(|id| {
+        matches!(
+            id.as_str(),
+            "explorer.exe"
+                | "cabinetwclass"
+                | "explorewclass"
+                | "progman"
+                | "workerw"
+                | "shell_traywnd"
+                | "shell_secondarytraywnd"
+        )
+    })
 }
 
 #[cfg(target_os = "windows")]

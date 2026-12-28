@@ -26,6 +26,8 @@ mod utils;
 mod webview;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod window_control;
+#[cfg(target_os = "windows")]
+mod windows_uia;
 
 pub use utils::{decode_base64, decode_base64url, decode_base64url_to_json};
 
