@@ -168,7 +168,8 @@ export class ChildWebviewProxy {
     private readonly proxyUrl: string | null,
   ) {}
 
-  async ensure(bounds?: ChildWebviewBounds) {
+  /** 重试时仍复用原窗口，仅由原生端在确认首次联网失败后重新访问平台地址。 */
+  async ensure(bounds?: ChildWebviewBounds, retryInitialLoad = false) {
     try {
       await invoke('ensure_child_webview', {
         payload: {
@@ -176,6 +177,7 @@ export class ChildWebviewProxy {
           url: this.url,
           bounds,
           proxyUrl: this.proxyUrl,
+          ...(retryInitialLoad && { retryInitialLoad }),
         },
       })
       if (bounds) {

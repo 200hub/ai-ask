@@ -2659,6 +2659,126 @@ test('native chat stays visible when a slow first load completes after switching
   }
 })
 
+test('native chat recovers when the first connection fails after the loading indicator disappears', async () => {
+  await seedConfig()
+  const app = await openApp(test.info())
+  let finish!: () => void
+  const delay = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  try {
+    let requests = 0
+    await app.context.route(/^https:\/\/(?:chat\.openai\.com|chatgpt\.com)\//, async (route) => {
+      if (++requests === 1) {
+        await delay
+        return route.abort('namenotresolved')
+      }
+      return route.fulfill({ contentType: 'text/html', body: chatPage })
+    })
+    await app.main.getByRole('button', { name: 'ChatGPT', exact: true }).press('Enter')
+    await expect.poll(() => requests).toBe(1)
+    await expect(app.main.locator('.chat-container .loading-spinner')).toBeHidden({ timeout: 15_000 })
+    expect(requests).toBe(1)
+    finish()
+    await expect.poll(() => requests).toBe(2)
+    const child = await findWindow(app.context, 'ai-chat-chatgpt')
+    await expect(child.getByRole('textbox', { name: 'Message' })).toBeVisible()
+    await expect.poll(() => child.evaluate(() => document.visibilityState)).toBe('visible')
+    expect(requests).toBe(2)
+  }
+  finally {
+    finish()
+    await app.close()
+  }
+})
+
+test('native chat waits for the viewport to recover without reloading the document', async () => {
+  await seedConfig()
+  const app = await openApp(test.info())
+  try {
+    let requests = 0
+    await app.context.route(/^https:\/\/(?:chat\.openai\.com|chatgpt\.com)\//, async (route) => {
+      requests++
+      // 模拟窗口恢复时，网页已返回、主窗口内容区仍未排好尺寸。
+      await app.main.locator('.main-content').evaluate(el => el.style.maxHeight = '0px')
+      await route.fulfill({ contentType: 'text/html', body: chatPage })
+    })
+    await app.main.getByRole('button', { name: 'ChatGPT', exact: true }).press('Enter')
+    const child = await findWindow(app.context, 'ai-chat-chatgpt')
+    await expect.poll(() => child.evaluate(() => document.readyState)).toBe('complete')
+    await app.main.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+    await expect(app.main.locator('.chat-container .loading-spinner')).toBeAttached()
+    await app.main.locator('.main-content').evaluate(el => el.style.removeProperty('max-height'))
+    await expect(app.main.locator('.chat-container .loading-spinner')).toBeHidden()
+    await expect.poll(() => child.evaluate(() => document.visibilityState)).toBe('visible')
+    await expect(app.main.locator('.chat-container [role=alert]')).toBeHidden()
+    expect(requests).toBe(1)
+  }
+  finally {
+    await app.close()
+  }
+})
+
+test('native translation restores a missing native view and retains input on the next switch', async () => {
+  await seedConfig()
+  const app = await openApp(test.info())
+  try {
+    let requests = 0
+    await app.context.route('https://translate.google.com/**', (route) => {
+      requests++
+      return route.fulfill({ contentType: 'text/html', body: translationPage })
+    })
+    const translate = app.main.locator('.sidebar').getByRole('button', { name: '翻译', exact: true })
+    await translate.press('Enter')
+    const first = await findWindow(app.context, 'translator-google')
+    await expect.poll(() => first.evaluate(() => document.visibilityState)).toBe('visible')
+    await openSettings(app.main)
+    await invoke(app.main, 'close_child_webview', { payload: { id: 'translator-google' } })
+    await expect.poll(() => first.isClosed()).toBe(true)
+    await translate.press('Enter')
+    const second = await findWindow(app.context, 'translator-google')
+    const input = second.getByRole('textbox', { name: 'Source text' })
+    await expect.poll(() => second.evaluate(() => document.visibilityState)).toBe('visible')
+    await input.fill('translation draft')
+    await openSettings(app.main)
+    await translate.press('Enter')
+    await expect.poll(() => second.evaluate(() => document.visibilityState)).toBe('visible')
+    await expect(input).toHaveValue('translation draft')
+    await expect(app.main.locator('.translation-container .error-overlay')).toBeHidden()
+    expect(requests).toBe(2)
+  }
+  finally {
+    await app.close()
+  }
+})
+
+test('native chat stops after one retry on a confirmed connection failure and keeps manual reload', async () => {
+  await seedConfig()
+  const app = await openApp(test.info())
+  try {
+    let online = false
+    let requests = 0
+    await app.context.route(/^https:\/\/(?:chat\.openai\.com|chatgpt\.com)\//, (route) => {
+      requests++
+      return online ? route.fulfill({ contentType: 'text/html', body: chatPage }) : route.abort('namenotresolved')
+    })
+    await app.main.getByRole('button', { name: 'ChatGPT', exact: true }).press('Enter')
+    const reload = app.main.getByRole('button', { name: '重新加载', exact: true })
+    await expect(reload).toBeVisible()
+    expect(requests).toBe(2)
+    online = true
+    await reload.press('Enter')
+    const child = await findWindow(app.context, 'ai-chat-chatgpt')
+    await expect.poll(() => child.evaluate(() => document.visibilityState)).toBe('visible')
+    await expect(child.getByRole('textbox', { name: 'Message' })).toBeVisible()
+    await expect(reload).toBeHidden()
+    expect(requests).toBe(3)
+  }
+  finally {
+    await app.close()
+  }
+})
+
 test('native chat reload recreates a missing model webview and restores its visibility', async () => {
   await seedConfig()
   const app = await openApp(test.info())

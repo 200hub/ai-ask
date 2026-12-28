@@ -106,6 +106,10 @@ export const TIMING = {
   ERROR_AUTO_CLEAR_MS: 5000,
   /** 等待子 WebView 加载完成的最长时间（毫秒） - 用于新创建的 WebView */
   CHILD_WEBVIEW_READY_TIMEOUT_MS: 8000,
+  /** 恢复窗口布局时先等一小段时间，避免把零尺寸当成加载失败。 */
+  WEBVIEW_LAYOUT_RECHECK_MS: 100,
+  /** 首次打开失败后只自动重试一次。 */
+  WEBVIEW_RETRY_DELAY_MS: 500,
 } as const
 
 /**
@@ -121,6 +125,7 @@ export const EVENTS = {
   ENSURE_TRANSLATION_VISIBLE: 'ensureTranslationVisible',
   /** 注入结果（通过特殊导航传回） */
   CHILD_WEBVIEW_INJECTION_RESULT: 'child-webview:injection-result',
+  CHILD_WEBVIEW_INITIAL_FAILURE: 'child-webview:initial-failure',
   SELECTION_RESULT_STATE: 'selection-result:state',
   /** 划词工具栏临时禁用状态更新事件 */
   SELECTION_TOOLBAR_TEMP_DISABLE_CHANGED: 'selection-toolbar:temporary-disable-changed',

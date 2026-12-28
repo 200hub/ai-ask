@@ -11,7 +11,7 @@
 
 </script>
 
-<div class='loading-spinner' class:has-message={message}>
+<div class='loading-spinner' role='status' class:has-message={message}>
   <div class='spinner {size}'>
     <svg class='circular' viewBox='25 25 50 50'>
       <circle
@@ -51,8 +51,8 @@
     }
 
     .spinner.large {
-        width: 3.5rem;
-        height: 3.5rem;
+        width: 2.25rem;
+        height: 2.25rem;
     }
 
     .circular {

@@ -39,6 +39,9 @@ use tokio::sync::{oneshot, Mutex as AsyncMutex, Notify};
 use crate::proxy::{parse_external_url, parse_proxy_url, resolve_proxy_data_directory};
 use crate::utils::decode_base64url_to_json;
 
+#[cfg(windows)]
+mod initial_load;
+
 /// 保存所有活跃子 WebView 实例
 ///
 /// 使用 Mutex 保证线程安全的并发访问
@@ -60,6 +63,8 @@ struct ManagedWebview {
     proxy_url: Option<String>,
     requested_url: Url,
     loaded: Arc<AtomicBool>,
+    #[cfg(windows)]
+    initial_load: initial_load::InitialLoad,
     injection_gate: Arc<AsyncMutex<()>>,
 }
 
@@ -101,6 +106,9 @@ pub(crate) struct EnsureChildWebviewPayload {
     /// 边界参数（可选）- 如果不提供且 webview 已存在，则不更新位置和大小
     bounds: Option<BoundsPayload>,
     proxy_url: Option<String>,
+    #[cfg(windows)]
+    #[serde(default)]
+    retry_initial_load: bool,
 }
 
 /// 更新子 WebView 边界的请求参数
@@ -218,7 +226,11 @@ pub(crate) async fn ensure_child_webview(
     if let Some(entry) = webviews.get_mut(&payload.id) {
         let webview = &entry.webview;
 
-        if entry.requested_url != requested_url {
+        #[cfg(windows)]
+        let retry = payload.retry_initial_load && entry.initial_load.begin_retry();
+        #[cfg(not(windows))]
+        let retry = false;
+        if entry.requested_url != requested_url || retry {
             let loaded_before = entry.loaded.swap(false, Ordering::AcqRel);
             if let Err(err) = webview.navigate(requested_url.clone()) {
                 entry.loaded.store(loaded_before, Ordering::Release);
@@ -353,6 +365,14 @@ pub(crate) async fn ensure_child_webview(
             .map_err(|err| err.to_string())?;
 
         let _ = child.hide();
+        #[cfg(windows)]
+        let initial_load = {
+            let id = payload.id.clone();
+            initial_load::InitialLoad::observe(&child, move || {
+                // 慢网页可能已显示，通知主窗口重新核对当前页，避免替后台标签导航。
+                let _ = app.emit_to("main", "child-webview:initial-failure", &id);
+            })
+        };
 
         webviews.insert(
             payload.id.clone(),
@@ -361,6 +381,8 @@ pub(crate) async fn ensure_child_webview(
                 proxy_url: payload.proxy_url.clone(),
                 requested_url,
                 loaded,
+                #[cfg(windows)]
+                initial_load,
                 injection_gate: Arc::new(AsyncMutex::new(())),
             },
         );
@@ -635,6 +657,10 @@ pub(crate) async fn show_child_webview(
     let entry = webviews
         .get(&payload.id)
         .ok_or_else(|| "Child webview not found".to_string())?;
+    #[cfg(windows)]
+    if entry.initial_load.failed() {
+        return Err("Initial webview connection failed".into());
+    }
     entry.webview.show().map_err(|err| err.to_string())?;
     log::debug!("Child webview shown: {}", payload.id);
 

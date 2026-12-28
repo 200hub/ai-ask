@@ -80,6 +80,7 @@ dependencies = [
  "tempfile",
  "time",
  "tokio",
+ "webview2-com",
  "windows",
 ]
 

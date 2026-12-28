@@ -6,12 +6,14 @@
  */
 
 import type { WebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { EVENTS } from './constants'
 import { logger } from './logger'
 
 /**
  * WebView 事件处理器配置
  */
 export interface WebviewEventHandlers {
+  onInitialFailure?: (id: string) => void
   /** 窗口大小变化时触发 */
   onResize?: (size?: { width: number, height: number }) => void
   /** 窗口移动时触发 */
@@ -36,6 +38,7 @@ export interface WebviewEventHandlers {
  * 窗口事件监听器清理函数集合
  */
 interface WindowEventUnlisteners {
+  initialFailure: (() => void) | null
   resize: (() => void) | null
   move: (() => void) | null
   scale: (() => void) | null
@@ -54,6 +57,7 @@ interface WindowEventUnlisteners {
  */
 export class WebviewWindowEventManager {
   private unlisteners: WindowEventUnlisteners = {
+    initialFailure: null,
     resize: null,
     move: null,
     scale: null,
@@ -95,6 +99,12 @@ export class WebviewWindowEventManager {
       }
       catch (error) {
         logger.error(`[${this.logPrefix}] Failed to get window focus state`, error)
+      }
+
+      if (handlers.onInitialFailure) {
+        this.unlisteners.initialFailure = await mainWindow.listen<string>(EVENTS.CHILD_WEBVIEW_INITIAL_FAILURE, ({ payload }) => {
+          handlers.onInitialFailure?.(payload)
+        })
       }
 
       // 注册窗口尺寸变化监听
