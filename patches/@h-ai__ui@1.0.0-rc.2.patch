@@ -1,0 +1,15 @@
+diff --git a/dist/components/scenes/ai/document-edit.js b/dist/components/scenes/ai/document-edit.js
+--- a/dist/components/scenes/ai/document-edit.js
++++ b/dist/components/scenes/ai/document-edit.js
+@@ -106,6 +106,11 @@ function inline(node) {
+     if (!text)
+         return '';
+     switch (node.tagName) {
++        // WebView2 合并相邻段落时可能添加只继承文字颜色的透明包装。
++        case 'SPAN':
++            return node.attributes.length === 1 && /^\s*color\s*:\s*inherit\s*;?\s*$/i.test(node.getAttribute('style') ?? '')
++                ? text
++                : undefined;
+         case 'DIV':
+         case 'LI':
+         case 'BLOCKQUOTE':

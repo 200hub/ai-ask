@@ -18,6 +18,7 @@ impl Mock {
             port: listener.local_addr().unwrap().port(),
             key: "fixture".into(),
             pending: Pending::default(),
+            history: Mutex::default(),
             send: Arc::new(move |event| tx.send(event).is_ok()),
         });
         tokio::spawn(serve(listener, server.clone(), rx));
@@ -207,4 +208,179 @@ async fn disconnect_cancels_the_page() {
         .unwrap();
     assert!(matches!(event, Some(Event::Cancel { .. })));
     assert!(mock.server.pending.lock().unwrap().is_empty());
+}
+
+impl Mock {
+    async fn ask(
+        &mut self,
+        path: &str,
+        body: Value,
+    ) -> (
+        Vec<Message>,
+        mpsc::Sender<Reply>,
+        tokio::task::JoinHandle<reqwest::Response>,
+    ) {
+        let req = self
+            .client
+            .post(self.url(path))
+            .bearer_auth("fixture")
+            .json(&body);
+        let task = tokio::spawn(async move { req.send().await.unwrap() });
+        let Some(Event::Request { id, messages, .. }) =
+            timeout(Duration::from_secs(2), self.events.recv())
+                .await
+                .unwrap()
+        else {
+            panic!("Missing request")
+        };
+        let sender = self.server.pending.lock().unwrap()[&id].clone();
+        (messages, sender, task)
+    }
+}
+
+async fn answer(sender: mpsc::Sender<Reply>, text: &str) {
+    sender
+        .send(Reply::Delta {
+            text: text.to_owned(),
+        })
+        .await
+        .unwrap();
+    sender.send(Reply::Done).await.unwrap();
+}
+
+#[tokio::test]
+async fn response_streams_and_forgets_on_request() {
+    let mut mock = Mock::new().await;
+    let (_, tx, http) = mock
+        .ask(
+            "responses",
+            json!({"model":"deepseek","input":"test","stream":true,"store":false}),
+        )
+        .await;
+    tx.send(Reply::Delta {
+        text: "hello".into(),
+    })
+    .await
+    .unwrap();
+    let mut r = http.await.unwrap();
+    let first = String::from_utf8(r.chunk().await.unwrap().unwrap().to_vec()).unwrap();
+    assert!(
+        first.contains("response.created")
+            && first.contains("response.output_text.delta")
+            && first.contains("hello")
+    );
+    answer(tx, " world").await;
+    let rest = r.text().await.unwrap();
+    assert!(rest.contains("response.completed") && rest.contains("hello world"));
+    assert!(mock.server.history.lock().unwrap().is_empty());
+}
+
+fn tool() -> Value {
+    json!({"type":"function","name":"lookup","parameters":{"type":"object","required":["key"],"properties":{"key":{"type":"string"}},"additionalProperties":false}})
+}
+
+#[tokio::test]
+async fn function_call_roundtrip_and_delete() {
+    let mut mock = Mock::new().await;
+    let body = json!({"model":"deepseek","input":"test","instructions":"Use the function","tools":[tool()],"tool_choice":"required"});
+    let (messages, tx, http) = mock.ask("responses", body.clone()).await;
+    assert!(messages[1].content.contains("lookup"));
+    answer(
+        tx,
+        r#"{"tool_calls":[{"name":"lookup","arguments":{"key":"demo"}}]}"#,
+    )
+    .await;
+    let r = http.await.unwrap().json::<Value>().await.unwrap();
+    assert_eq!(r["output"][0]["type"], "function_call");
+    let id = r["id"].as_str().unwrap();
+    let url = mock.url(&format!("responses/{id}"));
+    assert_eq!(
+        mock.client
+            .get(&url)
+            .bearer_auth("fixture")
+            .send()
+            .await
+            .unwrap()
+            .json::<Value>()
+            .await
+            .unwrap(),
+        r
+    );
+    let next = json!({"model":"deepseek","input":[{"type":"function_call_output","call_id":r["output"][0]["call_id"],"output":"sample"}],"previous_response_id":id});
+    let (messages, tx, http) = mock.ask("responses", next.clone()).await;
+    assert_eq!(messages[0].content, "test");
+    assert!(messages.last().unwrap().content.contains("sample"));
+    answer(tx, "OK").await;
+    let r = http.await.unwrap().json::<Value>().await.unwrap();
+    assert_eq!(r["output"][0]["content"][0]["text"], "OK");
+    assert_eq!(
+        mock.client
+            .delete(url)
+            .bearer_auth("fixture")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        mock.client
+            .post(mock.url("responses"))
+            .bearer_auth("fixture")
+            .json(&next)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+    for bad in [
+        "plain",
+        r#"{"tool_calls":[{"name":"unknown","arguments":{}}]}"#,
+        r#"{"tool_calls":[{"name":"lookup","arguments":{"key":4}}]}"#,
+    ] {
+        let (_, tx, http) = mock.ask("responses", body.clone()).await;
+        answer(tx, bad).await;
+        assert_eq!(http.await.unwrap().status(), 502);
+    }
+}
+
+#[tokio::test]
+async fn tool_streams_and_chat_history() {
+    let mut mock = Mock::new().await;
+    let (_, tx, http) = mock
+        .ask(
+            "responses",
+            json!({"model":"qianwen","input":"test","tools":[tool()],"stream":true}),
+        )
+        .await;
+    let sample = r#"{"tool_calls":[{"name":"lookup","arguments":{"key":"a"}}]}"#;
+    answer(tx, sample).await;
+    let events = http.await.unwrap().text().await.unwrap();
+    assert!(
+        events.contains("response.function_call_arguments.delta")
+            && events.contains("response.function_call_arguments.done")
+    );
+    let msg = json!({"role":"user","content":"test"});
+    let mut body = json!({"model":"doubao","messages":[msg],"tools":[{"type":"function","function":tool()}],"tool_choice":{"type":"function","function":{"name":"lookup"}}});
+    let (_, tx, http) = mock.ask("chat/completions", body.clone()).await;
+    answer(tx, sample).await;
+    let r = http.await.unwrap().json::<Value>().await.unwrap();
+    assert_eq!(r["choices"][0]["finish_reason"], "tool_calls");
+    let reply = &r["choices"][0]["message"];
+    let result = json!({"role":"tool","tool_call_id":reply["tool_calls"][0]["id"],"content":"42"});
+    let (messages, tx, http) = mock
+        .ask(
+            "chat/completions",
+            json!({"model":"doubao","messages":[msg,reply,result]}),
+        )
+        .await;
+    assert!(messages.last().unwrap().content.contains("42"));
+    answer(tx, "42").await;
+    assert_eq!(http.await.unwrap().status(), 200);
+    body["stream"] = json!(true);
+    let (_, tx, http) = mock.ask("chat/completions", body).await;
+    answer(tx, sample).await;
+    let r = http.await.unwrap().text().await.unwrap();
+    assert!(r.contains("\"tool_calls\"") && r.contains("data: [DONE]"));
 }

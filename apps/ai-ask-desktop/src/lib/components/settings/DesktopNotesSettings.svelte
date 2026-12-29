@@ -27,7 +27,9 @@
   let authPassword = $state('')
   let authStatus = $state('')
 
-  const activeNotes = $derived(desktopNotesStore.activeNotes)
+  const activeNotes = $derived(desktopNotesStore.activeNotes.filter(note => !note.sync.ownerId || note.sync.ownerId === desktopNotesStore.quickNotesOwner))
+  let offset = $state(0)
+  const page = $derived(Math.min(offset, Math.max(0, Math.ceil(activeNotes.length / 6) - 1)))
   const session = $derived(desktopNotesStore.session)
   const lastSyncedAt = $derived(configStore.config.desktopNotesLastSyncedAt)
   const syncAvailable = isCloudSyncAvailable()
@@ -319,6 +321,7 @@
       </button>
     </div>
     <div class='actions-row create-row'>
+      <button class='btn-secondary' type='button' onclick={() => appState.currentView = 'knowledge'}>{t('knowledge.title')}</button>
       <button class='btn-primary' type='button' onclick={() => handleCreateNote('markdown')} disabled={isBusy}>
         <FilePlus2 size={16} />{t('desktopNotes.create')}
       </button>
@@ -331,7 +334,14 @@
       <div class='empty-state'>{t('desktopNotes.empty')}</div>
     {:else}
       <div class='note-list'>
-        {#each activeNotes as note (note.id)}
+        {#if activeNotes.length > 6}
+          <div class='actions-row'>
+            <button class='btn-secondary' type='button' disabled={page === 0} onclick={() => offset = page - 1}>{t('knowledge.prev')}</button>
+            <span>{page + 1} / {Math.ceil(activeNotes.length / 6)}</span>
+            <button class='btn-secondary' type='button' disabled={(page + 1) * 6 >= activeNotes.length} onclick={() => offset = page + 1}>{t('knowledge.next')}</button>
+          </div>
+        {/if}
+        {#each activeNotes.slice(page * 6, page * 6 + 6) as note (note.id)}
           {@const preview = notePreview(note)}
           <div class='note-card'>
             <div class='note-card-header'>

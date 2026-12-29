@@ -10,11 +10,12 @@
   import { appState } from '$lib/stores/app.svelte'
   import { configStore } from '$lib/stores/config.svelte'
   import { desktopNotesStore } from '$lib/stores/desktop-notes.svelte'
+  import { knowledge } from '$lib/stores/knowledge.svelte'
   import { displayOptions } from '$lib/stores/note-display.svelte'
   import { platformsStore } from '$lib/stores/platforms.svelte'
   import { translationStore } from '$lib/stores/translation.svelte'
   import { copyTextToClipboard } from '$lib/utils/clipboard'
-  import { DESKTOP_NOTES, QUICK_NOTES } from '$lib/utils/constants'
+  import { DESKTOP_NOTES, KNOWLEDGE, QUICK_NOTES } from '$lib/utils/constants'
   import { registerExitFlush } from '$lib/utils/exit-flush'
   import { logger } from '$lib/utils/logger'
   import { preloadDefaultPlatforms } from '$lib/utils/preload'
@@ -23,10 +24,11 @@
   /**
    * AI Ask 主页面
    */
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
 
   const t = i18n.t
 
+  let knowledgeUnlisten: UnlistenFn | undefined
   let openSettingsUnlisten: UnlistenFn | null = null
   let sessionQueryUnlisten: UnlistenFn | null = null
   let placementUnlisten: UnlistenFn | null = null
@@ -71,7 +73,7 @@
     const scope: QuickNotesScope = {
       owner: desktopNotesStore.quickNotesOwner,
       enabled: configStore.config.desktopNotesEnabled,
-      syncEnabled: configStore.config.desktopNotesSyncEnabled,
+      syncEnabled: configStore.config.desktopNotesSyncEnabled && configStore.config.knowledgeSyncEnabled,
       syncing: desktopNotesStore.syncing,
       syncFailed: Boolean(desktopNotesStore.syncError),
       theme: configStore.config.theme,
@@ -79,11 +81,40 @@
     }
     void emitTo(QUICK_NOTES.LABEL, QUICK_NOTES.OWNER, scope)
       .catch(error => logger.warn('Failed to publish quick notes scope', error))
-    void emit(DESKTOP_NOTES.SIGN_IN_REQUIRED_EVENT, desktopNotesStore.signInRequired)
+    void emit(DESKTOP_NOTES.SIGN_IN_REQUIRED_EVENT, {
+      paused: desktopNotesStore.signInRequired,
+      enabled: configStore.config.desktopNotesSyncEnabled,
+      markdown: configStore.config.knowledgeSyncEnabled,
+    })
       .catch(error => logger.warn('Failed to publish sync status', error))
   }
 
   $effect(publishSessionStatus)
+
+  $effect(() => {
+    const owner = desktopNotesStore.quickNotesOwner
+    if (!isExiting)
+      untrack(() => knowledge.ownerChanged(owner))
+  })
+
+  $effect(() => {
+    // 所有便签窗口落盘后均由主进程合并通知。
+    void desktopNotesStore.notes
+    untrack(() => knowledge.schedule())
+  })
+
+  onMount(() => {
+    const refresh = () => {
+      if (!knowledge.busy && (knowledge.report?.root || knowledge.error))
+        void knowledge.refresh()
+    }
+    const timer = setInterval(refresh, KNOWLEDGE.SCAN_INTERVAL_MS)
+    window.addEventListener('focus', refresh)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  })
 
   // 主窗口统一管理桌面开关和便签窗口，不能因添加一张便签恢复所有隐藏便签。
   async function placeQuickNote({ request, owner, id, visible }: QuickNotePlacement) {
@@ -117,6 +148,10 @@
 
   onMount(() => {
     disposed = false
+    void listen<string>(KNOWLEDGE.OPEN, ({ payload }) => {
+      appState.currentView = 'knowledge'
+      knowledge.openId = payload
+    }).then(stop => knowledgeUnlisten = stop).catch(() => logger.warn('Failed to register knowledge shortcut'))
     void listen(DESKTOP_NOTES.SESSION_QUERY_EVENT, publishSessionStatus)
       .then((unlisten) => { sessionQueryUnlisten = unlisten })
       .catch(error => logger.warn('Failed to listen for sync status requests', error))
@@ -136,6 +171,7 @@
     desktopNotesStore.stopListeners()
     sessionQueryUnlisten?.()
     placementUnlisten?.()
+    knowledgeUnlisten?.()
     openSettingsUnlisten?.()
     openSettingsUnlisten = null
 
@@ -293,9 +329,13 @@
   async function registerBeforeExitListener() {
     try {
       beforeExitUnlisten = retainListener(await registerExitFlush({
-        flush: async () => { await Promise.all([desktopNotesStore.flushPersistPublic(), displayOptions.flush()]) },
+        flush: async () => {
+          await knowledge.flushEditor?.()
+          await Promise.all([desktopNotesStore.flushPersistPublic(), displayOptions.flush()])
+        },
         setExiting: (value) => {
           isExiting = value
+          knowledge.exiting = value
           if (value)
             desktopNotesStore.suspendCloudActivity()
           else

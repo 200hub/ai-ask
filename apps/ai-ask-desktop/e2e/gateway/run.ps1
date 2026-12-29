@@ -1,4 +1,4 @@
-param([ValidateSet('Check','Live','Chat','Build')][string]$Mode='Check')
+param([ValidateSet('Check','Live','Chat','Build','Knowledge','Tools')][string]$Mode='Check')
 $ErrorActionPreference='Stop'
 $desktop=(Resolve-Path "$PSScriptRoot/../..").Path
 $repo=(Resolve-Path "$desktop/../..").Path
@@ -13,6 +13,8 @@ foreach ($file in 'src','tests','icons','capabilities','Cargo.toml','Cargo.lock'
 }
 Copy-Item "$desktop/src/lib/gateway/watch.js" "$dest/src/lib/gateway" -Force
 Copy-Item "$desktop/dist" -Destination $dest -Recurse -Force
+# 网站登录态仍由现有 WebView2 持有，应用云账号使用完全独立的凭据服务名。
+(Get-Content "$src/src/cloud_credentials.rs" -Raw).Replace('com.200hub.aiask.hai-session','com.200hub.aiask.e2e.gateway.session') | Set-Content "$out/src/cloud_credentials.rs" -Encoding utf8
 Copy-Item "$PSScriptRoot/acceptance.rs" "$out/src/" -Force
 $code=(Get-Content "$out/src/lib.rs" -Raw).Replace('mod gateway;', "mod gateway;" + [Environment]::NewLine + 'mod acceptance;')
 $code=$code.Replace('gateway::gateway_start,','acceptance::gateway_acceptance, gateway::gateway_start,')
@@ -25,6 +27,9 @@ Copy-Item "$PSScriptRoot/driver.js" "$dest/dist/gateway-test.js" -Force
 $config=Get-Content "$src/tauri.conf.json" -Raw | ConvertFrom-Json -AsHashtable
 $config.identifier='com.200hub.aiask.e2e.gateway'
 $config.app.appDirectoriesOverride="$work/isolated"
+if ($Mode -eq 'Knowledge') {
+  $config.app.appDirectoriesOverride=(New-Item -ItemType Directory -Path "$work/isolated/kb-$([guid]::NewGuid())").FullName
+}
 $config.app.windows[0].title='AI Ask Gateway QA'
 $config.app.windows[0].visible=$false
 $config.app.windows[0].devtools=$false

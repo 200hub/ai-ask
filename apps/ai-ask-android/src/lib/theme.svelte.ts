@@ -1,5 +1,6 @@
-import type { ThemeMode } from 'ai-ask-shared/theme-picker'
+import type { ThemeMode } from 'ai-ask-shared/appearance'
 import { capacitor } from '@h-ai/capacitor'
+import { applyAppearance, themeMode } from 'ai-ask-shared/appearance'
 import { getData } from './cloud'
 
 /** 与原生窗口共用 Capacitor Preferences，不随账号和便签同步。 */
@@ -24,14 +25,13 @@ class Appearance {
   }
 
   private apply() {
-    const dark = this.theme === 'dark' || (this.theme === 'system' && this.systemDark)
-    document.documentElement.classList.toggle('dark', dark)
+    applyAppearance(this.theme, this.systemDark)
   }
 
   async load() {
     const saved = await capacitor.preferences.get('theme')
     const value = saved.success ? saved.data : null
-    this.theme = value === 'light' || value === 'dark' ? value : 'system'
+    this.theme = themeMode(value)
     this.apply()
   }
 

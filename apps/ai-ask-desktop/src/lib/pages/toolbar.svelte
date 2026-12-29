@@ -1,9 +1,11 @@
 <script lang='ts'>
   import type { UnlistenFn } from '@tauri-apps/api/event'
+  import type { ThemeMode } from 'ai-ask-shared/appearance'
   import SelectionToolbarPage from '$lib/components/pages/SelectionToolbarPage.svelte'
   import { logger } from '$lib/utils/logger'
   import { getConfig } from '$lib/utils/storage'
   import { listen } from '@tauri-apps/api/event'
+  import { applyAppearance as setAppearance } from 'ai-ask-shared/appearance'
   /**
    * Toolbar Route Page
    *
@@ -12,21 +14,13 @@
   import { onMount } from 'svelte'
 
   let isDarkMode = $state<boolean>(false)
-  let currentTheme = $state<'system' | 'light' | 'dark'>('system')
+  let currentTheme = $state<ThemeMode>('system')
   let unlistenTheme: UnlistenFn | null = null
   let mediaQuery: ReturnType<typeof window.matchMedia> | null = null
 
-  function computeIsDark(theme: 'system' | 'light' | 'dark'): boolean {
-    return (
-      theme === 'dark'
-      || (theme === 'system' && mediaQuery?.matches === true)
-    )
-  }
-
-  function applyTheme(theme: 'system' | 'light' | 'dark'): void {
+  function applyTheme(theme: ThemeMode): void {
     currentTheme = theme
-    isDarkMode = computeIsDark(theme)
-    document.documentElement.classList.toggle('dark', isDarkMode)
+    isDarkMode = setAppearance(theme, mediaQuery?.matches)
   }
 
   async function loadThemeFromStore(): Promise<void> {
@@ -54,7 +48,7 @@
       await loadThemeFromStore()
 
       try {
-        unlistenTheme = await listen<{ theme?: 'system' | 'light' | 'dark' }>('theme-changed', async (event) => {
+        unlistenTheme = await listen<{ theme?: ThemeMode }>('theme-changed', async (event) => {
           const theme = event.payload?.theme
           if (theme) {
             applyTheme(theme)

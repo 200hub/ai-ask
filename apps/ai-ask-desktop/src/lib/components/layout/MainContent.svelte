@@ -11,6 +11,7 @@
 
   const loaders = {
     chat: () => import('../pages/AIChatPage.svelte'),
+    knowledge: () => import('../pages/KnowledgePage.svelte'),
     gateway: () => import('../pages/GatewayPage.svelte'),
     translation: () => import('../pages/TranslationPage.svelte'),
     settings: () => import('../settings/SettingsPage.svelte'),

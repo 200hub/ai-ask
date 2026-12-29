@@ -29,8 +29,8 @@
     "clean": "rimraf dist .turbo"
   },
   "dependencies": {
-    "@h-ai/api-contract": "1.0.0-rc.1",
-    "@h-ai/core": "1.0.0-rc.1",
+    "@h-ai/api-contract": "1.0.0-rc.2",
+    "@h-ai/core": "1.0.0-rc.2",
     "zod": "^4.1.12"
   }
 }

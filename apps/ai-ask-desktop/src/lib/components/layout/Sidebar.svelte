@@ -4,7 +4,7 @@
   import { appState } from '$lib/stores/app.svelte'
   import { configStore } from '$lib/stores/config.svelte'
   import { platformsStore } from '$lib/stores/platforms.svelte'
-  import { Languages, MessagesSquare, NotebookPen, Settings } from '@lucide/svelte'
+  import { BookOpen, Languages, MessagesSquare, NotebookPen, Settings } from '@lucide/svelte'
   /**
    * 侧边栏组件 - 显示AI平台图标和功能入口
    */
@@ -40,6 +40,16 @@
       onclick={() => appState.currentView = 'gateway'}
     >
       <MessagesSquare size={22} />
+    </button>
+    <button
+      class='platform-item'
+      data-knowledge
+      aria-pressed={appState.currentView === 'knowledge'}
+      title={t('knowledge.title')}
+      aria-label={t('knowledge.title')}
+      onclick={() => appState.currentView = 'knowledge'}
+    >
+      <BookOpen size={22} />
     </button>
     {#each platformsStore.enabledPlatforms as platform (platform.id)}
       <button

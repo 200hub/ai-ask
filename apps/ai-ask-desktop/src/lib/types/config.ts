@@ -1,3 +1,4 @@
+import type { ThemeMode } from 'ai-ask-shared/appearance'
 import {
   AVAILABLE_SHORTCUTS,
   QUICK_NOTES,
@@ -10,7 +11,7 @@ import {
  */
 export interface AppConfig {
   // 主题设置
-  theme: 'system' | 'light' | 'dark'
+  theme: ThemeMode
 
   // 语言设置
   locale?: 'zh-CN' | 'en-US' | 'ja-JP' | 'ko-KR'
@@ -47,6 +48,8 @@ export interface AppConfig {
   // 桌面便签设置
   desktopNotesEnabled: boolean
   desktopNotesSyncEnabled: boolean
+  /** 本机独立控制 Markdown 文档参与云同步，Todo 沿用总开关。 */
+  knowledgeSyncEnabled: boolean
   desktopNotesLastSyncedAt: number | null
 
   // 代理设置
@@ -109,6 +112,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   preloadDefaultPlatforms: true, // 默认启用预加载
   desktopNotesEnabled: false,
   desktopNotesSyncEnabled: false,
+  knowledgeSyncEnabled: true,
   desktopNotesLastSyncedAt: null,
   proxy: { type: 'system' },
   windowSize: {
@@ -127,4 +131,4 @@ export type SettingsTab = 'general' | 'platforms' | 'proxy' | 'translation' | 'd
 /**
  * 视图类型
  */
-export type ViewType = 'welcome' | 'chat' | 'gateway' | 'translation' | 'settings' | 'debug' | 'toolbar'
+export type ViewType = 'welcome' | 'chat' | 'gateway' | 'knowledge' | 'translation' | 'settings' | 'debug' | 'toolbar'

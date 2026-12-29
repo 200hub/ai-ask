@@ -1,11 +1,13 @@
+import type { ThemeMode } from 'ai-ask-shared/appearance'
 /**
  * 应用配置状态管理 - 使用 Svelte 5 Runes
  */
 import type { AppConfig } from '../types/config'
 import type { ShortcutKind, ShortcutStatus } from '../types/shortcut'
-
 import { invoke } from '@tauri-apps/api/core'
+
 import { emit } from '@tauri-apps/api/event'
+import { applyAppearance as setAppearance } from 'ai-ask-shared/appearance'
 
 import { DEFAULT_CONFIG } from '../types/config'
 import { GLOBAL_SHORTCUT_COMMANDS } from '../utils/constants'
@@ -203,7 +205,7 @@ class ConfigStore {
   /**
    * 设置主题
    */
-  async setTheme(theme: 'system' | 'light' | 'dark') {
+  async setTheme(theme: ThemeMode) {
     await this.update({ theme })
 
     // 通知所有窗口主题已更改
@@ -219,17 +221,7 @@ class ConfigStore {
    * 应用主题到DOM
    */
   applyTheme() {
-    const theme = this.config.theme
-    const isDark
-      = theme === 'dark'
-        || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-
-    if (isDark) {
-      document.documentElement.classList.add('dark')
-    }
- else {
-      document.documentElement.classList.remove('dark')
-    }
+    setAppearance(this.config.theme)
   }
 
   async refreshShortcuts() {

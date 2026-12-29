@@ -1,7 +1,12 @@
 @import '@h-ai/ui/styles/design-tokens.css';
+@import './document.css';
+@import '@h-ai/ui/styles/formal.css';
+@import '@h-ai/ui/styles/eye-care.css';
+@import '@h-ai/ui/styles/high-contrast.css';
+@import '@h-ai/ui/styles/liquid-glass.css';
 
 /* 由宿主解析跟随系统或手动模式。构建时不依赖 WebView 对 light-dark() 的转换。 */
-:root {
+:where(:root) {
   color-scheme: light;
   --color-base-100: #ffffff;
   --color-base-200: #f5f7f8;
@@ -26,7 +31,7 @@
   accent-color: var(--color-primary);
 }
 
-:root.dark {
+:root.dark:not([data-theme]) {
   color-scheme: dark;
   --color-base-100: #1b232b;
   --color-base-200: #11181e;
@@ -46,6 +51,36 @@
   --error-tint: #48292e;
 }
 
+/* 由框架主题元数据生成宿主色阶。共享主题直接采用框架同名样式。 */
+:root[data-theme]:not(:is([data-theme=formal],[data-theme=eye-care],[data-theme=liquid-glass],[data-theme=high-contrast])) {
+  --color-base-100: var(--ask-theme-paper);
+  --color-base-content: #1a2535;
+  --color-base-200: color-mix(in srgb, var(--color-base-content) 4%, var(--color-base-100));
+  --color-base-300: color-mix(in srgb, var(--color-base-content) 15%, var(--color-base-100));
+  --color-primary: var(--ask-theme-brand);
+  --color-primary-content: white;
+  --radius-box: 12px;
+  &.dark {
+    --color-base-content: #edf3fa;
+    --color-primary-content: #0c1320;
+    --color-error: #ffa2a2;
+    --color-warning: #ffd686;
+    --color-success: #80e3ae;
+    --color-info: #91c6ff;
+  }
+  &:is([data-theme=dark],[data-theme=business]) { --color-primary: color-mix(in srgb, var(--ask-theme-brand) 44%, white); }
+  &:is([data-theme=cupcake],[data-theme=emerald]) { --color-primary: color-mix(in srgb, var(--ask-theme-brand) 53%, black); }
+  &:is([data-theme=winter],[data-theme=nord],[data-theme=corporate]) { --color-primary: color-mix(in srgb, var(--ask-theme-brand) 82%, black); }
+  &[data-theme=lofi] { --radius-box:0px; --radius-field:0px; }
+}
+:root[data-theme] {
+  --ink-muted: color-mix(in srgb, var(--color-base-content) 78%, var(--color-base-100));
+  --ink-quiet: color-mix(in srgb, var(--color-base-content) 66%, var(--color-base-100));
+  --surface-tint: color-mix(in srgb, var(--color-primary) 12%, var(--color-base-100));
+  --surface-hover: color-mix(in srgb, var(--color-base-content) 9%, var(--color-base-100));
+  --primary-hover: color-mix(in srgb, var(--color-primary) 84%, var(--color-base-content));
+  --error-tint: color-mix(in srgb, var(--color-error) 10%, var(--color-base-100));
+}
 :where(button, input, textarea, select, a, [tabindex]):focus-visible {
   outline: 2px solid var(--hai-focus-color);
   outline-offset: 2px;

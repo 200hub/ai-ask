@@ -7,6 +7,7 @@
   import { chat, discard, failureCode, resetClient } from '$lib/gateway/engine'
   import { i18n } from '$lib/i18n'
   import { appState } from '$lib/stores/app.svelte'
+  import { knowledge } from '$lib/stores/knowledge.svelte'
   import { copyTextToClipboard } from '$lib/utils/clipboard'
   import { BUILT_IN_AI_PLATFORMS, WEB_MODELS } from '$lib/utils/constants'
   import { ArrowUp, Check, Copy, Globe, Languages, Lightbulb, ListChecks, Plug, Plus, RotateCcw, ShieldCheck, Square, X } from '@lucide/svelte'
@@ -43,6 +44,14 @@
   let switching = $state(false)
   let apiError = $state(false)
   const base = $derived(`http://127.0.0.1:${endpoint?.port ?? port ?? ''}/v1`)
+
+  $effect(() => {
+    if (knowledge.question && !busy && appState.currentView === 'gateway') {
+      thread.draft = [thread.draft.trim(), knowledge.question].filter(Boolean).join('\n\n')
+      knowledge.question = ''
+      void tick().then(() => input?.focus())
+    }
+  })
 
   async function follow(force = false) {
     await tick()
@@ -106,7 +115,7 @@
     const id = model
     const current = threads[id]
     const prompt = current.draft.trim()
-    if (!prompt || current.controller)
+    if (!prompt || current.draft.length > WEB_MODELS.maxPrompt || current.controller)
       return
     current.error = ''
     current.prompt = prompt
@@ -237,11 +246,11 @@
             {#if busy}
               <button class='send' title={t('gateway.stop')} aria-label={t('gateway.stop')} onclick={() => thread.controller?.abort()}><Square size={15} fill='currentColor' /></button>
             {:else}
-              <button class='send' title={t('gateway.send')} aria-label={t('gateway.send')} disabled={!thread.draft.trim()} onclick={send}><ArrowUp size={20} /></button>
+              <button class='send' title={t('gateway.send')} aria-label={t('gateway.send')} disabled={!thread.draft.trim() || thread.draft.length > WEB_MODELS.maxPrompt} onclick={send}><ArrowUp size={20} /></button>
             {/if}
           </div>
         </div>
-        <p class='notice'>{t('gateway.notice')}</p>
+        <p class='notice'>{t(thread.draft.length > WEB_MODELS.maxPrompt ? 'knowledge.long' : 'gateway.notice')}</p>
       </div>
     </div>
 

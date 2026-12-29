@@ -10,7 +10,7 @@
 
 ## 用其他客户端访问
 
-打开「统一对话 → 本机 API」。默认关闭，默认端口为 17653，可在关闭时改为 1024 至 65535。开启后，分别点击地址、密钥、模型 ID 复制到支持 Chat Completions 的客户端。每次开启都会生成临时密钥，停止后失效。持有该密钥的本机程序可使用当前登录会话发送问题，请只交给可信客户端。
+打开「统一对话 → 本机 API」。默认关闭，默认端口为 17653，可在关闭时改为 1024 至 65535。开启后，分别点击地址、密钥、模型 ID 复制到支持 Chat Completions 或 Responses API 的客户端。每次开启都会生成临时密钥，停止后失效。持有该密钥的本机程序可使用当前登录会话发送问题，请只交给可信客户端。
 
 | 配置项 | 取值 |
 | --- | --- |
@@ -18,7 +18,9 @@
 | 鉴权 | `Authorization: Bearer <密钥>` |
 | 模型 ID | `deepseek`、`qianwen`、`doubao` |
 | 模型列表 | `GET /v1/models`，表示可选平台，不代表登录或额度状态 |
-| 文本对话 | `POST /v1/chat/completions`，支持普通 JSON 和 SSE 流式回复 |
+| 聊天 | `POST /v1/chat/completions`，支持 JSON、SSE 和函数调用 |
+| 响应 | `POST /v1/responses`，支持文本、函数调用和后续结果 |
+| 会话 | `GET /v1/responses/{id}` 获取本次服务缓存的响应，`DELETE` 删除该响应 |
 
 例如在 PowerShell 7 中，设好仅当前进程可用的 `AI_ASK_KEY` 后可以执行以下请求。不要把密钥写进代码、版本库或共享日志。
 
@@ -37,15 +39,65 @@ $reply.choices[0].message.content
 
 将 `stream` 设为 `true` 并用支持 SSE 的客户端读取 `choices[0].delta.content`。成功结束时先返回 `finish_reason=stop`，再返回 `[DONE]`。首段之前的失败按 HTTP 状态码和 `error.code` 返回，首段之后的失败通过 SSE 的 `error` 对象返回。不要把仅有结束标志的请求视为成功。
 
+## 调用函数与连续响应
+
+函数由客户端声明、授权、执行并回传。模型只收到函数描述和本轮上下文。网页不直接执行本机程序。工具描述、参数和回传数据会进入网页模型，请勿在其中放入密钥。客户端应再次核对函数名、完整参数和业务权限。
+
+在上述 PowerShell 示例中使用同一个本机地址和 Bearer 密钥。以下示例用本地固定测试数据执行一个函数。
+
+```powershell
+$uri = 'http://127.0.0.1:17653/v1/responses'
+$headers = @{ Authorization = "Bearer $env:AI_ASK_KEY" }
+function Invoke-AskResponse($body) {
+  Invoke-RestMethod -Uri $uri -Headers $headers -Method Post -ContentType 'application/json; charset=utf-8' -Body ($body | ConvertTo-Json -Depth 12)
+}
+$first = Invoke-AskResponse @{
+  model = 'deepseek'
+  input = '请通过 read_sample 查询 blue 对应的数字。收到函数结果后只输出数字。'
+  tools = @(@{
+    type = 'function'
+    name = 'read_sample'
+    description = '读取颜色编号'
+    parameters = @{
+      type = 'object'
+      properties = @{ color = @{ type = 'string'; enum = @('blue') } }
+      required = @('color')
+      additionalProperties = $false
+    }
+  })
+  tool_choice = 'required'
+  parallel_tool_calls = $false
+}
+$call = $first.output[0]
+if ($call.type -ne 'function_call' -or $call.name -ne 'read_sample' -or ($call.arguments | ConvertFrom-Json).color -ne 'blue') {
+  throw 'Unexpected tool call'
+}
+$next = Invoke-AskResponse @{
+  model = 'deepseek'
+  previous_response_id = $first.id
+  input = @(@{ type = 'function_call_output'; call_id = $call.call_id; output = '3851' })
+}
+$next.output[0].content[0].text
+```
+
+- Responses 接受字符串或消息数组，可附加 `instructions`。同一模型用 `previous_response_id` 续接，新的请求单独提供本轮指令。默认在内存中保留最近 32 个响应，总计约 4 MiB 的内容预算，超出后先移除最旧的记录。关闭接口后清除。使用 `store:false` 时请自行回传历史。删除本地响应不会删除网站侧的聊天记录。
+- Responses 流式事件包括 `response.created`、`response.output_text.delta`、`response.function_call_arguments.delta`、对应的完成事件以及 `response.completed` 或 `response.failed`。调用方按 `sequence_number` 读取。
+- Chat Completions 的函数声明放在 `tools[].function` 中。收到 `finish_reason=tool_calls` 后保留助手消息，并按返回的 ID 追加 `role=tool` 和 `tool_call_id`。Responses 则使用扁平函数声明、`function_call` 和 `function_call_output`。
+- 两类接口均接受 `auto`、`required`、`none` 或指定函数的 `tool_choice`。网页采用提示词和 JSON 适配。普通文本可实时转发。疑似工具 JSON、代码围栏及强制调用需要完整校验后才发送参数。未声明函数、缺失必填项、基本类型不符或强制调用失败返回 `invalid_tool_call`。不保证任意网页模型均能遵守调用格式，不提供完整的严格 JSON Schema 验证。
+
 ## 兼容范围
 
-- 只支持 [Chat Completions 文本消息](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)。接受 user、assistant、system、developer 角色，以及字符串和 text 内容块。最后一条须为 user。单次最多 128 条消息，请求体上限 256 KiB，网页实际输入不超过 64000 个 UTF-16 代码单元。
+- [Chat Completions 文本消息](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)。接受 user、assistant、system、developer 角色，以及字符串和 text 内容块。最后一条须为 user 或对应的工具结果。单次最多 128 条消息，请求体上限 256 KiB，网页实际输入不超过 64000 个 UTF-16 代码单元。
 - 调用方应传完整历史。历史和最近一次请求逐条匹配时，只向原网页追加本轮问题。没有匹配会话、代理改变或网页闲置 3 分钟后，使用新的网页会话，将历史作为文本上下文发送。角色按文本提供，无法提供独立的系统权限层级。每个模型同一时间接受一个请求，桌面和外部 API 分开管理上下文。
-- 不提供 Responses API、工具调用、附件、结构化输出或准确的 token 用量。网页自行决定采样、推理模式和输出长度，无法保证客户端的生成参数生效。只支持需要文本对话的客户端，不能作为依赖原生工具调用的智能体后端。
+- 不提供内置搜索等托管工具、附件、独立的结构化输出模式或准确的 token 用量。网页自行决定采样、推理模式和输出长度，无法保证客户端的生成参数生效。
 - 服务只绑定 IPv4 回环地址，检查 Host 和 Bearer 密钥，拒绝带 Origin 或 Sec-Fetch-Site 的网页请求。未授权返回 401，来源不符返回 403，模型不存在返回 404，格式错误返回 400，超限返回 413，同一模型占用或网站限额返回 429。网站要求登录或验证时检查 `login` 或 `challenge`，超时检查 `timeout`。不会自动绕过验证或重复发送。
 - 桌面端按需加载对话界面和子页，复用现有平台目录、代理、ChildWebviewProxy、原生注入通道和 Markdown 渲染。只在独立模型页观察本次点击产生的回答流，不读取登录令牌。应用提供网页输入、流式解码、会话管理和本机 HTTP 适配。流格式参考 [Token-Free Gateway](https://github.com/andeya/token-free-gateway/tree/769399b720f2826038d91df4cb6b5236735c220c/src/providers)，[MIT 许可证](../apps/ai-ask-desktop/public/licenses/token-free-gateway.txt)随应用分发。
 
 ## Windows 验收
+
+在[本机 API 面板](knowledge/08-api.png)开启服务后，使用 DeepSeek 实站完成了两次 Responses 函数调用验收。客户端核对函数名和参数，回传随机八位数，再核对流式续答。两次均返回正确数字。首次续答收到 26 个文本增量，首段 3.803 秒，总计 5.365 秒。第二次收到 11 个文本增量，首段 4.311 秒，总计 5.170 秒。
+
+加入[知识库](knowledge-base.md)、主题和扩展接口后，本机 Windows x64 release 程序为 9,790,464 字节，比初版网关增加 156 KiB。以下表格保留初版网关的对照数据。
 
 [统一对话首页](web-models/01-chat.png) · [DeepSeek 实站回复及 API 面板](web-models/03-reply.png) · [900 × 600 深色窗口](web-models/04-small-dark.png)
 
@@ -69,6 +121,8 @@ $reply.choices[0].message.content
 $qa = './apps/ai-ask-desktop/e2e/gateway/run.ps1'
 & $qa -Mode Check
 & $qa -Mode Live
+& $qa -Mode Tools
+& $qa -Mode Knowledge
 ```
 
-`Check` 检查界面、草稿隔离、接口开关、鉴权、列表、端口释放和窗口布局，不向模型发送消息。`Live` 还会向 DeepSeek 发送一个界面问题和两轮 API 测试问题，可能留下网站记录。主窗口原生截图位于 `test-results/gateway/shots/<模式>/`。验收宿主仅用于测试，不能作为发布包。千问、豆包的本地解析与网页输入测试见 `src/lib/__tests__/gateway*.test.ts`，真实登录后的验收需在对应网站会话下另行完成。
+`Check` 检查界面、草稿隔离、接口开关、鉴权、列表、端口释放和窗口布局，不向模型发送消息。`Live` 还会向 DeepSeek 发送一个界面问题和两轮 API 测试问题，可能留下网站记录。`Tools` 对 DeepSeek 执行上述两轮 Responses 函数验收。`Knowledge` 仅测试隔离目录和桌面界面。主窗口原生截图位于 `test-results/gateway/shots/<模式>/`。验收宿主仅用于测试，不能作为发布包。千问、豆包的本地解析与网页输入测试见 `src/lib/__tests__/gateway*.test.ts`，真实登录后的验收需在对应网站会话下另行完成。

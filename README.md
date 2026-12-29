@@ -1,10 +1,12 @@
 # AI Ask
 
-AI Ask 是 Hai Framework `1.0.0-rc.1` fullstack 应用。桌面端使用 Tauri 2，支持模型平台、翻译、划词、快速记、Markdown 和 Todo 便签。Android 端使用 Capacitor，支持模型平台、翻译、快速记和两类便签。两个客户端共用 Supabase 账号、平台目录和同步数据。
+AI Ask 是 Hai Framework `1.0.0-rc.2` fullstack 应用。桌面端使用 Tauri 2，支持模型平台、翻译、划词、快速记、Markdown 和 Todo 便签。Android 端使用 Capacitor，支持模型平台、翻译、快速记和两类便签。两个客户端共用 Supabase 账号、平台目录和同步数据。
 
 从 [GitHub Releases](https://github.com/200hub/ai-ask/releases/latest) 下载与系统和芯片匹配的安装包。Windows 使用 `.exe`，macOS 使用 `.dmg`，Linux 可选 AppImage 或 Debian / Ubuntu 的 `.deb`，Android 使用固定发布证书签名的 APK。
 
-桌面端左上角的「统一对话」支持 DeepSeek、千问国内版与豆包。可选开启仅限本机的 OpenAI 兼容文本接口。详见[网页模型与本机 API](docs/web-models.md)。
+桌面端左上角的「统一对话」支持 DeepSeek、千问国内版与豆包。可选开启仅限本机的 OpenAI 兼容接口，支持 Chat Completions、Responses API 和客户端函数调用。详见[网页模型与本机 API](docs/web-models.md)。
+
+左侧「知识库」可把普通便签双向同步到一个本机 Markdown 目录。支持外部编辑、按需关闭文档云同步、快速记、桌面钉选和 19 个 Hai 主题。详见[知识库使用与冲突恢复](docs/knowledge-base.md)。
 
 ## 工程结构
 
@@ -54,7 +56,7 @@ Windows 便签按显示器设备标识、工作区和缩放恢复位置。新便
 
 ### 应用主题
 
-桌面端在「设置 → 通用 → 外观」选择主题，Android 在底部「设置 → 主题模式」选择。默认跟随系统，也可固定为浅色或深色。更改会应用到本机的应用界面，包括快速记和便签，保留便签原有的颜色类别。每台设备分别记住主题。第三方网站沿用网站自身的外观设置。
+桌面端在「设置 → 通用 → 外观」选择主题，Android 在底部「设置 → 主题模式」选择。默认跟随系统，也可从 10 个浅色主题和 9 个深色主题中选择。更改会应用到本机的应用界面，包括快速记和便签，保留便签原有的颜色类别。每台设备分别记住主题。第三方网站沿用网站自身的外观设置。
 
 ### 快速记
 

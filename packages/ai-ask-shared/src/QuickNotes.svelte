@@ -47,6 +47,9 @@
   let search: HTMLDialogElement
   let field: HTMLInputElement
   let query = $state('')
+  let searchOpen = $state(false)
+  let offset = $state(0)
+  const pageSize = 30
   let selection = $state<{ x: number, y: number }>()
   const formats = [
     { command: 'bold', icon: Bold, label: 'quickNotes.bold' },
@@ -80,6 +83,8 @@
   const onDesktop = $derived(current && added?.(current))
   const placement = $derived(mobile ? t('android.notes.pin') : onDesktop ? t('quickNotes.remove') : t('quickNotes.add'))
   const results = $derived.by(() => {
+    if (!searchOpen)
+      return []
     const needle = query.trim().toLocaleLowerCase()
     return needle ? notes.filter(note => note.title.toLocaleLowerCase().includes(needle) || note.content.toLocaleLowerCase().includes(needle)) : notes
   })
@@ -347,6 +352,8 @@
   function find() {
     rememberCaret()
     query = ''
+    offset = 0
+    searchOpen = true
     search.showModal()
     field.focus()
   }
@@ -554,16 +561,16 @@
       {#if !mobile}<kbd title={t('quickNotes.search')}>{modifier} K</kbd><kbd title={t('quickNotes.new')}>{modifier} N</kbd>{/if}
     </div>
   {/if}
-  <dialog bind:this={search} aria-label={t('quickNotes.search')}>
+  <dialog bind:this={search} onclose={() => searchOpen = false} aria-label={t('quickNotes.search')}>
     <form onsubmit={submitSearch}>
       <Search size={17} />
-      <input type='search' bind:this={field} bind:value={query} placeholder={t('quickNotes.search')} aria-label={t('quickNotes.search')} />
+      <input type='search' oninput={() => offset = 0} bind:this={field} bind:value={query} placeholder={t('quickNotes.search')} aria-label={t('quickNotes.search')} />
       <Tooltip portal position='bottom' class='quick-tip' content={`${t('common.close')} · Esc`} delay={220}>
         <button type='button' aria-label={t('common.close')} onclick={() => search.close()}><X size={17} /></button>
       </Tooltip>
     </form>
     <div class='results'>
-      {#each results as note (note.id)}
+      {#each results.slice(offset, offset + pageSize) as note (note.id)}
         <button type='button' onclick={() => selectResult(note.id)}>
           <FileText size={16} /><span>{note.title.trim() || quickTitle(note.content) || t('desktopNotes.untitled')}</span>
         </button>
@@ -571,6 +578,13 @@
         <p>{t('quickNotes.noResults')}</p>
       {/each}
     </div>
+    {#if results.length > pageSize}
+      <div class='result-pages'>
+        <button type='button' disabled={offset === 0} onclick={() => offset -= pageSize}>{t('knowledge.prev')}</button>
+        <span>{Math.floor(offset / pageSize) + 1} / {Math.ceil(results.length / pageSize)}</span>
+        <button type='button' disabled={offset + pageSize >= results.length} onclick={() => offset += pageSize}>{t('knowledge.next')}</button>
+      </div>
+    {/if}
   </dialog>
 </section>
 
@@ -651,6 +665,7 @@
   dialog::backdrop { background: #18243949; }
   form { padding: 7px 10px 7px 16px; border-bottom: 1px solid var(--edge); gap: 9px; }
   input { flex: 1; min-width: 0; color: var(--fg); background: transparent; border: none; font-size: 16px; outline: none; }
+  .result-pages { display:flex; align-items:center; justify-content:space-evenly; padding:6px; font-size:13px; }
   .results { padding: 6px; max-height: 54dvh; overflow: auto; }
   .results button { width: 100%; gap: 8px; justify-content: flex-start; }
   .results button:first-child { color: var(--primary); background: var(--surface-tint); }

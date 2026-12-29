@@ -109,14 +109,37 @@ export function sameNoteValues(left: SyncedNoteRow, right: SyncedNoteRow): boole
     && kind(left) === kind(right) && visible(left) === visible(right) && (left.deleted_at === null) === (right.deleted_at === null)
 }
 
+/** 仅合并两侧各自改动的一段互不重叠的行。重叠、多义插入和超长文档交给冲突副本。 */
+function mergeMarkdown(base: string, local: string, remote: string) {
+  if (base.length + local.length + remote.length > 600_000)
+    throw overlap
+  const lines = base.split('\n')
+  function edit(text: string) {
+    const next = text.split('\n')
+    let start = 0
+    let tail = 0
+    const end = Math.min(lines.length, next.length)
+    while (start < end && lines[start] === next[start])
+      start++
+    while (tail < end - start && lines[lines.length - tail - 1] === next[next.length - tail - 1])
+      tail++
+    return { start, end: lines.length - tail, insert: next.slice(start, next.length - tail) }
+  }
+  const [a, b] = [edit(local), edit(remote)].sort((l, r) => l.start - r.start)
+  if (a.start === b.start || a.end > b.start)
+    throw overlap
+  return lines.slice(0, a.start).concat(a.insert, lines.slice(a.end, b.start), b.insert, lines.slice(b.end)).join('\n')
+}
+
 export function mergeNoteFields(base: SyncedNoteRow, local: SyncedNoteRow, remote: SyncedNoteRow): SyncedNoteRow | undefined {
   try {
     const mergedKind = field(kind(base), kind(local), kind(remote))
     if ((kind(base) !== kind(local) && base.content !== remote.content) || (kind(base) !== kind(remote) && base.content !== local.content))
       throw overlap
     const bothEditedContent = local.content !== remote.content && base.content !== local.content && base.content !== remote.content
-    const content = bothEditedContent && mergedKind === 'todo'
-      ? mergeTodo(base.content, local.content, remote.content)
+    const combine = mergedKind === 'todo' ? mergeTodo : mergeMarkdown
+    const content = bothEditedContent
+      ? combine(base.content, local.content, remote.content)
       : field(base.content, local.content, remote.content)
     if (content.length > NOTE_SYNC_LIMITS.MAX_CONTENT_LENGTH)
       throw overlap

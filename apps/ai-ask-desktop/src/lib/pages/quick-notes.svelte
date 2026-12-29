@@ -12,6 +12,7 @@
   import { Pin, PinOff, X } from '@lucide/svelte'
   import { emit, emitTo, listen } from '@tauri-apps/api/event'
   import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
+  import { applyAppearance as setAppearance } from 'ai-ask-shared/appearance'
   import QuickNotes from 'ai-ask-shared/quick-notes'
   import { onMount } from 'svelte'
 
@@ -146,7 +147,7 @@
   }
 
   function applyTheme() {
-    document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && systemTheme.matches))
+    setAppearance(theme, systemTheme.matches)
   }
 
   async function applyAppearance(config: Pick<QuickNotesScope, 'theme' | 'locale'>) {

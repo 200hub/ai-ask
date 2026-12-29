@@ -3,6 +3,7 @@
   import type { DesktopNoteBounds, DesktopNoteColor } from '$lib/types/desktop-note'
   import type { FocusCandidate } from '$lib/utils/todo-focus'
   import type { UnlistenFn } from '@tauri-apps/api/event'
+  import type { ThemeMode } from 'ai-ask-shared/appearance'
   import type { DesktopNoteTodoPreferences } from 'ai-ask-shared/todo'
   import DesktopNoteTodoEditor from '$lib/components/DesktopNoteTodoEditor.svelte'
   import MarkdownContent from '$lib/components/MarkdownContent.svelte'
@@ -12,13 +13,13 @@
   import { configStore } from '$lib/stores/config.svelte'
   import { desktopNotesStore } from '$lib/stores/desktop-notes.svelte'
   import { createPaperOverride, displayKey, displayOptions } from '$lib/stores/note-display.svelte'
-  import { DEFAULT_DESKTOP_NOTE_TODO_PREFERENCES, DESKTOP_NOTE_COLOR_PRESETS, DESKTOP_NOTES, TODO_FOCUS } from '$lib/utils/constants'
+  import { DEFAULT_DESKTOP_NOTE_TODO_PREFERENCES, DESKTOP_NOTE_COLOR_PRESETS, DESKTOP_NOTES, KNOWLEDGE, TODO_FOCUS } from '$lib/utils/constants'
   import { registerExitFlush } from '$lib/utils/exit-flush'
   import { logger } from '$lib/utils/logger'
   import { loadNoteTodoPreferences, saveNoteTodoPreferences, watchDesktopNotes } from '$lib/utils/storage'
-  import { X } from '@lucide/svelte'
+  import { BookOpen, X } from '@lucide/svelte'
   import { invoke } from '@tauri-apps/api/core'
-  import { emit, listen } from '@tauri-apps/api/event'
+  import { emit, emitTo, listen } from '@tauri-apps/api/event'
   import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
   import { onMount, untrack } from 'svelte'
 
@@ -46,6 +47,7 @@
 
   const currentNote = $derived(noteId ? desktopNotesStore.getNoteById(noteId) : null)
   const isTodo = $derived(currentNote?.kind === 'todo')
+  const cloudEnabled = $derived(configStore.config.desktopNotesSyncEnabled && (isTodo || configStore.config.knowledgeSyncEnabled))
   const paper = createPaperOverride()
   const account = $derived(currentNote ? currentNote.sync.ownerId ?? null : undefined)
   let preview = $state<number | null>(null)
@@ -112,6 +114,17 @@
 
   function handleContentInput(event: Event) {
     handleContentChange((event.target as HTMLTextAreaElement).value)
+  }
+
+  async function openDocument() {
+    try {
+      await desktopNotesStore.flushPersistPublic()
+      await emitTo('main', KNOWLEDGE.OPEN, noteId)
+      await invoke('show_main_window_for_selection')
+    }
+    catch {
+      saveError = true
+    }
   }
 
   async function retrySave() {
@@ -263,7 +276,7 @@
       }
     }))
 
-    register(listen<{ theme?: 'system' | 'light' | 'dark' }>('theme-changed', ({ payload }) => {
+    register(listen<{ theme?: ThemeMode }>('theme-changed', ({ payload }) => {
       if (payload.theme) {
         configStore.config.theme = payload.theme
         configStore.applyTheme()
@@ -298,8 +311,10 @@
       if (!isExiting && !closing && payload.noteId === noteId && payload.updatedAt === currentNote?.updatedAt)
         todoEditor?.locate(payload.index, payload.text)
     }))
-    register(listen<boolean>(DESKTOP_NOTES.SIGN_IN_REQUIRED_EVENT, ({ payload }) => {
-      signInRequired = payload
+    register(listen<{ paused: boolean, enabled: boolean, markdown: boolean }>(DESKTOP_NOTES.SIGN_IN_REQUIRED_EVENT, ({ payload }) => {
+      signInRequired = payload.paused
+      configStore.config.desktopNotesSyncEnabled = payload.enabled
+      configStore.config.knowledgeSyncEnabled = payload.markdown
     }).then((unlisten) => {
       void emit(DESKTOP_NOTES.SESSION_QUERY_EVENT).catch(error => logger.warn('Failed to request sync status', error))
       return unlisten
@@ -354,6 +369,11 @@
         <span>{currentNote.title || t(currentNote.kind === 'todo' ? 'desktopNotes.todo.label' : 'desktopNotes.markdownLabel')}</span>
       </div>
 
+      {#if !isTodo}
+        <button type='button' class='close-btn' aria-label={t('knowledge.title')} title={t('knowledge.title')} onclick={openDocument}>
+          <BookOpen size={15} />
+        </button>
+      {/if}
       <button
         class='close-btn'
         type='button'
@@ -441,9 +461,9 @@
       {/if}
     </div>
 
-    {#if signInRequired && currentNote.sync.ownerId}
+    {#if cloudEnabled && signInRequired && currentNote.sync.ownerId}
       <div class='sync-indicator' role='status' data-status='paused'>{t('desktopNotes.sync.signInRequired')}</div>
-    {:else if currentNote.sync.ownerId && (currentNote.sync.dirty || currentNote.sync.lastSyncedAt !== null)}
+    {:else if cloudEnabled && currentNote.sync.ownerId && (currentNote.sync.dirty || currentNote.sync.lastSyncedAt !== null)}
       <div class='sync-indicator' role='status' data-status={currentNote.sync.dirty ? 'pending' : 'success'}>
         {t(currentNote.sync.dirty ? 'desktopNotes.sync.pending' : 'desktopNotes.sync.autoSyncSuccess')}
       </div>

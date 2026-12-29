@@ -137,6 +137,8 @@
         }}
       />
       <h1 class='platform-name'>{appState.selectedPlatform.name}</h1>
+    {:else if appState.currentView === 'knowledge'}
+      <h1 class='platform-name'>{t('knowledge.title')}</h1>
     {:else if appState.currentView === 'gateway'}
       <h1 class='platform-name'>{t('gateway.title')}</h1>
     {:else if appState.currentView === 'translation'}

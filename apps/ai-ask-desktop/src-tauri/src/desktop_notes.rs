@@ -10,6 +10,7 @@ use tauri_plugin_store::StoreExt;
 use tokio::sync::Mutex;
 
 pub mod focus;
+pub(crate) mod knowledge;
 
 #[cfg(target_os = "windows")]
 mod windows_desktop;

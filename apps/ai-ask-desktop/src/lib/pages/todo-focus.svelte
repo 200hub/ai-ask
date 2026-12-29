@@ -5,6 +5,7 @@
   import { BellOff, CalendarCheck, ChevronRight } from '@lucide/svelte'
   import { invoke } from '@tauri-apps/api/core'
   import { emitTo, listen } from '@tauri-apps/api/event'
+  import { applyAppearance as setAppearance } from 'ai-ask-shared/appearance'
   import { onMount, tick } from 'svelte'
 
   let view = $state.raw<FocusView | null>(null)
@@ -12,7 +13,7 @@
   $effect(() => {
     const theme = view?.theme ?? 'system'
     const system = window.matchMedia('(prefers-color-scheme: dark)')
-    const apply = () => document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && system.matches))
+    const apply = () => setAppearance(theme, system.matches)
     apply()
     system.addEventListener('change', apply)
     return () => system.removeEventListener('change', apply)

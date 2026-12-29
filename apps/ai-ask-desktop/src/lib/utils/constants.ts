@@ -463,3 +463,11 @@ export const WEB_MODELS = {
   replyTimeout: 110000,
   maxPrompt: 64000,
 } as const
+
+export const KNOWLEDGE = {
+  OPEN: 'knowledge:open',
+  PAGE_SIZE: 40,
+  FILE_DELAY_MS: 500,
+  SCAN_INTERVAL_MS: 15_000,
+  SEARCH_DELAY_MS: 140,
+} as const

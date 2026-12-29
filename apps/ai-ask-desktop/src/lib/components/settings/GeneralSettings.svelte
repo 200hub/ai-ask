@@ -1,6 +1,7 @@
 <script lang='ts'>
   import type { Locale } from '$lib/i18n'
   import type { ShortcutFailure, ShortcutKind } from '$lib/types/shortcut'
+  import type { ThemeMode } from 'ai-ask-shared/appearance'
   import { i18n, SUPPORTED_LOCALES } from '$lib/i18n'
   import { configStore } from '$lib/stores/config.svelte'
   import { platformsStore } from '$lib/stores/platforms.svelte'
@@ -138,7 +139,7 @@
   /**
    * 切换主题
    */
-  async function handleThemeChange(theme: 'system' | 'light' | 'dark') {
+  async function handleThemeChange(theme: ThemeMode) {
     isSaving = true
     try {
       await configStore.setTheme(theme)

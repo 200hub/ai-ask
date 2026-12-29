@@ -25,6 +25,9 @@ use tokio::{
 };
 use uuid::Uuid;
 
+mod protocol;
+mod responses;
+
 const MODELS: [&str; 3] = ["deepseek", "qianwen", "doubao"];
 const LIMIT: usize = 256 * 1024;
 const IDLE: Duration = Duration::from_secs(125);
@@ -79,6 +82,7 @@ struct Server {
     key: String,
     pending: Pending,
     send: SendEvent,
+    history: Mutex<responses::History>,
 }
 
 fn authorize(view: &Webview) -> Result<(), String> {
@@ -111,6 +115,7 @@ pub(crate) async fn gateway_start(
     let pending = Pending::default();
     let server = Arc::new(Server {
         key: key.clone(),
+        history: Mutex::default(),
         port,
         pending: pending.clone(),
         send: Arc::new(move |event| events.send(event).is_ok()),
@@ -219,11 +224,19 @@ fn error_body(code: &str) -> Value {
         "model_not_found" => ("invalid_request_error", "Unknown web model."),
         "invalid_request" => (
             "invalid_request_error",
-            "Expected text messages ending with a user message.",
+            "Invalid messages, tool choice, or function results.",
         ),
         "unsupported" => (
             "invalid_request_error",
-            "Only text chat is supported. Tools and structured output are unavailable.",
+            "Use text messages and function tools only.",
+        ),
+        "response_not_found" => (
+            "invalid_request_error",
+            "Previous response is unavailable in this session.",
+        ),
+        "invalid_tool_call" => (
+            "api_error",
+            "The provider returned an invalid function call.",
         ),
         "not_found" => ("invalid_request_error", "Unknown endpoint or method."),
         "too_large" => (
@@ -257,7 +270,7 @@ fn error(code: &str) -> Response<Body> {
     let status = match code {
         "unauthorized" => 401,
         "forbidden" => 403,
-        "not_found" | "model_not_found" => 404,
+        "not_found" | "model_not_found" | "response_not_found" => 404,
         "too_large" => 413,
         "invalid_request" | "unsupported" => 400,
         "busy" | "limit" => 429,
@@ -265,68 +278,6 @@ fn error(code: &str) -> Response<Body> {
         _ => 502,
     };
     json_response(status, error_body(code))
-}
-
-fn parse_message(value: &Value) -> Result<Message, &'static str> {
-    let role = value["role"].as_str().ok_or("invalid_request")?;
-    if !matches!(role, "system" | "developer" | "user" | "assistant")
-        || !value["tool_calls"].is_null()
-    {
-        return Err("unsupported");
-    }
-    let content = match &value["content"] {
-        Value::String(s) => s.clone(),
-        Value::Array(parts) => {
-            let mut text = String::new();
-            for part in parts {
-                if part["type"] != "text" {
-                    return Err("unsupported");
-                }
-                text.push_str(part["text"].as_str().ok_or("invalid_request")?);
-            }
-            text
-        }
-        _ => return Err("invalid_request"),
-    };
-    if content.trim().is_empty() {
-        return Err("invalid_request");
-    }
-    Ok(Message {
-        role: role.into(),
-        content,
-    })
-}
-
-fn parse_request(data: &[u8]) -> Result<(String, Vec<Message>, bool), &'static str> {
-    let body: Value = serde_json::from_slice(data).map_err(|_| "invalid_request")?;
-    let model = body["model"].as_str().ok_or("invalid_request")?;
-    if !MODELS.contains(&model) {
-        return Err("model_not_found");
-    }
-    if (!body["tools"].is_null() && body["tools"] != json!([]))
-        || !body["functions"].is_null()
-        || (!body["response_format"].is_null() && body["response_format"]["type"] != "text")
-        || (!body["n"].is_null() && body["n"] != 1)
-    {
-        return Err("unsupported");
-    }
-    let stream = match body.get("stream") {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(flag)) => *flag,
-        _ => return Err("invalid_request"),
-    };
-    let values = body["messages"].as_array().ok_or("invalid_request")?;
-    if values.last().is_none_or(|value| value["role"] != "user") {
-        return Err("invalid_request");
-    }
-    if values.len() > 128 {
-        return Err("too_large");
-    }
-    let messages = values
-        .iter()
-        .map(parse_message)
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok((model.to_string(), messages, stream))
 }
 
 async fn handle(req: Request<Incoming>, server: Arc<Server>) -> Response<Body> {
@@ -350,6 +301,7 @@ async fn handle(req: Request<Incoming>, server: Arc<Server>) -> Response<Body> {
     {
         return error("unauthorized");
     }
+    let responses = req.uri().path() == "/v1/responses";
     match (req.method().as_str(), req.uri().path()) {
         ("GET", "/v1/models") => {
             let models: Vec<_> = MODELS
@@ -358,7 +310,10 @@ async fn handle(req: Request<Incoming>, server: Arc<Server>) -> Response<Body> {
                 .collect();
             return json_response(200, json!({"object":"list","data":models}));
         }
-        ("POST", "/v1/chat/completions") => {}
+        ("POST", "/v1/chat/completions" | "/v1/responses") => {}
+        (method @ ("GET" | "DELETE"), path) if path.starts_with("/v1/responses/") => {
+            return responses::lookup(&server, &path[14..], method == "DELETE");
+        }
         _ => return error("not_found"),
     }
     let data = match timeout(
@@ -371,11 +326,14 @@ async fn handle(req: Request<Incoming>, server: Arc<Server>) -> Response<Body> {
         Ok(Err(_)) => return error("too_large"),
         Err(_) => return error("timeout"),
     };
-    let (model, messages, streamed) = match parse_request(&data) {
+    let request = match protocol::parse(&data, responses, &server) {
         Ok(params) => params,
         Err(code) => return error(code),
     };
-    let id = format!("chatcmpl-{}", Uuid::new_v4().simple());
+    let model = request.model.clone();
+    let messages = request.prompt();
+    let prefix = if responses { "resp_" } else { "chatcmpl-" };
+    let id = format!("{prefix}{}", Uuid::new_v4().simple());
     let (tx, rx) = mpsc::channel(12);
     if let Ok(mut pending) = server.pending.lock() {
         pending.insert(id.clone(), tx);
@@ -406,10 +364,13 @@ async fn handle(req: Request<Incoming>, server: Arc<Server>) -> Response<Body> {
         Reply::Done => return error("upstream"),
         Reply::Delta { text } => text,
     };
-    if streamed {
-        return chat.stream(text);
-    }
     loop {
+        if request.stream && request.can_stream(&text) {
+            if responses {
+                return responses::stream_text(chat, request, text);
+            }
+            return chat.stream(text);
+        }
         match chat.read().await {
             Reply::Error { code } => return error(&code),
             Reply::Delta { text: part } => {
@@ -419,13 +380,15 @@ async fn handle(req: Request<Incoming>, server: Arc<Server>) -> Response<Body> {
                 text.push_str(&part);
             }
             Reply::Done => {
-                return json_response(
-                    200,
-                    json!({
-                        "id":chat.id, "created":chat.created, "model":chat.model, "object":"chat.completion",
-                        "choices":[{"index":0,"message":{"role":"assistant","content":text},"finish_reason":"stop"}]
-                    }),
-                )
+                let calls = match request.calls(&text) {
+                    Ok(calls) => calls,
+                    Err(code) => return error(code),
+                };
+                return if responses {
+                    responses::complete(&chat, request, text, calls)
+                } else {
+                    protocol::complete(&chat, request.stream, text, calls)
+                };
             }
         }
     }

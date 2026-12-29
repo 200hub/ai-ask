@@ -1,7 +1,7 @@
 {
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "source": "@h-ai/cli",
-  "integrity": "sha512-8Egx26kVCVwlw1QpUk50+z/xXn7blMWUfpVRJchYTncxqbWXOF+eQQL9pTf2p6m/MH064hyStxqDH3gjsgSAEQ==",
+  "integrity": "sha512-Ucp0XVt3kiq1FmYMjoRVtqnv5ayZP6FDGFkiSWn2GfQVng36pqMlbYJknkVWRjhrn/m9Ii/DoFk0Nv0htpkmfg==",
   "skills": [
     "hai-api-client",
     "hai-api-contract",

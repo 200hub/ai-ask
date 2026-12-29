@@ -92,24 +92,27 @@ export function mergeRemoteIntoLocal(
 export async function performFullSync(
   localNotes: DesktopNote[],
   expectedUserId: string,
+  includeMarkdown = true,
 ): Promise<{ notes: DesktopNote[], result: DesktopNotesSyncResult }> {
   const connected = await getCloudConnection()
   if (connected.userId !== expectedUserId)
     throw new Error('Cloud identity changed during synchronization')
-  const dirty = localNotes.filter(note => note.sync.dirty).map(note => ({ row: noteToRow(note, expectedUserId), base: note.sync.base }))
+  const selected = localNotes.filter(note => includeMarkdown || note.kind === 'todo')
+  const scope = (rows: SyncedNoteRow[]) => includeMarkdown ? rows : rows.filter(row => row.bounds.kind === 'todo')
+  const dirty = selected.filter(note => note.sync.dirty).map(note => ({ row: noteToRow(note, expectedUserId), base: note.sync.base }))
   const { rows, pushed } = await synchronizeNoteRows(dirty, expectedUserId, async () => {
     const pulled = await connected.client.notes.list({})
     if (!pulled.success)
       throw new Error(pulled.error.message)
-    return pulled.data
+    return scope(pulled.data)
   }, async (notes) => {
     const response = await connected.client.notes.reconcile({ notes })
     if (!response.success)
       throw new Error(response.error.message)
-    return response.data
+    return scope(response.data)
   }, title => i18n.format('desktopNotes.sync.conflictCopy', { title: title || i18n.t('desktopNotes.untitled') }))
   return {
-    notes: mergeRemoteIntoLocal(localNotes, rows, true),
+    notes: mergeRemoteIntoLocal(selected, rows, true),
     result: { pushed, pulled: rows.length, syncedAt: Date.now() },
   }
 }

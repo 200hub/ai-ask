@@ -256,6 +256,31 @@ describe('mergeRemoteIntoLocal', () => {
   })
 })
 
+describe('knowledge sync', () => {
+  it('keeps local and remote Markdown out of Todo reconciliation when disabled', async () => {
+    const sync = { dirty: true, lastSyncedAt: null }
+    const local = createLocalNote({ id: 'private', sync })
+    const task = createLocalNote({ id: 'task', kind: 'todo', sync })
+    const remote = createRemoteRow({ id: 'remote' })
+    list.mockResolvedValueOnce({ success: true, data: [remote] })
+    push.mockResolvedValueOnce({ success: true, data: [remote, syncModule.noteToRow(task, 'user-1')] })
+    const result = await syncModule.performFullSync([local, task], 'user-1', false)
+    expect(push).toHaveBeenCalledWith({ notes: [expect.objectContaining({ id: 'task' })] })
+    expect(result.notes.map(n => n.id)).toEqual(['task'])
+    expect(local.sync.dirty).toBe(true)
+  })
+
+  it('merges independent paragraphs and keeps conflicts on overlapping edits', () => {
+    const base = createLocalNote({ content: '甲\n乙\n丙' })
+    const local = { ...base, content: '甲一\n乙\n丙' }
+    const remote = { ...base, content: '甲\n乙\n丙三' }
+    expect(syncModule.rebaseDesktopEdit(base, local, remote, 'user-1').content).toBe('甲一\n乙\n丙三')
+    const collision = syncModule.rebaseDesktopEdit(base, local, { ...base, content: '甲二\n乙\n丙' }, 'user-1')
+    expect(collision.content).toBe(local.content)
+    expect(collision.sync.base?.content).toBe(base.content)
+  })
+})
+
 describe('hai notes transport', () => {
   it('uploads only dirty content, kind and visibility without device geometry', async () => {
     const note = createLocalNote({ kind: 'todo', sync: { dirty: true, lastSyncedAt: null } })

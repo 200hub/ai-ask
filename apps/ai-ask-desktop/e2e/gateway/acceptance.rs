@@ -45,6 +45,44 @@ pub async fn gateway_acceptance(
             }
             Ok(json!(std::env::var("GATEWAY_QA_MODE").unwrap_or_default()))
         }
+        "fixture" => {
+            let path =
+                std::path::PathBuf::from(std::env::var("GATEWAY_QA_DIR").map_err(|_| "Path")?)
+                    .join(format!("Library-{}", Uuid::new_v4()));
+            std::fs::create_dir_all(&path).map_err(|_| "fixture")?;
+            std::env::set_var("ASK_LIBRARY_TEST", &path);
+            for (name,text) in [
+                ("项目周报模板","本周进展与下一步计划"),
+                ("产品设计例会","把讨论结论、待确认项和负责人分开记录。"),
+                ("读书笔记 · 深度工作","留出连续的时间完成一件重要的事。"),
+                ("智能体协作清单","约定工作范围与文件目录，确认修改前后的差异。"),
+                ("常用 Markdown 写法","标题、列表、引用和代码示例。"),
+                ("知识库整理指南","用普通的 **Markdown 文件** 保存笔记，方便自己检索，也方便桌面智能体按需阅读。\n\n## 每周整理\n\n1. 从快速记收集本周的灵感和问题。\n2. 将相关记录归为一篇文档，补上结论和背景。\n3. 把正在跟进的文档钉到桌面。\n\n> 需要外部工具同步时，先关闭知识库的应用云同步。\n\n## 文件约定\n\n| 内容 | 存放方式 |\n| --- | --- |\n| 工作笔记 | 一篇一个 Markdown 文件 |\n| 待办事项 | 在 Todo 便签中跟进 |"),
+            ]{std::fs::write(path.join(format!("{name}.md")),text).map_err(|_|"write")?;}
+            Ok(json!(path))
+        }
+        "file" => {
+            let path =
+                std::path::PathBuf::from(std::env::var("ASK_LIBRARY_TEST").map_err(|_| "path")?);
+            let note = path.join("双向同步测试.md");
+            match args.as_str() {
+                Some("external") => {
+                    std::fs::write(note, "来自外部编辑器").map_err(|_| "edit")?;
+                    Ok(Value::Null)
+                }
+                Some("many") => {
+                    for i in 0..1000 {
+                        std::fs::write(
+                            path.join(format!("资料-{i:04}.md")),
+                            format!("Test fixture {i}"),
+                        )
+                        .map_err(|_| "bulk")?;
+                    }
+                    Ok(Value::Null)
+                }
+                _ => Ok(json!(std::fs::read_to_string(note).unwrap_or_default())),
+            }
+        }
         "record" => {
             println!("Result {args}");
             Ok(Value::Null)
@@ -62,6 +100,16 @@ pub async fn gateway_acceptance(
             {
                 return Err("Name".into());
             }
+            let view = if name == "07-sticky" {
+                view.app_handle()
+                    .webviews()
+                    .into_iter()
+                    .find(|(key, _)| key.starts_with("desktop-note-"))
+                    .ok_or("missing-sticky")?
+                    .1
+            } else {
+                view
+            };
             let path =
                 std::path::PathBuf::from(std::env::var("GATEWAY_QA_DIR").map_err(|_| "Path")?)
                     .join(format!("{name}.png"));
@@ -153,6 +201,68 @@ async fn http(args: Value) -> Result<Value, String> {
         "Models count=3 unauthenticated=401 requests=20 micros={}",
         start.elapsed().as_micros()
     );
+    if args["tools"] == true {
+        let post = |body: Value| {
+            client
+                .post(format!("{base}/responses"))
+                .bearer_auth(key)
+                .json(&body)
+        };
+        let ask = json!({"model":"deepseek","tools":[{"type":"function","name":"read_sample","description":"Get the sample number for a color.","parameters":{"type":"object","properties":{"color":{"type":"string","enum":["blue"]}},"required":["color"],"additionalProperties":false}}],"tool_choice":"required",
+            "input":"请调用 read_sample 获取 blue 对应的样例数字。首次回复只返回约定的 tool_calls JSON，不要自行猜测结果。拿到工具结果后，第一行输出该数字，再用六行分别介绍六种不同的蓝色，每行至少20字。"});
+        let response = post(ask)
+            .send()
+            .await
+            .map_err(|_| "request")?
+            .json::<Value>()
+            .await
+            .map_err(|_| "json")?;
+        if response["error"].is_object() {
+            println!("Provider failure {}", response["error"]["code"]);
+            return Err("provider".into());
+        }
+        let call = &response["output"][0];
+        if call["type"] != "function_call"
+            || call["name"] != "read_sample"
+            || call["arguments"] != "{\"color\":\"blue\"}"
+        {
+            return Err("arguments".into());
+        }
+        println!("Responses function name and arguments verified");
+        let code = format!("{:08}", Uuid::new_v4().as_u128() % 90000000 + 10000000);
+        let follow = json!({"model":"deepseek","stream":true,"previous_response_id":response["id"],"input":[{"type":"function_call_output","call_id":call["call_id"],"output":code}]});
+        let start = Instant::now();
+        let mut reply = post(follow).send().await.map_err(|_| "followup")?;
+        let mut chunks = 0;
+        let mut first = 0;
+        let mut bytes = Vec::new();
+        while let Some(part) = reply.chunk().await.map_err(|_| "read")? {
+            if chunks == 0 {
+                first = start.elapsed().as_millis()
+            }
+            bytes.extend(part);
+            chunks += 1;
+        }
+        let decoded = String::from_utf8(bytes).map_err(|_| "utf8")?;
+        let mut text = String::new();
+        let mut count = 0;
+        for data in decoded.lines().filter_map(|v| v.strip_prefix("data: ")) {
+            let event = serde_json::from_str::<Value>(data).map_err(|_| "event")?;
+            if event["type"] == "response.output_text.delta" {
+                count += 1;
+                text.push_str(event["delta"].as_str().unwrap_or_default());
+            }
+        }
+        println!("Responses chunks={chunks} deltas={count} first_ms={first} total_ms={} echoed={} complete={}",start.elapsed().as_millis(),text.contains(&code),decoded.contains("response.completed"));
+        if !text.contains(&code)
+            || chunks < 2
+            || count < 2
+            || !decoded.contains("response.completed")
+        {
+            return Err("stream".into());
+        }
+        return Ok(Value::Null);
+    }
     if args["live"] != true {
         return Ok(Value::Null);
     }

@@ -34,6 +34,7 @@ import {
   isDesktopNoteBoundsUsable,
   isDesktopNotePositionSane,
   normalizeDesktopNoteBounds,
+  normalizeStoredDesktopNoteBounds,
 } from '$lib/utils/desktop-note-bounds'
 import { logger } from '$lib/utils/logger'
 import {
@@ -104,6 +105,7 @@ async function resolveOpenBounds(noteId: string, inMemory: DesktopNoteBounds): P
 class DesktopNotesStore {
   notes = $state<DesktopNote[]>([])
   initialized = $state(false)
+  flushKnowledge?: () => Promise<void>
   syncing = $state(false)
   /** Hai Framework 认证会话信息 */
   session = $state<CloudSessionInfo>({ authenticated: false, email: null, userId: null })
@@ -171,7 +173,7 @@ class DesktopNotesStore {
     if (!this.session.authenticated || !this.session.userId)
       return false
     const ownerId = this.getSyncOwnerId()
-    return this.notes.some(note => note.sync.dirty && (!note.sync.ownerId || note.sync.ownerId === ownerId))
+    return this.notes.some(note => note.sync.dirty && (note.kind === 'todo' || configStore.config.knowledgeSyncEnabled !== false) && (!note.sync.ownerId || note.sync.ownerId === ownerId))
   }
 
   /** 可见便签 */
@@ -299,9 +301,12 @@ class DesktopNotesStore {
 
     // 合并 per-note bounds：每个便签窗口独立写自己的 bounds key，
     // 启动时读回并覆盖 notes 数组中可能过期的 bounds，避免竞态导致位置丢失。
+    const layouts = notes.length > 8
+      ? await invoke<Record<string, unknown>>('note_window_bounds', { ids: notes.filter(note => !note.deletedAt).map(note => note.id) })
+      : null
     const mergedNotes = await Promise.all(
       notes.map(async (note) => {
-        const savedBounds = await loadNoteBounds(note.id)
+        const savedBounds = layouts ? normalizeStoredDesktopNoteBounds(layouts[note.id]) : await loadNoteBounds(note.id)
         return savedBounds ? { ...note, bounds: savedBounds } : note
       }),
     )
@@ -719,6 +724,7 @@ class DesktopNotesStore {
     this.authError = null
     // 认证与同步共用队列，避免旧请求读写便签期间凭据被替换。
     const authentication = this.syncQueue.then(async () => {
+      await this.flushKnowledge?.()
       if (this.session.authenticated) {
         await this.claimUnownedNotes(this.getSyncOwnerId())
       }
@@ -752,6 +758,7 @@ class DesktopNotesStore {
     this.signingOut = true
     this.clearAutoSyncTimer()
     const signingOut = this.syncQueue.then(async () => {
+      await this.flushKnowledge?.()
       // 本地归属保存失败时保留当前账号，允许用户重试。
       if (this.session.authenticated) {
         await this.claimUnownedNotes(this.getSyncOwnerId())
@@ -780,6 +787,26 @@ class DesktopNotesStore {
   }
 
   // ==================== 同步 ====================
+
+  /** 目录归属和云会话必须按同一顺序切换，排队期间账号变化则取消本次操作。 */
+  withOwner<T>(owner: string | null, action: () => Promise<T>) {
+    const job = this.syncQueue.then(async () => {
+      if (this.quickNotesOwner !== owner)
+        throw new Error('Account changed')
+      return action()
+    })
+    this.syncQueue = job.then(() => {}, () => {})
+    return job
+  }
+
+  async setKnowledgeSync(enabled: boolean) {
+    const owner = this.quickNotesOwner
+    if (owner === undefined)
+      throw new Error('Account unavailable')
+    await this.withOwner(owner, async () => configStore.update({ knowledgeSyncEnabled: enabled }))
+    if (enabled && this.canSync())
+      this.queueAutoSync()
+  }
 
   async setSyncEnabled(enabled: boolean) {
     await configStore.setDesktopNotesSyncEnabled(enabled)
@@ -842,7 +869,8 @@ class DesktopNotesStore {
       this.startChanges()
       // 联网前持久化便签归属，确保同步失败或退出后也不会把 A 的便签发送给 B。
       await this.claimUnownedNotes(ownerId)
-      const snapshot = (await getDesktopNotes()).filter(note => note.sync.ownerId === ownerId)
+      const includeMarkdown = configStore.config.knowledgeSyncEnabled !== false
+      const snapshot = (await getDesktopNotes()).filter(note => note.sync.ownerId === ownerId && (includeMarkdown || note.kind === 'todo'))
 
       logger.info('Sync starting', {
         localCount: snapshot.length,
@@ -852,6 +880,7 @@ class DesktopNotesStore {
       const { notes, result } = await performFullSync(
         snapshot,
         this.session.userId!,
+        includeMarkdown,
       )
 
       if (this.getSyncOwnerId() !== ownerId) {
