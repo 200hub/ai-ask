@@ -31,6 +31,7 @@
   const site = $derived(models.find(item => item.id === model)!.site)
   const thread = $derived(threads[model])
   const busy = $derived(Boolean(thread.controller))
+  const needsWebsite = $derived(thread.error === 'login' || thread.error === 'challenge')
   let input: HTMLTextAreaElement
   let scroll: HTMLDivElement
   let pinned = true
@@ -227,9 +228,13 @@
                 </article>
               {/if}
               {#if thread.error}
-                <div class='failure' role='alert'>
+                <div class='failure' class:access={needsWebsite} role='alert'>
                   <span>{t(`gateway.${thread.error}`)}</span>
-                  <button disabled={!thread.draft.trim()} onclick={send}><RotateCcw size={14} />{t('gateway.retry')}</button>
+                  {#if needsWebsite}
+                    <button onclick={() => appState.switchToChatView(site)}><Globe size={15} />{t('gateway.web')}</button>
+                  {:else}
+                    <button disabled={!thread.draft.trim()} onclick={send}><RotateCcw size={14} />{t('gateway.retry')}</button>
+                  {/if}
                 </div>
               {/if}
             {/if}
@@ -376,6 +381,8 @@
   .security :global(svg) { flex-shrink:0; color:var(--accent-color); margin-top:2px; }
   .failure { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; border-radius:10px; padding:10px 14px; color:var(--error-color); background:var(--error-tint); font-size:13px; }
   .failure button { color:inherit; padding:4px; }
+  .failure.access { color:var(--text-primary); background:var(--surface-tint); }
+  .failure.access button { color:var(--color-primary); font-weight:600; }
   .feedback { position:absolute; bottom:24px; left:50%; transform:translateX(-50%); background:var(--text-primary); color:var(--bg-primary); border-radius:18px; padding:7px 16px; box-shadow:var(--shadow-sm); }
   @media (max-height:670px) {
     .security { margin-top:8px; padding-top:8px; }

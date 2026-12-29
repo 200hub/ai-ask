@@ -21,6 +21,63 @@ function fill(selector, value) {
   node.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
+function checkIcons(container) {
+  const icons = Array.from(container.querySelectorAll('span[class*="tabler--"]')).filter(icon => icon.offsetWidth)
+  const missing = icons.filter((icon) => {
+    const style = getComputedStyle(icon)
+    return !style.getPropertyValue('--ask-icon').trim() || !style.maskImage.includes('data:image/svg+xml')
+  })
+  if (!icons.length || missing.length)
+    throw new Error('editor-icons')
+  return icons.length
+}
+
+async function tableControls() {
+  const cell = find('.editor td')
+  cell.focus()
+  document.getSelection().collapse(cell, 0)
+  cell.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+  await until(() => find('[data-table-row] .edge-button'), 'table-handles')
+  await capture('08-table')
+  const count = checkIcons(find('.document'))
+  for (const axis of ['row', 'column']) {
+    const button = find(`[data-table-${axis}] .edge-button`)
+    const label = button.querySelector('.sr-only')
+    if (!label?.textContent.trim() || label.offsetWidth > 1 || label.offsetHeight > 1 || getComputedStyle(label).position !== 'absolute')
+      throw new Error('table-label')
+    button.click()
+    const panel = '.hai-floating-surface[role=dialog]'
+    await until(() => find(`${panel} .btn`), 'table-menu')
+    await capture(`09-${axis}`)
+    const menu = find(panel)
+    if (checkIcons(menu) !== 3 || getComputedStyle(menu.querySelector('.grid')).display !== 'grid')
+      throw new Error('table-options')
+    button.click()
+    await until(() => !find(panel), 'close-table')
+  }
+  await invoke('record', { tableIcons: count })
+}
+
+async function slashCommands(article) {
+  article.focus()
+  document.execCommand('insertText', false, '/')
+  await until(() => find('.editor-menu[role=listbox]'), 'slash')
+  await capture('10-slash')
+  const list = find('.editor-menu')
+  const options = Array.from(list.querySelectorAll('[role=option]'))
+  if (checkIcons(list) < 4 || options.some(option => getComputedStyle(option).borderTopWidth !== '0px'))
+    throw new Error('slash-options')
+  const press = key => article.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  press('ArrowDown')
+  await delay(80)
+  if (options[1].getAttribute('aria-selected') !== 'true' || getComputedStyle(options[1]).backgroundColor === getComputedStyle(options[0]).backgroundColor)
+    throw new Error('slash-selection')
+  press('Escape')
+  await until(() => !find('.editor-menu'), 'close-slash')
+  document.execCommand('delete')
+  await delay(150)
+}
+
 async function library() {
   find('[data-knowledge]').click()
   await until(() => find('[data-new]:enabled'), 'library', 40000)
@@ -36,11 +93,11 @@ async function library() {
   Array.from(document.querySelectorAll('.entry')).find(node => node.textContent.includes('知识库整理指南')).click()
   await until(() => find('[data-title]')?.value === '知识库整理指南' && find('.editor [role=document]')?.textContent.includes('工作笔记'), 'render')
   await capture('02-library')
-  const icons = Array.from(document.querySelectorAll('.document .edit-bar span[class*="tabler--"]')).filter(s => s.offsetWidth)
-  const missing = icons.filter(s => getComputedStyle(s).maskImage === 'none')
-  await invoke('record', { icons: icons.length, missing: missing.map(i => i.className) })
-  if (icons.length < 8 || missing.length)
+  const icons = checkIcons(find('.document .edit-bar'))
+  await invoke('record', { icons })
+  if (icons < 8)
     throw new Error('editor-icons')
+  await tableControls()
   find('[data-pin]').click()
   await until(() => find('[data-pin][aria-pressed="true"]'), 'pin')
   await delay(1100)
@@ -51,6 +108,7 @@ async function library() {
   await until(() => find('[data-title]')?.value === '' && find('.editor [contenteditable=true]'), 'new')
   fill('[data-title]', '双向同步测试')
   const article = find('.editor [contenteditable=true]')
+  await slashCommands(article)
   article.focus()
   document.execCommand('insertText', false, '甲')
   document.execCommand('insertParagraph')

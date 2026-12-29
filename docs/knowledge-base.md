@@ -30,3 +30,15 @@
 这组样本共 1,007 篇短文档。从点击刷新到列表显示总数约 374 毫秒，首屏列表只渲染 40 条，搜索可定位到第 799 号测试文档。耗时为本机单次观测，受文件长度、磁盘和目录状态影响。
 
 [文档编辑](knowledge/02-library.png) · [目录和同步](knowledge/01-directory.png) · [问 AI 草稿](knowledge/03-draft.png) · [桌面便签](knowledge/07-sticky.png) · [主题选择](knowledge/05-themes.png) · [夜空小窗口](knowledge/04-dark.png) · [护眼](knowledge/06-eye-care.png)
+
+进入表格单元格后，左侧的纵向省略号打开行操作，顶部的横向省略号打开列操作。输入半角 `/` 可打开命令菜单。用方向键选择，按 Enter 执行，按 Esc 收起。原生验收还会打开两处表格菜单，检查图标、辅助文字和键盘选中态。
+
+[表格按钮](knowledge/08-table.png) · [行操作](knowledge/09-row.png) · [列操作](knowledge/09-column.png) · [斜杠菜单](knowledge/10-slash.png)
+
+### Android 体验
+
+Android 的「便签」和「快速记」支持离线使用。本机 Markdown 目录由 Windows 端管理。Android 使用独立应用存储，登录同一账号并启用同步后才能与桌面交换文档。只想体验时可保持未登录。
+
+本轮在 Android 15 模拟器上用独立包名验证了离线创建、勾选待办、快速记插入表格和切换主题。冷启动后复查了便签内容、表格和勾选状态。
+
+[手机斜杠菜单](knowledge/android-slash.png) · [表格编辑](knowledge/android-table.png) · [主题选择](knowledge/android-themes.png) · [冷启动后的便签](knowledge/android-notes.png)

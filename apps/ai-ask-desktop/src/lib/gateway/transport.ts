@@ -3,12 +3,14 @@ import { ChildWebviewProxy } from '$lib/utils/childWebview'
 import { BUILT_IN_AI_PLATFORMS, WEB_MODELS } from '$lib/utils/constants'
 import { getDefaultChatTemplate } from '$lib/utils/injection-templates'
 import { invoke } from '@tauri-apps/api/core'
+import access from './access.js?raw'
 import page from './page.js?raw'
 import parser from './parser.js?raw'
 
 interface Packet { delta?: string, done?: boolean, sent?: boolean, error?: string, reads?: number, end?: number }
 const install = `(${page.replace('export function', 'function')})`
 const decode = `(${parser.replace('export function', 'function')})`
+const accessCheck = `(${access.replace('export function', 'function')})`
 
 export class ModelPage {
   readonly key = crypto.randomUUID()
@@ -64,7 +66,7 @@ export class ModelPage {
       if (!('selector' in actions[0]) || !('selector' in actions[1]))
         throw new Error('unavailable')
       const scope = { key: this.key, origin: this.origin, model: this.model, input: actions[0].selector, send: actions[1].selector }
-      init = `${install}(${JSON.stringify(scope)},${decode});`
+      init = `${install}(${JSON.stringify(scope)},${decode},blocked);`
     }
     const script = `(async () => {
       const send = value => {
@@ -75,9 +77,12 @@ export class ModelPage {
           : 'https://injection.localhost/error?r=${requestId}&m=size'
       }
       try {
+        if (location.origin !== ${JSON.stringify(this.origin)})
+          return send({ error: 'session' })
+        const blocked = ${accessCheck};
         ${init}
         const execute = window[${JSON.stringify(this.key)}]
-        send(execute ? await execute(${JSON.stringify(request)}) : { error: 'session' })
+        send(execute ? await execute(${JSON.stringify(request)}) : { error: blocked() || 'session' })
       } catch { send({ error: 'unavailable' }) }
     })();`
     const packet = await invoke<Packet>('run_selection_injection', {

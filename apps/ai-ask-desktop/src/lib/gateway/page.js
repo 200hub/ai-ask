@@ -1,5 +1,5 @@
 // 通过原生注入执行，函数闭包只能使用当前网页和显式参数。
-export function installPage({ origin, model, input, send, key }, createParser) {
+export function installPage({ origin, model, input, send, key }, createParser, blocked) {
   if (location.origin !== origin || !window.__aiAskWebModel)
     return
   const visible = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'
@@ -16,13 +16,7 @@ export function installPage({ origin, model, input, send, key }, createParser) {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
   let path
   let active
-  const blocked = () => {
-    if (find('iframe[src*="captcha"],[id*="captcha" i],[class*="captcha" i]'))
-      return 'challenge'
-    if (find('input[type="tel"],[role="dialog"] input[autocomplete="one-time-code"],iframe[src*="/login"]'))
-      return 'login'
-    return ''
-  }
+  const wrongPage = resume => resume ? path !== location.pathname : !/^\/(?:chat\/?)?$/.test(location.pathname)
 
   async function receive(response, current) {
     try {
@@ -63,7 +57,10 @@ export function installPage({ origin, model, input, send, key }, createParser) {
   }
 
   async function start({ prompt, resume }) {
-    if (active || (resume ? path !== location.pathname : path || !/^\/(?:chat\/?)?$/.test(location.pathname)))
+    const gate = blocked()
+    if (gate)
+      return { error: gate }
+    if (active || (!resume && path) || wrongPage(resume))
       return { error: 'session' }
     // 等待单页应用完成挂载，避免页面刚加载就输入，用户草稿永远不覆盖。
     for (let i = 0; i < 80 && !editor() && !blocked(); i++)
@@ -73,6 +70,8 @@ export function installPage({ origin, model, input, send, key }, createParser) {
     const node = editor()
     if (blocked() || !node)
       return { error: blocked() || 'unavailable' }
+    if (wrongPage(resume))
+      return { error: 'session' }
     if (content(node))
       return { error: 'draft' }
     if (node instanceof HTMLTextAreaElement) {
@@ -95,11 +94,12 @@ export function installPage({ origin, model, input, send, key }, createParser) {
     }
     for (let i = 0; i < 20; i++) {
       await wait(100)
+      const reason = blocked()
+      if (reason || wrongPage(resume))
+        return { error: reason || 'session' }
       const button = submit()
       if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true' || content(node) !== prompt)
         continue
-      if (blocked() || (resume ? path !== location.pathname : !/^\/(?:chat\/?)?$/.test(location.pathname)))
-        return { error: blocked() || 'session' }
       active = { pending: '', reads: 0, size: 0, started: Date.now() }
       window.__aiAskWebModel.receive = response => receive(response, active)
       button.click()
@@ -111,7 +111,7 @@ export function installPage({ origin, model, input, send, key }, createParser) {
   async function poll() {
     const current = active
     if (!current)
-      return { error: 'session' }
+      return { error: blocked() || 'session' }
     if (!current.end && !current.pending) {
       await new Promise((resolve) => {
         const timer = setTimeout(resolve, 450)

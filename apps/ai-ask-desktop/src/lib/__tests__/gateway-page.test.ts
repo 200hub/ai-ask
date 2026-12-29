@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pageAccess } from '../gateway/access.js'
 import { installPage } from '../gateway/page.js'
 import { createParser } from '../gateway/parser.js'
 
@@ -14,7 +15,7 @@ let receive: { receive: (response: Response) => Promise<void> }
 let clicks: string[]
 
 function mount(model: string) {
-  installPage({ origin: location.origin, model, input: 'textarea', send: 'button', key }, createParser)
+  installPage({ origin: location.origin, model, input: 'textarea', send: 'button', key }, createParser, pageAccess)
   return Reflect.get(window, key) as (request: { action: 'start' | 'poll', resume?: boolean, prompt?: string }) => Promise<Packet>
 }
 
@@ -96,6 +97,33 @@ describe('web model page boundary', () => {
     const first = call({ action: 'start', prompt: 'ignored' })
     await vi.advanceTimersByTimeAsync(800)
     expect(await first).toEqual({ error: 'challenge' })
+    expect(clicks).toHaveLength(0)
+  })
+
+  it.each(['/sign_in?redirect=/', '/login/', '/sign-in'])('identifies %s before the login form mounts', async (route) => {
+    history.replaceState(null, '', route)
+    const call = mount('deepseek')
+    expect(await call({ action: 'start', prompt: 'hi' })).toEqual({ error: 'login' })
+    expect(await call({ action: 'start', prompt: 'hi', resume: true })).toEqual({ error: 'login' })
+    expect(document.querySelector('textarea')!.value).toBe('')
+    expect(clicks).toHaveLength(0)
+  })
+
+  it('never writes a prompt if the provider navigates during startup', async () => {
+    const call = mount('deepseek')
+    const start = call({ action: 'start', prompt: 'hi' })
+    history.replaceState(null, '', '/chat/s/other')
+    await vi.advanceTimersByTimeAsync(800)
+    expect(await start).toEqual({ error: 'session' })
+    expect(document.querySelector('textarea')!.value).toBe('')
+    expect(clicks).toHaveLength(0)
+  })
+
+  it('recognizes verification on a sign-in page without submitting', async () => {
+    history.replaceState(null, '', '/sign_in')
+    document.body.append(Object.assign(document.createElement('div'), { id: 'captcha' }))
+    const call = mount('deepseek')
+    expect(await call({ action: 'start', prompt: 'hi' })).toEqual({ error: 'challenge' })
     expect(clicks).toHaveLength(0)
   })
 })
