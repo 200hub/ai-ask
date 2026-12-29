@@ -271,6 +271,11 @@ pub(crate) async fn ensure_child_webview(
             WebviewUrl::External(requested_url.clone()),
         );
 
+        // 仅在独立对话页安装响应观察器，普通平台页保留原有行为。
+        let web_model = payload.id.starts_with("web-model-");
+        if web_model {
+            builder = builder.initialization_script(include_str!("../../src/lib/gateway/watch.js"));
+        }
         if should_use_desktop_user_agent(&payload.id, &payload.url) {
             builder = builder.user_agent(CHILD_WEBVIEW_DESKTOP_USER_AGENT);
         }
@@ -343,7 +348,9 @@ pub(crate) async fn ensure_child_webview(
         {
             let webview_id_new_window = payload.id.clone();
             builder = builder.on_new_window(move |url, _features| {
-                open_new_window_in_browser(&webview_id_new_window, &url);
+                if !web_model {
+                    open_new_window_in_browser(&webview_id_new_window, &url);
+                }
                 NewWindowResponse::Deny
             });
         }

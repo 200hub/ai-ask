@@ -10,6 +10,8 @@ mod cloud_credentials;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod desktop_notes;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod gateway;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod global_selection;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod proxy;
@@ -177,6 +179,7 @@ fn run_desktop() {
             }
         }))
         .manage(ChildWebviewManager::default())
+        .manage(gateway::Gateway::default())
         .manage(DesktopNoteWindows::default())
         .manage(focus::FocusState::default())
         .manage(ToolbarManager::default())
@@ -288,6 +291,9 @@ fn run_desktop() {
             open_platform_in_main_window,
             window_control::show_main_window_for_selection,
             ensure_child_webview,
+            gateway::gateway_start,
+            gateway::gateway_stop,
+            gateway::gateway_reply,
             set_child_webview_bounds,
             show_child_webview,
             hide_child_webview,

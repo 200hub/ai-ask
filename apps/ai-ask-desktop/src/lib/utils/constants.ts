@@ -454,3 +454,12 @@ export const DEBUG_INJECTION = {
   SEND_SELECTOR: 'button[data-testid="send-button"]',
   SEND_TEMPLATE: 'Send Message',
 } as const
+
+export const WEB_MODELS = {
+  ids: ['deepseek', 'qianwen', 'doubao'],
+  port: 17653,
+  idleMs: 180000,
+  loadTimeout: 20000,
+  replyTimeout: 110000,
+  maxPrompt: 64000,
+} as const

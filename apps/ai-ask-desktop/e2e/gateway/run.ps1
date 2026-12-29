@@ -1,0 +1,56 @@
+param([ValidateSet('Check','Live','Chat','Build')][string]$Mode='Check')
+$ErrorActionPreference='Stop'
+$desktop=(Resolve-Path "$PSScriptRoot/../..").Path
+$repo=(Resolve-Path "$desktop/../..").Path
+$src="$desktop/src-tauri"
+$work="$repo/test-results/gateway"
+$dest="$work/qa/apps/ai-ask-desktop"
+$out="$dest/src-tauri"
+$null=New-Item -ItemType Directory -Force -Path $out,"$work/shots","$work/isolated","$dest/src/lib/gateway"
+Copy-Item "$repo/package.json" "$work/qa" -Force
+foreach ($file in 'src','tests','icons','capabilities','Cargo.toml','Cargo.lock','build.rs','tauri.conf.json') {
+  Copy-Item "$src/$file" -Destination $out -Recurse -Force
+}
+Copy-Item "$desktop/src/lib/gateway/watch.js" "$dest/src/lib/gateway" -Force
+Copy-Item "$desktop/dist" -Destination $dest -Recurse -Force
+Copy-Item "$PSScriptRoot/acceptance.rs" "$out/src/" -Force
+$code=(Get-Content "$out/src/lib.rs" -Raw).Replace('mod gateway;', "mod gateway;" + [Environment]::NewLine + 'mod acceptance;')
+$code=$code.Replace('gateway::gateway_start,','acceptance::gateway_acceptance, gateway::gateway_start,')
+$code=$code.Replace('update::init(&handle)?;', 'let _ = &handle;').Replace('shortcuts::initialize(&handle);','')
+# 密钥仅留在测试进程内，供 Rust 侧独立 HTTP 客户端发起验收。
+(Get-Content "$src/src/gateway.rs" -Raw).Replace('Ok(Endpoint { key, port })','*crate::acceptance::TEST_KEY.lock().unwrap() = Some(key.clone()); Ok(Endpoint { key, port })') | Set-Content "$out/src/gateway.rs" -Encoding utf8
+$code | Set-Content "$out/src/lib.rs" -Encoding utf8
+Copy-Item "$PSScriptRoot/driver.js" "$dest/dist/gateway-test.js" -Force
+(Get-Content "$desktop/dist/index.html" -Raw).Replace('</body>','<script type="module" src="./gateway-test.js"></script></body>') | Set-Content "$dest/dist/index.html" -Encoding utf8
+$config=Get-Content "$src/tauri.conf.json" -Raw | ConvertFrom-Json -AsHashtable
+$config.identifier='com.200hub.aiask.e2e.gateway'
+$config.app.appDirectoriesOverride="$work/isolated"
+$config.app.windows[0].title='AI Ask Gateway QA'
+$config.app.windows[0].visible=$false
+$config.app.windows[0].devtools=$false
+$config | ConvertTo-Json -Depth 20 | Set-Content "$out/tauri.conf.json" -Encoding utf8
+$vars='TAURI_CONFIG','CARGO_TARGET_DIR','CARGO_PROFILE_DEV_OPT_LEVEL','CARGO_PROFILE_DEV_DEBUG','CARGO_PROFILE_DEV_BUILD_OVERRIDE_OPT_LEVEL','WEBVIEW2_USER_DATA_FOLDER','GATEWAY_QA_DIR','GATEWAY_QA_PID','GATEWAY_QA_MODE'
+$before=@{}
+foreach($key in $vars){$before[$key]=[Environment]::GetEnvironmentVariable($key)}
+try {
+  $env:TAURI_CONFIG=$null
+  $env:CARGO_TARGET_DIR="$repo/test-results/webview-models/target"
+  $env:CARGO_PROFILE_DEV_OPT_LEVEL='0'
+  $env:CARGO_PROFILE_DEV_DEBUG='0'
+  $env:CARGO_PROFILE_DEV_BUILD_OVERRIDE_OPT_LEVEL='0'
+  cargo build --locked --quiet --features tauri/custom-protocol --manifest-path "$out/Cargo.toml" -j 6
+  if ($LASTEXITCODE){throw 'Test host compilation failed'}
+  if ($Mode -eq 'Build'){return}
+  $app=Get-Process -Name ai-ask | Where-Object Path -EQ (Join-Path $env:LOCALAPPDATA 'AI Ask/ai-ask.exe')
+  if (!$app -or $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -or $env:WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER){throw 'Start the normal installed application first'}
+  $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $env:LOCALAPPDATA 'com.200hub.aiask'
+  $runtime=@(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' AND ParentProcessId=$($app.Id)" | Where-Object {$_.CommandLine.Contains("$env:WEBVIEW2_USER_DATA_FOLDER\EBWebView") -and $_.CommandLine -notmatch 'remote-debugging'})
+  if ($runtime.Count -ne 1) {throw 'No unambiguous existing runtime'}
+  $env:GATEWAY_QA_DIR=(New-Item -ItemType Directory -Path "$work/shots/$Mode" -Force).FullName
+  $env:GATEWAY_QA_PID=$runtime[0].ProcessId
+  $env:GATEWAY_QA_MODE=$Mode
+  & "$env:CARGO_TARGET_DIR/debug/ai-ask.exe"
+  if ($LASTEXITCODE){throw 'Gateway checks failed'}
+} finally {
+  foreach($key in $vars){[Environment]::SetEnvironmentVariable($key,$before[$key])}
+}

@@ -4,7 +4,7 @@
   import { appState } from '$lib/stores/app.svelte'
   import { configStore } from '$lib/stores/config.svelte'
   import { platformsStore } from '$lib/stores/platforms.svelte'
-  import { Languages, NotebookPen, Settings } from '@lucide/svelte'
+  import { Languages, MessagesSquare, NotebookPen, Settings } from '@lucide/svelte'
   /**
    * 侧边栏组件 - 显示AI平台图标和功能入口
    */
@@ -32,6 +32,15 @@
 
 <aside class='sidebar'>
   <nav class='platform-list' aria-label={t('sidebar.platforms')}>
+    <button
+      class='platform-item'
+      aria-pressed={appState.currentView === 'gateway'}
+      title={t('gateway.title')}
+      aria-label={t('gateway.title')}
+      onclick={() => appState.currentView = 'gateway'}
+    >
+      <MessagesSquare size={22} />
+    </button>
     {#each platformsStore.enabledPlatforms as platform (platform.id)}
       <button
         class='platform-item'
@@ -99,7 +108,7 @@
     border-right: 1px solid var(--border-color);
     user-select: none;
   }
-  .platform-list, .bottom-actions { width: 100%; padding-block: 12px; gap: 4px; }
+  .platform-list, .bottom-actions { width: 100%; padding-block: 10px; gap: 3px; }
   .platform-list { min-height: 0; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; }
   .bottom-actions { border-top: 1px solid var(--border-color); flex-shrink: 0; }
   button {

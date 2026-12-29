@@ -4,6 +4,8 @@ AI Ask 是 Hai Framework `1.0.0-rc.1` fullstack 应用。桌面端使用 Tauri 2
 
 从 [GitHub Releases](https://github.com/200hub/ai-ask/releases/latest) 下载与系统和芯片匹配的安装包。Windows 使用 `.exe`，macOS 使用 `.dmg`，Linux 可选 AppImage 或 Debian / Ubuntu 的 `.deb`，Android 使用固定发布证书签名的 APK。
 
+桌面端左上角的「统一对话」支持 DeepSeek、千问国内版与豆包。可选开启仅限本机的 OpenAI 兼容文本接口。详见[网页模型与本机 API](docs/web-models.md)。
+
 ## 工程结构
 
 ```text

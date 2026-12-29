@@ -34,6 +34,12 @@ tauri-plugin-autostart = "2.7.0"
 tauri-plugin-single-instance = "2.5.5"
 arboard = "3.7.0"
 keyring = "4.2.0"
+# 复用现有 HTTP 栈与异步运行时，仅启用本机 HTTP/1 服务。
+hyper = { version = "1.12", features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+http-body-util = "0.1.5"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+uuid = { version = "1", features = ["v4"] }
 minisign-verify = "0.3"
 tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["native-tls", "system-proxy"] }
 reqwest = { version = "0.13.5", default-features = false, features = [

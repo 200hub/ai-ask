@@ -127,4 +127,4 @@ export type SettingsTab = 'general' | 'platforms' | 'proxy' | 'translation' | 'd
 /**
  * 视图类型
  */
-export type ViewType = 'welcome' | 'chat' | 'translation' | 'settings' | 'debug' | 'toolbar'
+export type ViewType = 'welcome' | 'chat' | 'gateway' | 'translation' | 'settings' | 'debug' | 'toolbar'
