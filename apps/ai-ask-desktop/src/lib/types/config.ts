@@ -30,6 +30,8 @@ export interface AppConfig {
   // 平台设置
   defaultPlatform: string | null
   lastUsedPlatform: string | null
+  /** 仅本机显式开启统一对话。本机 API 仍需每次单独启动。 */
+  gatewayEnabled: boolean
 
   // 翻译设置
   currentTranslator: string
@@ -102,6 +104,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   autoUpdateEnabled: false,
   defaultPlatform: null,
   lastUsedPlatform: null,
+  gatewayEnabled: false,
   currentTranslator: 'google',
   selectionToolbarEnabled: true,
   selectionToolbarIgnoredApps: [],

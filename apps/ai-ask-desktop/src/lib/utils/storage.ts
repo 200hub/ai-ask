@@ -190,6 +190,7 @@ export async function getConfig(): Promise<AppConfig> {
     // 多个窗口会同时读配置。读取时只校验内存副本，避免将过时快照写回。
     const { desktopNotesServerUrl, ...settings } = config as AppConfig & { desktopNotesServerUrl?: unknown }
     const merged: AppConfig = { ...DEFAULT_CONFIG, ...settings }
+    merged.gatewayEnabled = settings.gatewayEnabled === true
     merged.proxy = normalizeProxyConfig(merged.proxy)
     // 切换服务必须重新确认同步，不能把其他服务上的启用状态沿用到本服务。
     if (desktopNotesServerUrl && desktopNotesServerUrl !== HAI_SYNC.DEFAULT_SERVER_URL) {
@@ -221,11 +222,19 @@ export async function getConfig(): Promise<AppConfig> {
 /**
  * 保存应用配置
  */
-export async function saveConfig(config: AppConfig): Promise<void> {
+export async function saveConfig(config: AppConfig, previous?: AppConfig): Promise<void> {
   try {
     const storeInstance = await initStore()
     await storeInstance.set(STORAGE_KEYS.CONFIG, config)
-    await storeInstance.save()
+    try {
+      await storeInstance.save()
+    }
+    catch (error) {
+      // Store.set 先更新进程内缓存。写盘失败时避免后续无关设置带上未生效的开关。
+      if (previous)
+        await storeInstance.set(STORAGE_KEYS.CONFIG, previous)
+      throw error
+    }
   }
   catch (error) {
     logger.error('Failed to save config', error)
@@ -242,7 +251,7 @@ export function updateConfig(updates: Partial<AppConfig>): Promise<AppConfig> {
       const currentConfig = await getConfig()
       const newConfig: AppConfig = { ...currentConfig, ...updates }
       newConfig.proxy = normalizeProxyConfig(newConfig.proxy)
-      await saveConfig(newConfig)
+      await saveConfig(newConfig, currentConfig)
       return newConfig
     }
     catch (error) {

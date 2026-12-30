@@ -3,6 +3,7 @@
   import type { ShortcutFailure, ShortcutKind } from '$lib/types/shortcut'
   import type { ThemeMode } from 'ai-ask-shared/appearance'
   import { i18n, SUPPORTED_LOCALES } from '$lib/i18n'
+  import { appState } from '$lib/stores/app.svelte'
   import { configStore } from '$lib/stores/config.svelte'
   import { platformsStore } from '$lib/stores/platforms.svelte'
   import { translationStore } from '$lib/stores/translation.svelte'
@@ -21,6 +22,7 @@
   const t = i18n.t
 
   let isSaving = $state(false)
+  let savingGateway = $state(false)
   let currentLocale = $state<Locale>(i18n.locale.get())
   let changingShortcut = $state<ShortcutKind | null>(null)
   const shortcutErrors = $state<Partial<Record<ShortcutKind, { reason: ShortcutFailure, accelerator: string }>>>({})
@@ -204,6 +206,20 @@
     }
     catch (error) {
       logger.error('Failed to change auto update', error)
+    }
+  }
+
+  async function changeGateway(input: HTMLInputElement) {
+    savingGateway = true
+    try {
+      await configStore.update({ gatewayEnabled: input.checked })
+    }
+    catch {
+      input.checked = configStore.config.gatewayEnabled
+      appState.setError(t('errors.saveFailed'))
+    }
+    finally {
+      savingGateway = false
     }
   }
 
@@ -482,6 +498,25 @@
           <option value={locale.code}>{locale.nativeName}</option>
         {/each}
       </select>
+    </div>
+  </div>
+
+  <div class='setting-group'>
+    <h3 class='group-title'>{t('gateway.title')}</h3>
+    <div class='setting-item'>
+      <div class='setting-label'>
+        <span class='label-text'>{t('gateway.optIn')}</span>
+        <span id='gateway-description' class='label-description'>{t('gateway.optInHint')}</span>
+      </div>
+      <label class='toggle-switch'>
+        <input
+          type='checkbox' data-gateway-enabled
+          aria-label={t('gateway.optIn')} aria-describedby='gateway-description'
+          checked={configStore.config.gatewayEnabled} disabled={savingGateway}
+          onchange={event => changeGateway(event.currentTarget)}
+        />
+        <span class='toggle-slider'></span>
+      </label>
     </div>
   </div>
 

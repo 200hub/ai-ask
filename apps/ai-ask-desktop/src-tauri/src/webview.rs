@@ -54,6 +54,32 @@ pub(crate) struct ChildWebviewManager {
 
 type InjectionReply = oneshot::Sender<Result<serde_json::Value, String>>;
 
+const MODEL_PAGE_PREFIX: &str = "web-model-";
+
+impl ChildWebviewManager {
+    /// 主页面重载后旧模型页的随机 ID 已丢失。保留普通平台页、翻译页和登录数据。
+    pub(crate) fn close_model_pages(&self) {
+        let pages = match self.webviews.lock() {
+            Ok(mut views) => views
+                .extract_if(|id, _| id.starts_with(MODEL_PAGE_PREFIX))
+                .collect::<Vec<_>>(),
+            Err(_) => {
+                log::error!("Could not acquire child webviews during main page reload");
+                return;
+            }
+        };
+        if let Ok(mut pending) = self.pending_injections.lock() {
+            pending.retain(|(id, _), _| !id.starts_with(MODEL_PAGE_PREFIX));
+        }
+        // 关闭 WebView 可能触发原生回调，不能持有视图表的锁。
+        for (_, entry) in pages {
+            if let Err(error) = entry.webview.close() {
+                log::warn!("Could not close a retired model page: {error}");
+            }
+        }
+    }
+}
+
 /// 单个子 WebView 的管理信息
 ///
 /// 包含 Webview 实例和关联的代理配置
@@ -188,6 +214,10 @@ pub(crate) async fn ensure_child_webview(
     let window = crate::window_control::resolve_main_window(&app)
         .ok_or_else(|| "Main window not found".to_string())?;
     let requested_url = parse_external_url(&payload.url)?;
+    let web_model = payload.id.starts_with(MODEL_PAGE_PREFIX);
+    if web_model {
+        crate::gateway::require_enabled(&app)?;
+    }
     log::debug!(
         "Ensuring child webview exists: id={}, origin={}, has_proxy={}, has_bounds={}",
         payload.id,
@@ -272,7 +302,6 @@ pub(crate) async fn ensure_child_webview(
         );
 
         // 仅在独立对话页安装响应观察器，普通平台页保留原有行为。
-        let web_model = payload.id.starts_with("web-model-");
         if web_model {
             builder = builder.initialization_script(include_str!("../../src/lib/gateway/watch.js"));
         }

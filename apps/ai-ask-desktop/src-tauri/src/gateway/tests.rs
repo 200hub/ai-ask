@@ -1,5 +1,15 @@
 use super::*;
 
+#[test]
+fn unified_chat_requires_an_explicit_local_opt_in() {
+    assert!(!enabled(None));
+    assert!(!enabled(Some(&json!({}))));
+    for value in [json!(null), json!("true"), json!(1), json!(false)] {
+        assert!(!enabled(Some(&json!({"gatewayEnabled": value}))));
+    }
+    assert!(enabled(Some(&json!({"gatewayEnabled": true}))));
+}
+
 struct Mock {
     client: reqwest::Client,
     server: Arc<Server>,

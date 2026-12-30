@@ -152,7 +152,13 @@ async function library() {
   await invoke('file', 'external')
   find('[data-refresh]').click()
   await until(() => find('[data-markdown]')?.value === '来自外部编辑器', 'disk-read')
-  find('.library .ask').click()
+  await setUnifiedChat(false)
+  if (find('[data-ask-ai]') || find('[data-gateway]'))
+    throw new Error('hidden-ask')
+  await setUnifiedChat(true)
+  find('[data-knowledge]').click()
+  await until(() => find('[data-ask-ai]:enabled'), 'ask-enabled')
+  find('[data-ask-ai]').click()
   await until(() => find('.gateway textarea')?.value.includes('来自外部编辑器'), 'ask-draft')
   await capture('03-draft')
   find('[data-knowledge]').click()
@@ -230,10 +236,37 @@ async function library() {
   return true
 }
 
+async function setUnifiedChat(enabled) {
+  find('.bottom-actions button:last-child').click()
+  const selector = '[data-gateway-enabled]'
+  await until(() => find(selector) && !find(selector).disabled, 'general')
+  if (find(selector).checked === enabled)
+    throw new Error('unexpected-preference')
+  if (enabled)
+    await capture('00-preference')
+  find(selector).click()
+  await until(() => !find(selector).disabled && Boolean(find('[data-gateway]')) === enabled, 'preference')
+  if (find(selector).checked !== enabled || document.querySelectorAll('.primary-actions button').length !== (enabled ? 2 : 1))
+    throw new Error('home-actions')
+}
+
 async function check() {
   const mode = await invoke('start')
-  await until(() => find('[data-gateway]'), 'sidebar')
+  await until(() => find('[data-knowledge]'), 'sidebar')
   await delay(1500)
+  const previous = sessionStorage.getItem('qa-reload-port')
+  if (mode === 'Check' && previous) {
+    sessionStorage.removeItem('qa-reload-port')
+    await until(() => find('[data-gateway]'), 'restore-opt-in')
+    await invoke('closed', { port: Number(previous) })
+    await setUnifiedChat(false)
+    return true
+  }
+  const home = find('.primary-actions')
+  if (find('[data-gateway], .gateway') || home.children.length !== 1 || home.firstElementChild.offsetWidth < home.clientWidth - 1)
+    throw new Error('unified-default')
+  await capture('00-default')
+  await setUnifiedChat(true)
   if (mode === 'Knowledge')
     return library()
   find('[data-gateway]').click()
@@ -286,6 +319,25 @@ async function check() {
   await invoke('closed', { port })
   find('.gateway .tools button').click()
   await until(() => find('.gateway .empty'), 'reset')
+  find('.gateway .toggle').click()
+  await until(() => find('.gateway .toggle[aria-checked="true"]'), 'api-restart')
+  await setUnifiedChat(false)
+  await until(() => !find('.gateway'), 'gateway-dispose')
+  await invoke('closed', { port })
+  await setUnifiedChat(true)
+  find('[data-gateway]').click()
+  await until(() => find('.gateway .api'), 'gateway-remount')
+  find('.gateway .api').click()
+  await until(() => find('.gateway .toggle[aria-checked="false"]'), 'api-still-off')
+  if (mode === 'Check') {
+    fill('.gateway input', String(port))
+    find('.gateway .toggle').click()
+    await until(() => find('.gateway .toggle[aria-checked="true"]'), 'api-before-reload')
+    sessionStorage.setItem('qa-reload-port', String(port))
+    location.reload()
+    return
+  }
+  await setUnifiedChat(false)
   return true
 }
 
@@ -295,5 +347,5 @@ if (location.hash === '' || location.hash === '#/' || location.hash === '#') {
     await invoke('record', { error: /^[\w-]{1,35}$/.test(code) ? code : 'unknown' })
     await capture('error').catch(() => {})
     return false
-  }).then(ok => invoke('finish', ok))
+  }).then(ok => ok === undefined ? undefined : invoke('finish', ok))
 }

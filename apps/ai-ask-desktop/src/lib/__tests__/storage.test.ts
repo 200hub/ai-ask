@@ -265,8 +265,29 @@ describe('storage utilities', () => {
     const config = await getConfig()
 
     expect(config).toEqual(DEFAULT_CONFIG)
+    expect(config.gatewayEnabled).toBe(false)
     expect(storeData[STORAGE_KEYS.CONFIG]).toEqual(DEFAULT_CONFIG)
     expect(saveSpy).toHaveBeenCalled()
+  })
+
+  it('keeps unified chat off for legacy and malformed preferences until explicitly enabled', async () => {
+    for (const value of [undefined, null, 'true', 'false', 1, {}, false]) {
+      storeData.app_config = value === undefined ? {} : { gatewayEnabled: value }
+      expect((await getConfig()).gatewayEnabled).toBe(false)
+    }
+    expect(saveSpy).not.toHaveBeenCalled()
+    await updateConfig({ gatewayEnabled: true })
+    await updateConfig({ theme: 'dark' })
+    expect((await getConfig()).gatewayEnabled).toBe(true)
+    await updateConfig({ gatewayEnabled: false })
+    expect(await getConfig()).toMatchObject({ gatewayEnabled: false, theme: 'dark' })
+  })
+
+  it('does not accidentally persist a failed opt-in on the next settings change', async () => {
+    await saveConfig(DEFAULT_CONFIG)
+    saveSpy.mockRejectedValueOnce(new Error('Disk full'))
+    await expect(updateConfig({ gatewayEnabled: true })).rejects.toThrow('Disk full')
+    expect(await updateConfig({ theme: 'dark' })).toMatchObject({ gatewayEnabled: false, theme: 'dark' })
   })
 
   it('uses typed toolbar preferences without rewriting the configuration on read', async () => {

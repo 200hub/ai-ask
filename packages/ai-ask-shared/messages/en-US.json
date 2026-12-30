@@ -77,6 +77,9 @@
     "description": "A simple and efficient AI Q&A assistant"
   },
   "gateway": {
+    "optIn": "Enable unified chat",
+    "optInHint": "Show unified chat and Ask AI in the knowledge base. Start the local API separately. Turning this off stops requests and the local API and clears current chats and drafts.",
+    "stopFailed": "Could not confirm that the local API stopped. Quit and reopen the app.",
     "title": "Unified chat",
     "models": "Models",
     "new": "New chat",

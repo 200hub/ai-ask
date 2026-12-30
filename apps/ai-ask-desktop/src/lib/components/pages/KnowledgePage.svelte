@@ -231,6 +231,8 @@
   }
 
   function ask() {
+    if (!configStore.config.gatewayEnabled)
+      return
     if (content.length + title.length + 6 > WEB_MODELS.maxPrompt) {
       info = 'knowledge.long'
       return
@@ -420,7 +422,9 @@
           <button data-source aria-pressed={source} title={t('knowledge.source')} aria-label={t('knowledge.source')} onclick={() => run(() => { source = !source })}><CodeXml size={18} /></button>
           <button data-pin aria-pressed={pinned} title={t(pinned ? 'quickNotes.remove' : 'quickNotes.add')} aria-label={t(pinned ? 'quickNotes.remove' : 'quickNotes.add')} onclick={() => run(pin)}>{#if pinned}<PinOff size={16} />{:else}<Pin size={16} />{/if}</button>
           <button data-delete disabled={busy} title={t('common.delete')} aria-label={t('common.delete')} onclick={() => removeId = removeId ? '' : selected?.id ?? ''}><Trash2 size={16} /></button>
-          <button class='ask' disabled={!content.trim()} title={t('knowledge.askHint')} onclick={() => run(ask)}><MessagesSquare size={16} />{t('knowledge.ask')}</button>
+          {#if configStore.config.gatewayEnabled}
+            <button class='ask' data-ask-ai disabled={!content.trim()} title={t('knowledge.askHint')} onclick={() => run(ask)}><MessagesSquare size={16} />{t('knowledge.ask')}</button>
+          {/if}
         {/if}
       </div>
     </header>

@@ -31,11 +31,13 @@
         <span>{t('knowledge.title')}<small>{t('knowledge.summary')}</small></span>
         <ArrowRight size={18} class='arrow' />
       </button>
-      <button type='button' onclick={() => appState.currentView = 'gateway'}>
-        <MessagesSquare size={24} />
-        <span>{t('gateway.title')}<small>{t('gateway.summary')}</small></span>
-        <ArrowRight size={18} class='arrow' />
-      </button>
+      {#if configStore.config.gatewayEnabled}
+        <button type='button' onclick={() => appState.currentView = 'gateway'}>
+          <MessagesSquare size={24} />
+          <span>{t('gateway.title')}<small>{t('gateway.summary')}</small></span>
+          <ArrowRight size={18} class='arrow' />
+        </button>
+      {/if}
     </div>
     <div class='heading'>
       <h1>{t('sidebar.platforms')}</h1>
@@ -84,6 +86,7 @@
   .primary-actions button { padding:22px; gap:16px; font-size:19px; color:var(--accent-color); background:var(--accent-soft); border:1px solid color-mix(in srgb, var(--accent-color) 14%, transparent); }
   .primary-actions button:hover { border-color:var(--accent-color); }
   .primary-actions button:first-child { color:var(--text-on-accent); background:var(--accent-color); }
+  .primary-actions button:only-child { grid-column:1 / -1; }
   .primary-actions button:first-child:hover { background:var(--accent-hover); }
   .primary-actions :global(svg) { flex:none; }
   .primary-actions small { display:block; font-weight:400; font-size:13px; opacity:.9; margin-top:4px; }

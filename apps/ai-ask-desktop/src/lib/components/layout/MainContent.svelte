@@ -2,6 +2,7 @@
   import type { ViewType } from '$lib/types/config'
   import { i18n } from '$lib/i18n'
   import { appState } from '$lib/stores/app.svelte'
+  import { configStore } from '$lib/stores/config.svelte'
   import { logger } from '$lib/utils/logger'
   import { onMount } from 'svelte'
   import LoadingSpinner from '../common/LoadingSpinner.svelte'
@@ -45,6 +46,10 @@
 
   $effect(() => {
     const view = appState.currentView
+    if (view === 'gateway' && !configStore.config.gatewayEnabled) {
+      appState.switchToWelcomeView()
+      return
+    }
     if (view === 'welcome' || view === 'toolbar') {
       return
     }
@@ -78,7 +83,7 @@
   {#each viewNames as view (view)}
     {@const Component = mounted[view]}
     {@const active = appState.currentView === view}
-    {#if Component || active}
+    {#if (Component || active) && (view !== 'gateway' || configStore.config.gatewayEnabled)}
       <div class='view' class:active>
         {#if Component}
           <Component />

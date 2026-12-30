@@ -10,6 +10,7 @@
   import { knowledge } from '$lib/stores/knowledge.svelte'
   import { copyTextToClipboard } from '$lib/utils/clipboard'
   import { BUILT_IN_AI_PLATFORMS, WEB_MODELS } from '$lib/utils/constants'
+  import { logger } from '$lib/utils/logger'
   import { ArrowUp, Check, Copy, Globe, Languages, Lightbulb, ListChecks, Plug, Plus, RotateCcw, ShieldCheck, Square, X } from '@lucide/svelte'
   import { onDestroy, tick } from 'svelte'
 
@@ -157,9 +158,14 @@
 
   onDestroy(() => {
     clearTimeout(copyTimer)
+    knowledge.question = ''
+    for (const item of Object.values(threads))
+      item.controller?.abort()
     resetClient('app')
-    if (endpoint)
-      void api.disable().catch(() => {})
+    void api.disable().catch((error) => {
+      logger.error('Failed to stop local API', error)
+      appState.setError(t('gateway.stopFailed'))
+    })
   })
 </script>
 

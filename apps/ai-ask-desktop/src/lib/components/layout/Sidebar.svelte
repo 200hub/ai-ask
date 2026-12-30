@@ -32,16 +32,18 @@
 
 <aside class='sidebar'>
   <nav class='core-tools' aria-label={t('welcome.tools')}>
-    <button
-      class='platform-item'
-      data-gateway
-      aria-pressed={appState.currentView === 'gateway'}
-      title={t('gateway.title')}
-      aria-label={t('gateway.title')}
-      onclick={() => appState.currentView = 'gateway'}
-    >
-      <MessagesSquare size={22} />
-    </button>
+    {#if configStore.config.gatewayEnabled}
+      <button
+        class='platform-item'
+        data-gateway
+        aria-pressed={appState.currentView === 'gateway'}
+        title={t('gateway.title')}
+        aria-label={t('gateway.title')}
+        onclick={() => appState.currentView = 'gateway'}
+      >
+        <MessagesSquare size={22} />
+      </button>
+    {/if}
     <button
       class='platform-item'
       data-knowledge

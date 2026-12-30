@@ -1,5 +1,6 @@
 import type { Model } from './engine'
 import type { Message } from './turn'
+import { configStore } from '$lib/stores/config.svelte'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { chat, failureCode, resetClient } from './engine'
 
@@ -9,11 +10,16 @@ export interface Endpoint { port: number, key: string }
 export class LocalApi {
   private requests = new Map<string, AbortController>()
   private channel?: Channel<Job>
+  private starting?: Promise<Endpoint>
 
   async enable(port: number) {
+    if (!configStore.config.gatewayEnabled)
+      throw new Error('cancelled')
+    if (this.channel || this.starting)
+      throw new Error('busy')
     const events = new Channel<Job>()
     events.onmessage = (job) => {
-      if (events !== this.channel)
+      if (events !== this.channel || !configStore.config.gatewayEnabled)
         return
       if (job.kind === 'cancel')
         this.requests.get(job.id)?.abort()
@@ -21,7 +27,20 @@ export class LocalApi {
         void this.handle(job)
     }
     this.channel = events
-    return invoke<Endpoint>('gateway_start', { port, events })
+    try {
+      this.starting = invoke<Endpoint>('gateway_start', { port, events })
+      const endpoint = await this.starting
+      if (events !== this.channel)
+        throw new Error('cancelled')
+      return endpoint
+    }
+    catch (error) {
+      this.channel = undefined
+      throw error
+    }
+    finally {
+      this.starting = undefined
+    }
   }
 
   private async handle({ id, model, messages }: Extract<Job, { kind: 'request' }>) {
@@ -47,6 +66,9 @@ export class LocalApi {
     for (const job of this.requests.values())
       job.abort()
     resetClient('api')
+    // 设置页可在端口绑定期间关掉整个功能，不能让 stop 先于 start 到达原生层。
+    if (this.starting)
+      await this.starting.catch(() => {})
     await invoke('gateway_stop')
   }
 }

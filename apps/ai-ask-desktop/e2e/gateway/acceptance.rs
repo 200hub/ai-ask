@@ -40,10 +40,12 @@ pub async fn gateway_acceptance(
             let pid = rx.await.map_err(|_| "Runtime")?;
             let same = std::env::var("GATEWAY_QA_PID").unwrap_or_default() == pid.to_string();
             println!("Runtime pid={pid} shared={same}");
-            if !same {
+            let mode = std::env::var("GATEWAY_QA_MODE").unwrap_or_default();
+            let isolated = matches!(mode.as_str(), "Check" | "Knowledge");
+            if pid <= 0 || isolated == same {
                 return Err("Runtime".into());
             }
-            Ok(json!(std::env::var("GATEWAY_QA_MODE").unwrap_or_default()))
+            Ok(json!(mode))
         }
         "fixture" => {
             let path =

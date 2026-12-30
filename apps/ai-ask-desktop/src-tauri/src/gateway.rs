@@ -17,7 +17,8 @@ use hyper::{
 use hyper_util::rt::{TokioIo, TokioTimer};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::{ipc::Channel, State, Webview};
+use tauri::{ipc::Channel, Manager, State, Webview};
+use tauri_plugin_store::StoreExt;
 use tokio::{
     net::TcpListener,
     sync::{mpsc, watch, Semaphore},
@@ -92,6 +93,25 @@ fn authorize(view: &Webview) -> Result<(), String> {
     Ok(())
 }
 
+fn enabled(config: Option<&Value>) -> bool {
+    config
+        .and_then(|v| v.get("gatewayEnabled"))
+        .and_then(Value::as_bool)
+        == Some(true)
+}
+
+/// API 和专用子页都依赖本机开关。缺失、类型错误或无法读取时一律拒绝。
+pub(crate) fn require_enabled(app: &tauri::AppHandle) -> Result<(), String> {
+    let config = app
+        .get_store("config.json")
+        .and_then(|store| store.get("app_config"));
+    if enabled(config.as_ref()) {
+        Ok(())
+    } else {
+        Err("Unified chat disabled".into())
+    }
+}
+
 #[tauri::command]
 pub(crate) async fn gateway_start(
     view: Webview,
@@ -104,6 +124,7 @@ pub(crate) async fn gateway_start(
         return Err("Invalid port".into());
     }
     let mut guard = gateway.0.lock().await;
+    require_enabled(view.app_handle())?;
     if guard.is_some() {
         return Err("Already running".into());
     }
@@ -132,12 +153,19 @@ pub(crate) async fn gateway_start(
 #[tauri::command]
 pub(crate) async fn gateway_stop(view: Webview, gateway: State<'_, Gateway>) -> Result<(), String> {
     authorize(&view)?;
-    let mut guard = gateway.0.lock().await;
-    if let Some(running) = guard.take() {
-        let _ = running.stop.send(());
-        let _ = running.task.await;
-    }
+    gateway.stop().await;
     Ok(())
+}
+
+impl Gateway {
+    /// 在锁内等待监听任务退出，确保下次启动能立即复用端口。
+    pub(crate) async fn stop(&self) {
+        let mut guard = self.0.lock().await;
+        if let Some(running) = guard.take() {
+            let _ = running.stop.send(());
+            let _ = running.task.await;
+        }
+    }
 }
 
 #[tauri::command]

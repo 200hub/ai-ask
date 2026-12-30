@@ -43,6 +43,8 @@ export async function chat(
   signal: AbortSignal,
   onDelta: (text: string) => void | Promise<void>,
 ) {
+  if (!configStore.config.gatewayEnabled)
+    throw new Error('cancelled')
   if (running.has(model))
     throw new Error('busy')
   if (signal.aborted)

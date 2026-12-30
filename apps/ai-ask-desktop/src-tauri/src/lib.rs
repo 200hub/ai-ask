@@ -182,6 +182,16 @@ fn run_desktop() {
         }))
         .manage(ChildWebviewManager::default())
         .manage(gateway::Gateway::default())
+        .on_page_load(|view, payload| {
+            // 主页面重载会丢失 JS 通道，组件销毁回调未必执行。仅回收其专用资源。
+            if view.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Started {
+                let app = view.app_handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    app.state::<gateway::Gateway>().stop().await;
+                    app.state::<ChildWebviewManager>().close_model_pages();
+                });
+            }
+        })
         .manage(DesktopNoteWindows::default())
         .manage(focus::FocusState::default())
         .manage(ToolbarManager::default())

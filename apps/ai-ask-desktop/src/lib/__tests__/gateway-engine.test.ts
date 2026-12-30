@@ -4,6 +4,7 @@ import { chat, resetClient } from '../gateway/engine'
 import { WEB_MODELS } from '../utils/constants'
 
 const hooks = vi.hoisted(() => ({
+  config: { proxy: null, gatewayEnabled: true },
   open: vi.fn(),
   close: vi.fn(),
   show: vi.fn(),
@@ -11,7 +12,7 @@ const hooks = vi.hoisted(() => ({
   poll: vi.fn(),
 }))
 
-vi.mock('$lib/stores/config.svelte', () => ({ configStore: { config: { proxy: null } } }))
+vi.mock('$lib/stores/config.svelte', () => ({ configStore: { config: hooks.config } }))
 vi.mock('../gateway/transport', () => ({
   ModelPage: class {
     proxy = null
@@ -39,11 +40,19 @@ describe('gateway resource management', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
+    hooks.config.gatewayEnabled = true
   })
   afterEach(() => {
     resetClient('app')
     resetClient('api')
     vi.useRealTimers()
+  })
+
+  it('blocks both callers before opening a model page when unified chat is disabled', async () => {
+    hooks.config.gatewayEnabled = false
+    await expect(request('app', first)).rejects.toThrow('cancelled')
+    await expect(request('api', first)).rejects.toThrow('cancelled')
+    expect(hooks.open).not.toHaveBeenCalled()
   })
 
   it('reuses a warm conversation, isolates API from UI and frees idle pages', async () => {

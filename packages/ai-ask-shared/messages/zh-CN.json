@@ -77,6 +77,9 @@
     "description": "一个简洁高效的AI问答助手"
   },
   "gateway": {
+    "optIn": "启用统一对话",
+    "optInHint": "显示统一对话和知识库「问 AI」。本机 API 需单独开启。关闭统一对话会停止请求和本机 API，并清空本次对话与草稿。",
+    "stopFailed": "未能确认本机 API 已停止，请退出应用后重新打开。",
     "title": "统一对话",
     "models": "模型",
     "new": "新对话",
