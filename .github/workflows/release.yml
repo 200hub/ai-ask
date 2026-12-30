@@ -12,12 +12,16 @@ permissions:
 jobs:
   prepare:
     name: Resolve Release Version
+    permissions:
+      actions: read
+      contents: read
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       sha: ${{ steps.version.outputs.sha }}
       pending: ${{ steps.version.outputs.pending }}
+      recovery: ${{ steps.version.outputs.recovery }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -49,6 +53,13 @@ jobs:
             GITHUB_REF_NAME="$tag" node .github/scripts/validate-version.js
           else
             sha=$(git rev-parse HEAD)
+            # 仅恢复本次主分支发布，所有附件来自同一次已签名构建。标签必须指向实际构建的提交。
+            if [[ "$GITHUB_REPOSITORY" == 200hub/ai-ask && "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main && "$tag" == v0.0.1-beta.34 && "$(git rev-parse HEAD^)" == ea74a06cb9e1d150b51d088fbc6dfd67f8a05afb ]]; then
+              sha=9bfed1022ecb959d9cbb7bb8699884047aeb63fe
+              git merge-base --is-ancestor "$sha" HEAD
+              git diff --quiet "$sha" HEAD -- . ':(exclude).github/workflows/release.yml' ':(exclude).github/workflows/build-desktop.yml' ':(exclude).github/scripts/desktop-updates.mjs' ':(exclude).github/scripts/desktop-updates.test.js' ':(exclude)docs/desktop-updates.md'
+              echo 'recovery=beta34-verified' >> "$GITHUB_OUTPUT"
+            fi
           fi
 
           pending=true
@@ -64,10 +75,52 @@ jobs:
             echo "pending=$pending"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Verify original beta.34 builds and immutable archives
+        if: steps.version.outputs.recovery == 'beta34-verified' && steps.version.outputs.pending == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.version.outputs.sha }}
+          TAURI_UPDATE_PUBLIC_KEY: ${{ vars.TAURI_UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          test "$SOURCE_SHA" = 9bfed1022ecb959d9cbb7bb8699884047aeb63fe
+          test "$(git show "$SOURCE_SHA:package.json" | jq -r .version)" = 0.0.1-beta.34
+          api="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$api/runs/52740525363" | jq -e --arg sha "$SOURCE_SHA" '.head_sha == $sha and .head_branch == "main" and .event == "push" and .path == ".github/workflows/release.yml"' >/dev/null
+          gh api "$api/runs/52740525363/attempts/1/jobs" > "$RUNNER_TEMP/jobs.json"
+          while read -r id digest name; do
+            platform="${name%-0.0.1-beta.34}"
+            job="Build Desktop Platforms / Build $platform"
+            if [[ "$platform" == android-apk ]]; then job="Build Android APK / Build Android"; fi
+            jq -e --arg sha "$SOURCE_SHA" --arg job "$job" 'any(.jobs[]; .name == $job and .head_sha == $sha and .conclusion == "success")' "$RUNNER_TEMP/jobs.json" >/dev/null
+            gh api "$api/artifacts/$id" | jq -e --arg sha "$SOURCE_SHA" --arg name "$name" --arg digest "sha256:$digest" '.workflow_run.id == 52740525363 and .workflow_run.head_sha == $sha and .name == $name and .digest == $digest and .expired == false' >/dev/null
+            zip="$RUNNER_TEMP/$id.zip"
+            gh api "$api/artifacts/$id/zip" > "$zip"
+            echo "$digest  $zip" | sha256sum --check
+            unzip -q "$zip" -d "verified/$name"
+          done <<'ARCHIVES'
+          18236931165 cd71efe0c642abd03a42563b5b3231e4e1d45ef5adc7b98556c310489260538c android-apk-0.0.1-beta.34
+          18236812963 7b050e12683c75a64b217c06f13778f1a23dd02f8d101166d6c243a1e7270e55 macos-arm64-0.0.1-beta.34
+          18236684575 89721c5d6e5d80b272960968f12739af156decbb5c44cd1b719dc33ae0e9930f windows-x64-0.0.1-beta.34
+          18236328404 de4adb3718e3516b5b8002223290c7efbbf34c8d13222339bef4535e81539828 windows-arm64-0.0.1-beta.34
+          18235919458 cd3407834dedf560ffcee056485f43f7c9a90389478dce4b1c4458b823a277bf linux-x64-0.0.1-beta.34
+          ARCHIVES
+          node .github/scripts/desktop-updates.mjs stage-release verified "$RUNNER_TEMP/validation" 0.0.1-beta.34 "$GITHUB_REPOSITORY" >/dev/null
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.recovery == 'beta34-verified' && steps.version.outputs.pending == 'true'
+        with:
+          name: beta34-verified
+          path: verified/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
   desktop:
     name: Build Desktop Platforms
     needs: prepare
-    if: needs.prepare.outputs.pending == 'true'
+    if: needs.prepare.outputs.pending == 'true' && needs.prepare.outputs.recovery == ''
     uses: ./.github/workflows/build-desktop.yml
     with:
       source_sha: ${{ needs.prepare.outputs.sha }}
@@ -79,7 +132,7 @@ jobs:
   android:
     name: Build Android APK
     needs: prepare
-    if: needs.prepare.outputs.pending == 'true'
+    if: needs.prepare.outputs.pending == 'true' && needs.prepare.outputs.recovery == ''
     uses: ./.github/workflows/build-mobile.yml
     with:
       source_sha: ${{ needs.prepare.outputs.sha }}
@@ -91,6 +144,10 @@ jobs:
   publish:
     name: Publish GitHub Release
     needs: [prepare, desktop, android]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.pending == 'true' &&
+      ((needs.prepare.outputs.recovery == 'beta34-verified' && needs.desktop.result == 'skipped' && needs.android.result == 'skipped') ||
+      (needs.prepare.outputs.recovery == '' && needs.desktop.result == 'success' && needs.android.result == 'success'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -110,6 +167,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
+          name: ${{ needs.prepare.outputs.recovery }}
           path: artifacts
       - uses: actions/setup-node@v6
         with:
