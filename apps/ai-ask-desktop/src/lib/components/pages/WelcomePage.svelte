@@ -4,7 +4,7 @@
   import { appState } from '$lib/stores/app.svelte'
   import { configStore } from '$lib/stores/config.svelte'
   import { platformsStore } from '$lib/stores/platforms.svelte'
-  import { ArrowUpRight, Keyboard, Languages, NotebookPen, SlidersHorizontal } from '@lucide/svelte'
+  import { ArrowRight, ArrowUpRight, BookOpen, Keyboard, Languages, MessagesSquare, NotebookPen, SlidersHorizontal } from '@lucide/svelte'
   import { invoke } from '@tauri-apps/api/core'
 
   const t = i18n.t
@@ -25,8 +25,20 @@
 
 <div class='welcome'>
   <div class='workspace'>
+    <div class='primary-actions'>
+      <button type='button' onclick={() => appState.currentView = 'knowledge'}>
+        <BookOpen size={24} />
+        <span>{t('knowledge.title')}<small>{t('knowledge.summary')}</small></span>
+        <ArrowRight size={18} class='arrow' />
+      </button>
+      <button type='button' onclick={() => appState.currentView = 'gateway'}>
+        <MessagesSquare size={24} />
+        <span>{t('gateway.title')}<small>{t('gateway.summary')}</small></span>
+        <ArrowRight size={18} class='arrow' />
+      </button>
+    </div>
     <div class='heading'>
-      <h1>{t('welcome.start')}</h1>
+      <h1>{t('sidebar.platforms')}</h1>
       <button class='manage' type='button' onclick={() => appState.openSettings()}>
         <SlidersHorizontal size={16} />{t('welcome.manage')}
       </button>
@@ -62,16 +74,24 @@
 </div>
 
 <style>
-  .welcome { height: 100%; display: flex; overflow: auto; container-type: inline-size; background: var(--bg-secondary); padding: clamp(20px, 5vw, 64px); }
+  .welcome { height: 100%; display: flex; overflow: auto; container-type: inline-size; background: var(--bg-secondary); padding: clamp(20px, 4vw, 56px); }
   .workspace { width: min(100%, 864px); margin: auto; }
   .heading, button, footer, .mark { display: flex; align-items: center; }
-  .heading { justify-content: space-between; gap: 16px; margin-bottom: 22px; }
-  h1 { font-size: clamp(21px, 4cqw, 29px); font-weight: 680; letter-spacing: -.035em; }
-  h2 { margin: 34px 0 14px; font-size: var(--hai-font-size-md); font-weight: 650; }
+  .heading { justify-content: space-between; gap: 16px; margin: 24px 0 12px; }
+  h1, h2 { font-size: 16px; font-weight: 650; }
+  h2 { margin: 24px 0 12px; }
+  .primary-actions { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; }
+  .primary-actions button { padding:22px; gap:16px; font-size:19px; color:var(--accent-color); background:var(--accent-soft); border:1px solid color-mix(in srgb, var(--accent-color) 14%, transparent); }
+  .primary-actions button:hover { border-color:var(--accent-color); }
+  .primary-actions button:first-child { color:var(--text-on-accent); background:var(--accent-color); }
+  .primary-actions button:first-child:hover { background:var(--accent-hover); }
+  .primary-actions :global(svg) { flex:none; }
+  .primary-actions small { display:block; font-weight:400; font-size:13px; opacity:.9; margin-top:4px; }
+  .primary-actions :global(.arrow) { margin-inline-start:auto; }
   .providers, .tools { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0,1fr)); }
   .tools { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  button { gap: 12px; text-align: left; cursor: pointer; border: 0; border-radius: var(--radius-box);
-    padding: 14px 16px; background: var(--bg-primary); color: var(--text-primary); font-size: 15px; font-weight: 600; }
+  button { gap: 12px; text-align: left; cursor: pointer; border: 1px solid var(--border-color); border-radius: 12px;
+    padding: 10px 14px; background: var(--bg-primary); color: var(--text-primary); font-size: 15px; font-weight: 600; }
   button:hover { background: var(--accent-soft); color: var(--accent-color); }
   button:active { background: var(--accent-soft); }
   .manage { flex-shrink: 0; padding: 8px 10px; gap: 7px; color: var(--text-secondary); font-size: 13px; font-weight: 550; }
@@ -81,15 +101,22 @@
   .providers :global(.arrow) { flex: none; color: var(--text-tertiary); margin-inline-start: auto; }
   .providers button:hover :global(.arrow), .tools :global(svg), .manage:hover { color: var(--accent-color); }
   .tools button { min-height: 64px; flex-wrap: wrap; }
-  .tools button:first-child { background: var(--accent-soft); color: var(--accent-color); }
-  .tools button:first-child:hover { box-shadow: inset 3px 0 var(--accent-color); }
   kbd { margin-left: auto; font: 500 12px var(--ui-font); color: var(--text-secondary); padding: 4px 8px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 6px; }
   footer { margin-top: 26px; flex-wrap: wrap; gap: 6px; color: var(--text-secondary); font-size: 12px; line-height: 1.65; }
   footer span { color: var(--text-tertiary); }
+  @media (max-height: 720px) {
+    .welcome { padding-block: 16px; }
+    .heading, h2 { margin:14px 0 8px; }
+    .primary-actions button { padding:14px 16px; font-size:17px; }
+    .providers, .tools { gap:8px; }
+    .providers button { padding:5px 10px; font-size:14px; }
+    .tools button { min-height:42px; padding:8px 12px; }
+    footer { margin-top:14px; }
+  }
   @container (max-width: 660px) {
     .providers { grid-template-columns: repeat(2, minmax(0,1fr)); }
     button { padding: 10px; gap: 8px; font-size: 14px; }
-    .tools { grid-template-columns: 1fr; }
+    .primary-actions, .tools { grid-template-columns: 1fr; }
     .tools button { min-height: 46px; }
     footer span { flex-basis: 100%; }
   }

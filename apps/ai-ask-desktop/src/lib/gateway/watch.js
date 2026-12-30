@@ -11,8 +11,13 @@
   if (!allowed)
     return
   const matches = (name) => {
-    const url = new URL(name, location.href)
-    return allowed.includes(url.origin) && (/\/chat\/completion\/?$/.test(url.pathname) || /^\/api\/v\d+\/chat$/.test(url.pathname))
+    try {
+      const url = new URL(name, location.href)
+      return allowed.includes(url.origin) && (/\/chat\/completion\/?$/.test(url.pathname) || /^\/api\/v\d+\/chat$/.test(url.pathname))
+    }
+    catch {
+      return false
+    }
   }
   const original = window.fetch
   const slot = { receive: null }
@@ -42,26 +47,37 @@
       return result
     let controller
     let offset = 0
+    let cancelled = false
     const progress = () => {
+      if (cancelled)
+        return
       if (!controller && slot.receive === handler && this.responseURL && matches(this.responseURL) && (!this.responseType || this.responseType === 'text')) {
         const stream = new ReadableStream({
           start(c) {
             controller = c
+          },
+          cancel() {
+            cancelled = true
+            controller = null
           },
         })
         slot.receive = null
         handler({ body: stream, ok: this.status === 200, status: this.status }, 'xhr')
       }
       if (controller && this.responseText.length > offset) {
-        controller.enqueue(new TextEncoder().encode(this.responseText.slice(offset)))
-        offset = this.responseText.length
+        // responseText 的增量可能在代理对之间截断；等低位到达后再编码，避免把表情拆成替换字符。
+        const part = this.responseText.slice(offset).replace(/[\uD800-\uDBFF]$/, '')
+        if (part) {
+          controller.enqueue(new TextEncoder().encode(part))
+          offset += part.length
+        }
       }
     }
     this.addEventListener('progress', progress)
     this.addEventListener('loadend', () => {
       this.removeEventListener('progress', progress)
       progress()
-      if (this.status)
+      if (this.status && (!controller || offset === this.responseText.length))
         controller?.close()
       else
         controller?.error(new Error('Stream interrupted'))

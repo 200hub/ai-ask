@@ -10,7 +10,7 @@ it('restores the last active tab and only the current library offsets', () => {
     offsets: { two: 2, one: 0 },
   })
   expect(restoreTabs(notes, { ids: ['one', 'deleted'], active: 'deleted' }).active).toBe('one')
-  expect(restoreTabs(notes, undefined).active).toBe('one')
+  expect(restoreTabs(notes, undefined)).toEqual({ ids: [], active: '', offsets: {} })
   expect(restoreTabs(notes, { ids: [] }).active).toBe('')
 })
 

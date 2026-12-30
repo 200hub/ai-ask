@@ -32,7 +32,7 @@ export function resetClient(client: Client) {
 }
 
 export function failureCode(error: unknown) {
-  const supported = ['login', 'challenge', 'limit', 'timeout', 'draft', 'unavailable', 'empty', 'busy', 'cancelled', 'too_large', 'session']
+  const supported = ['login', 'challenge', 'limit', 'timeout', 'draft', 'unavailable', 'empty', 'busy', 'cancelled', 'too_large', 'session', 'provider', 'interrupted', 'format', 'webview']
   return error instanceof Error && supported.includes(error.message) ? error.message : 'upstream'
 }
 
@@ -55,13 +55,17 @@ export async function chat(
     throw new Error('too_large')
   let stopped = ''
   const cancel = () => {
+    if (running.get(model)?.cancel !== cancel)
+      return
     stopped ||= 'cancelled'
+    // 原生轮询在子页关闭后仍可能等到超时。先摘除本轮专用页，再允许新请求进入。
     void discard(client, model)
+    running.delete(model)
   }
   running.set(model, { client, cancel })
   signal.addEventListener('abort', cancel, { once: true })
   const timeout = setTimeout(() => {
-    stopped = 'timeout'
+    stopped ||= 'timeout'
     cancel()
   }, WEB_MODELS.replyTimeout)
   try {
@@ -111,12 +115,15 @@ export async function chat(
     return answer
   }
   catch (error) {
-    await discard(client, model)
+    // 已经取消的请求可能晚于下一轮返回，不能关闭替代它的新页面。
+    if (running.get(model)?.cancel === cancel)
+      await discard(client, model)
     throw stopped ? new Error(stopped) : error
   }
   finally {
     clearTimeout(timeout)
     signal.removeEventListener('abort', cancel)
-    running.delete(model)
+    if (running.get(model)?.cancel === cancel)
+      running.delete(model)
   }
 }

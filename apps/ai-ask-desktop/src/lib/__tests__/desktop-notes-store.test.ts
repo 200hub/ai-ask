@@ -576,6 +576,35 @@ describe('desktopNotesStore', () => {
       expect(desktopNotesStore.displayOwner).toBeNull()
     })
 
+    it('applies a confirmed edit and reads the notified version only once', async () => {
+      const note = createTestNote({ id: 'shared', content: 'original' })
+      mockGetDesktopNotes.mockResolvedValue([note])
+      await desktopNotesStore.init()
+      await desktopNotesStore.startLocalChangeListener()
+      const notify = mockWatchDesktopNotes.mock.calls[0][0]
+      mockGetDesktopNotes.mockClear()
+      mockSaveDesktopNotePatches.mockImplementation(async ([patch]: DesktopNotePatch[]) => {
+        // 原生层会递增版本并保留另一窗口的新标题。
+        mockGetDesktopNotes.mockResolvedValue([{ ...note, updatedAt: patch.updates.updatedAt, title: 'external', content: 'saved' }])
+        notify()
+        await Promise.resolve()
+        return []
+      })
+      await desktopNotesStore.saveQuickNote(note, 'local', 'saved')
+      await vi.waitFor(() => expect(desktopNotesStore.getNoteById(note.id)?.title).toBe('external'))
+      expect(mockGetDesktopNotes).toHaveBeenCalledOnce()
+      desktopNotesStore.stopListeners()
+    })
+
+    it('does not publish a failed quick edit', async () => {
+      const note = createTestNote({ content: 'original' })
+      mockGetDesktopNotes.mockResolvedValue([note])
+      await desktopNotesStore.init()
+      mockSaveDesktopNotePatches.mockRejectedValueOnce(new Error('write failed'))
+      await expect(desktopNotesStore.saveQuickNote(note, '', 'draft')).rejects.toThrow('write failed')
+      expect(desktopNotesStore.getNoteById(note.id)?.content).toBe('original')
+    })
+
     it('waits for the latest refresh before opening a note when the store signals during initialization', async () => {
       const incoming = createTestNote({ id: 'incoming' })
       let finish!: (notes: DesktopNote[]) => void

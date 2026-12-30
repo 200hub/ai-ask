@@ -9,5 +9,6 @@ export const MOBILE = {
   passwordMax: 128,
   platformNameMax: 256,
   platformUrlMax: 2048,
+  noteBatchSize: 24,
   noteColors: ['sunny', 'mint', 'sky', 'lavender', 'rose', 'slate'],
 } as const

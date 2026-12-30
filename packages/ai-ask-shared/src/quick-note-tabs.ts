@@ -24,8 +24,7 @@ export function restoreTabs(notes: QuickNote[], saved: unknown): QuickTabs {
   const value = saved as Partial<QuickTabs> | null
   const allowed = new Set(notes.map(note => note.id))
   const ids = Array.isArray(value?.ids) ? [...new Set(value.ids.filter(id => allowed.has(id)))] : []
-  if (!ids.length && notes.length && !Array.isArray(value?.ids))
-    ids.push(notes[0].id)
+  // 没有标签历史时从空白页开始，避免第一笔输入改到刚导入的文档。
   const active = value?.active && ids.includes(value.active) ? value.active : ids.at(-1) ?? ''
   const offsets = Object.fromEntries(ids.map((id) => {
     const offset = value?.offsets?.[id]

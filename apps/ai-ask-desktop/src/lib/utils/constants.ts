@@ -158,6 +158,7 @@ export const DESKTOP_NOTE_COLOR_PRESETS = [
 ] as const
 
 export const DESKTOP_NOTE_TODO_PREFERENCES_KEY_PREFIX = 'note_todo_preferences_'
+export const STORE_CHANGE_EVENT = 'app-store-changed'
 
 /**
  * 桌面便签默认配置
@@ -469,5 +470,6 @@ export const KNOWLEDGE = {
   PAGE_SIZE: 40,
   FILE_DELAY_MS: 500,
   SCAN_INTERVAL_MS: 15_000,
+  MINIMAP_MIN_CHARS: 1800,
   SEARCH_DELAY_MS: 140,
 } as const

@@ -13,6 +13,19 @@ afterEach(() => {
 })
 
 describe('injected WebView bridge', () => {
+  it('waits for a document only when the first script did not execute', async () => {
+    const page = new ModelPage('deepseek', null)
+    vi.mocked(invoke).mockRejectedValueOnce('WEBVIEW_READY_TIMEOUT').mockResolvedValueOnce({ sent: true })
+    await expect(page.call({ action: 'start', prompt: 'hi', resume: false })).resolves.toEqual({ sent: true })
+    expect(invoke).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not resubmit when the website may already have handled the click', async () => {
+    const page = new ModelPage('deepseek', null)
+    vi.mocked(invoke).mockRejectedValueOnce('EXTRACT_TIMEOUT')
+    await expect(page.call({ action: 'start', prompt: 'hi', resume: false })).rejects.toThrow('timeout')
+    expect(invoke).toHaveBeenCalledOnce()
+  })
   it.each([
     ['/sign_in', true, 'login'],
     ['/sign_in', false, 'login'],

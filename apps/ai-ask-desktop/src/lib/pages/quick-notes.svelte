@@ -7,7 +7,7 @@
   import { DESKTOP_NOTES, QUICK_NOTES } from '$lib/utils/constants'
   import { registerExitFlush } from '$lib/utils/exit-flush'
   import { logger } from '$lib/utils/logger'
-  import { getConfig, initStore, watchDesktopNotes, withConfigWrite } from '$lib/utils/storage'
+  import { getConfig, initStore, withConfigWrite } from '$lib/utils/storage'
   import { Tooltip } from '@h-ai/ui/components/compounds/index'
   import { Pin, PinOff, X } from '@lucide/svelte'
   import { emit, emitTo, listen } from '@tauri-apps/api/event'
@@ -208,18 +208,16 @@
       void emit(DESKTOP_NOTES.SESSION_QUERY_EVENT)
       return stop
     }))
-    register(watchDesktopNotes(() => {
-      if (!disposed && !exiting) {
-        void store.init(true).catch(() => {
-          failure = true
-        })
-      }
-    }, { includeBounds: false }))
+    void store.startLocalChangeListener(() => {
+      if (!disposed && !exiting)
+        failure = true
+    }).catch(() => { failure = true })
     void initialize().catch(() => {
       failure = true
     })
     return () => {
       disposed = true
+      store.stopListeners()
       systemTheme.removeEventListener('change', applyTheme)
       stops.forEach(stop => stop())
     }

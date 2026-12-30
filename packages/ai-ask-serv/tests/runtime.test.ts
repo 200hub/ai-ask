@@ -4,7 +4,7 @@ import { core, HaiConfigError } from '@h-ai/core'
 import { crypto } from '@h-ai/crypto'
 import { iam } from '@h-ai/iam'
 import { reach } from '@h-ai/reach'
-import { reldb, ReldbConfigSchema } from '@h-ai/reldb'
+import { HaiReldbError, reldb, ReldbConfigSchema } from '@h-ai/reldb'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { closeModules, initializeModules } from '../src/server/runtime.js'
 
@@ -65,6 +65,34 @@ it('resolves PostgreSQL connection fields over the SQLite default through the re
   const configured = ReldbConfigSchema.parse(core.config.getOrThrow('db'))
   expect(configured).toMatchObject({ type: 'postgresql', host: 'db', port: 5432, database: 'ai_ask', user: 'ai_ask' })
   expect(reldb.isInitialized).toBe(false)
+})
+
+it.each([
+  ['ECONNREFUSED', false, 2],
+  ['ECONNRESET', false, 2],
+  ['57P03', false, 2],
+  ['28P01', false, 1],
+  ['EAI_AGAIN', false, 1],
+  ['ECONNRESET', true, 1],
+] as const)('bounds PostgreSQL startup attempts for %s with pending cleanup %s', async (code, cleanupPending, expected) => {
+  vi.stubEnv('HAI_DB_TYPE', 'postgresql')
+  vi.stubEnv('HAI_DB_DATABASE', 'ai_ask_test')
+  vi.stubEnv('HAI_DB_HOST', '127.0.0.1')
+  vi.stubEnv('HAI_DB_USER', 'test')
+  const failed = core.err({
+    ...HaiReldbError.CONNECTION_FAILED,
+    cause: Object.assign(new Error('Connection failed'), { code }),
+    ext: { cleanupPending },
+  })
+  const initialize = vi.spyOn(reldb, 'init').mockResolvedValue(failed)
+  try {
+    await expect(initializeModules()).rejects.toMatchObject({ cause: { ext: { module: 'reldb' } } })
+    expect(initialize).toHaveBeenCalledTimes(expected)
+    expect(reldb.isInitialized || cache.isInitialized || iam.isInitialized).toBe(false)
+  }
+  finally {
+    initialize.mockRestore()
+  }
 })
 
 it('rejects local SQLite and memory cache in production without leaving initialized state', async () => {

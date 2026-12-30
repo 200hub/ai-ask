@@ -2,7 +2,7 @@ import type { DisplayOptions } from '$lib/utils/todo-focus'
 import { i18n } from '$lib/i18n'
 import { TODO_FOCUS } from '$lib/utils/constants'
 import { logger } from '$lib/utils/logger'
-import { initStore, withConfigWrite } from '$lib/utils/storage'
+import { initStore, watchStoreKey, withConfigWrite } from '$lib/utils/storage'
 import { normalizeDisplay, transparency } from '$lib/utils/todo-focus'
 import { appState } from './app.svelte'
 
@@ -55,7 +55,7 @@ export class LocalDisplay<T> {
       }
       // 每个键只有一个写窗口。仅其他窗口订阅，防止较早的写入回调回滚滑块。
       if (observe) {
-        const stop = await store.onKeyChange(key, () => {
+        const stop = await watchStoreKey(store, key, () => {
           if (generation === this.generation)
             void refresh().catch(fail)
         })

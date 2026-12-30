@@ -124,7 +124,12 @@
     "cancelled": "Reply stopped.",
     "too_large": "Shorten the message or start a new chat.",
     "session": "The web session changed. Resend to start a new session.",
-    "upstream": "Could not read the reply. Check the website and retry."
+    "provider": "The provider could not complete this request. Check the website for details.",
+    "interrupted": "The reply was interrupted. Open the website to check the full answer.",
+    "format": "Unsupported reply format. Open the website to read the answer.",
+    "webview": "Could not connect to the page. Open the website to check loading and sign-in.",
+    "upstream": "Could not read the reply. Check the website and retry.",
+    "summary": "Switch models and continue a conversation"
   },
   "sidebar": {
     "platforms": "AI Platforms",
@@ -831,7 +836,9 @@
       "shortcutSettings": "Open permission settings",
       "reminder": "Due at 09:00 · Notifications",
       "enabled": "Notifications enabled. Tasks added after 9 AM for today are included as soon as possible.",
-      "permission": "Allow AI Ask notifications in system settings."
+      "permission": "Allow AI Ask notifications in system settings.",
+      "search": "Search titles, notes or tasks",
+      "loadMore": "Load more notes"
     },
     "colors": {
       "sunny": "Sunny",
@@ -888,7 +895,7 @@
     "ask": "Ask AI",
     "askHint": "Copy to a chat draft for review before sending",
     "long": "Shorten the draft before sending.",
-    "delete": "Delete this document? Its file will move to .ai-ask-trash.",
+    "delete": "Delete “{title}”? Its file will move to .ai-ask-trash.",
     "missing": "File moved or removed. Your local copy is safe.",
     "restore": "Restore file",
     "blocked": "Sign in to the original account to manage its folder.",
@@ -907,6 +914,10 @@
     "syncHint": "Turn off when using an external sync app. Tasks and platform settings are unaffected.",
     "upload": "Imported files will sync to the signed-in account.",
     "off": "Cloud sync is off. Sign in and enable it in desktop note settings.",
-    "detach": "Clear path"
+    "detach": "Clear path",
+    "summary": "Find notes, edit documents and manage tasks",
+    "select": "Select a document from the list",
+    "filtered": "“{title}” is outside the current list.",
+    "return": "Return to document"
   }
 }

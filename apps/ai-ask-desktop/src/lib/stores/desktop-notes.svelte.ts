@@ -218,7 +218,7 @@ class DesktopNotesStore {
   }
 
   /** 主窗口汇总所有便签窗口的本地提交，统一执行云同步。 */
-  async startLocalChangeListener() {
+  async startLocalChangeListener(onFailure?: () => void) {
     this.cloudSuspended = false
     const generation = ++this.localGeneration
     this.unsubscribeLocal?.()
@@ -230,7 +230,11 @@ class DesktopNotesStore {
         await this.init(true)
         if (this.canSync() && this.hasPendingNotes)
           this.queueAutoSync()
-      }).catch(error => logger.warn('Failed to refresh locally changed desktop notes', error))
+      }).catch((error) => {
+        logger.warn('Failed to refresh locally changed desktop notes', error)
+        if (generation === this.localGeneration)
+          onFailure?.()
+      })
     }, { includeBounds: false })
     if (generation === this.localGeneration)
       this.unsubscribeLocal = stop
@@ -506,8 +510,25 @@ class DesktopNotesStore {
     const saved = conflicts.includes(previous.id)
       ? { ...edit.copy, content }
       : { ...previous, title, content, updatedAt, sync: { ...previous.sync, ownerId, dirty: true } }
-    // 写入等待期间可能又有输入。下一笔以本次写入的正文为基准，不承认尚未展示的外部编辑。
-    await this.init(true)
+    // 写入成功后，只更新本窗口仍以原稿为基准的记录。监听器统一读回原生版本，
+    // 保留并发改名、窗口位置和同步回执，切换文档不再等待第二次整库读取。
+    const current = this.getNoteById(previous.id)
+    if (saved.id !== previous.id || !this.unsubscribeLocal) {
+      await this.init(true)
+    }
+    else if (current && current.deletedAt === null && current.content === previous.content
+      && current.updatedAt <= updatedAt && current.sync.ownerId === previous.sync.ownerId) {
+      const confirmed = {
+        ...current,
+        title: current.title === previous.title ? title : current.title,
+        content,
+        updatedAt,
+        sync: { ...current.sync, dirty: true, ownerId },
+      }
+      this.noteEditRevisions.set(current.id, ++this.editRevision)
+      this.notes = this.notes.map(n => n.id === current.id ? confirmed : n)
+    }
+    // 下一笔仍以本次写入的正文为基准，不承认尚未展示的外部编辑。
     return saved
   }
 

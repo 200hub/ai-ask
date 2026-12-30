@@ -8,6 +8,7 @@ const hooks = vi.hoisted(() => ({
   close: vi.fn(),
   show: vi.fn(),
   start: vi.fn(),
+  poll: vi.fn(),
 }))
 
 vi.mock('$lib/stores/config.svelte', () => ({ configStore: { config: { proxy: null } } }))
@@ -23,7 +24,7 @@ vi.mock('../gateway/transport', () => ({
         hooks.start(input)
         return { sent: true }
       }
-      return { done: true, delta: 'ok' }
+      return hooks.poll() ?? { done: true, delta: 'ok' }
     }
   },
 }))
@@ -74,5 +75,54 @@ describe('gateway resource management', () => {
     await expect(pending).rejects.toThrow('cancelled')
     expect(hooks.close).toHaveBeenCalledTimes(1)
     await expect(request('api', first)).resolves.toBe('ok')
+  })
+
+  it('releases a cancelled stream before the native poll returns and isolates late callbacks', async () => {
+    let release!: () => void
+    hooks.poll.mockImplementationOnce(() => new Promise((resolve) => {
+      release = () => resolve({ done: true, delta: 'late' })
+    }))
+    const controller = new AbortController()
+    const delivered = vi.fn()
+    const old = chat('api', 'deepseek', first, controller.signal, delivered).catch(error => error.message)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(hooks.poll).toHaveBeenCalledOnce()
+    controller.abort()
+    await vi.advanceTimersByTimeAsync(1)
+    try {
+      await expect(request('api', first)).resolves.toBe('ok')
+    }
+    finally {
+      release()
+    }
+    expect(await old).toBe('cancelled')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(delivered).not.toHaveBeenCalled()
+    expect(hooks.close).toHaveBeenCalledOnce()
+    await expect(request('api', second)).resolves.toBe('ok')
+    expect(hooks.start).toHaveBeenLastCalledWith({ action: 'start', resume: true, prompt: 'next' })
+  })
+
+  it('keeps the replacement exclusive after an earlier page times out', async () => {
+    let fail!: () => void
+    let complete!: () => void
+    hooks.poll.mockImplementationOnce(() => new Promise((_, reject) => {
+      fail = () => reject(new Error('timeout'))
+    }))
+    hooks.poll.mockImplementationOnce(() => new Promise((resolve) => {
+      complete = () => resolve({ done: true, delta: 'ok' })
+    }))
+    const controller = new AbortController()
+    const firstCall = chat('api', 'deepseek', first, controller.signal, vi.fn()).catch(error => error.message)
+    await vi.advanceTimersByTimeAsync(1)
+    controller.abort()
+    const replacement = request('api', first)
+    await vi.advanceTimersByTimeAsync(1)
+    fail()
+    expect(await firstCall).toBe('cancelled')
+    await expect(request('app', first)).rejects.toThrow('busy')
+    complete()
+    await expect(replacement).resolves.toBe('ok')
+    expect(hooks.close).toHaveBeenCalledOnce()
   })
 })

@@ -31,7 +31,7 @@
   const site = $derived(models.find(item => item.id === model)!.site)
   const thread = $derived(threads[model])
   const busy = $derived(Boolean(thread.controller))
-  const needsWebsite = $derived(thread.error === 'login' || thread.error === 'challenge')
+  const needsWebsite = $derived(['login', 'challenge', 'format', 'interrupted', 'webview', 'upstream', 'empty', 'draft', 'unavailable'].includes(thread.error))
   let input: HTMLTextAreaElement
   let scroll: HTMLDivElement
   let pinned = true
@@ -265,12 +265,13 @@
           <h2>{t('gateway.api')}</h2>
           <button class='icon' aria-label={t('gateway.close')} onclick={() => panel = false}><X size={18} /></button>
         </div>
-        <p>{t('gateway.apiIntro')}</p>
+        <p class='api-intro'>{t('gateway.apiIntro')}</p>
         <div class='toggle-row'>
           <span class:online={endpoint}><span class='dot'></span>{t(endpoint ? 'gateway.running' : 'gateway.off')}</span>
           <button class='toggle' role='switch' aria-checked={Boolean(endpoint)} aria-label={t('gateway.enable')}
             disabled={switching || (!endpoint && (!Number.isInteger(port) || port < 1024 || port > 65535))} onclick={toggle}></button>
         </div>
+        <p class='security'><ShieldCheck size={17} />{t('gateway.security')}</p>
         {#if apiError}<div class='failure' role='alert'>{t('gateway.portError')}</div>{/if}
         {#if !endpoint}
           <label>{t('gateway.port')}<input type='number' min='1024' max='65535' bind:value={port} disabled={switching} /></label>
@@ -297,7 +298,6 @@
             </button>
           {/each}
         </div>
-        <p class='security'><ShieldCheck size={17} />{t('gateway.security')}</p>
       </aside>
     {/if}
   </div>
@@ -377,7 +377,7 @@
   code { font:12px/1.5 Consolas,monospace; color:var(--text-primary); }
   .row { padding:8px; gap:10px; }
   .row code { margin-right:auto; font-size:13px; }
-  .security { margin-top:18px; border-top:1px solid var(--border-color); padding-top:15px; font-size:12px; display:flex; align-items:flex-start; gap:7px; }
+  .security { margin:0 0 16px; padding:9px; border-radius:8px; background:var(--accent-soft); font-size:12px; display:flex; align-items:flex-start; gap:7px; color:var(--text-primary); }
   .security :global(svg) { flex-shrink:0; color:var(--accent-color); margin-top:2px; }
   .failure { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; border-radius:10px; padding:10px 14px; color:var(--error-color); background:var(--error-tint); font-size:13px; }
   .failure button { color:inherit; padding:4px; }
@@ -385,11 +385,13 @@
   .failure.access button { color:var(--color-primary); font-weight:600; }
   .feedback { position:absolute; bottom:24px; left:50%; transform:translateX(-50%); background:var(--text-primary); color:var(--bg-primary); border-radius:18px; padding:7px 16px; box-shadow:var(--shadow-sm); }
   @media (max-height:670px) {
-    .security { margin-top:8px; padding-top:8px; }
-    .field { margin-top:10px; }
-    .field strong { margin-bottom:5px; }
-    .toggle-row { margin-block:9px; }
-    .value, .row { padding:6px 9px; }
+    .security { margin-bottom:8px; padding:6px; line-height:1.35; }
+    .api-intro { font-size:12px; line-height:1.4; margin-top:3px; }
+    .field { margin-top:8px; }
+    .field strong { margin-bottom:3px; }
+    .toggle-row { margin-block:6px; }
+    .value, .row { padding:4px 8px; }
+    .gateway aside { padding-block:10px; }
     .messages { gap:14px; padding-block:18px; }
     .composer { padding:10px; }
     .bottom { margin-top:3px; }

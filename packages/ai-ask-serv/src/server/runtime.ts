@@ -5,12 +5,13 @@ import type { ReachConfig } from '@h-ai/reach'
 import type { ReldbConfig } from '@h-ai/reldb'
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { cache, CacheConfigSchema } from '@h-ai/cache'
 import { core, CoreConfigSchema, HaiConfigError } from '@h-ai/core'
 import { crypto } from '@h-ai/crypto'
 import { iam, IamConfigSchema } from '@h-ai/iam'
 import { reach, ReachConfigSchema } from '@h-ai/reach'
-import { reldb, ReldbConfigSchema } from '@h-ai/reldb'
+import { HaiReldbError, reldb, ReldbConfigSchema } from '@h-ai/reldb'
 import { ServConfigSchema } from '@h-ai/serv'
 import { initializeNotes } from './notes-service.js'
 import { initializePlatformConfigs } from './platform-config-service.js'
@@ -57,6 +58,16 @@ const runtime = core.module.createRuntime([
       }
       if (config.type === 'sqlite' && config.database !== ':memory:')
         await mkdir(dirname(config.database), { recursive: true })
+      const result = await reldb.init(config)
+      if (result.success || config.type !== 'postgresql' || result.error.code !== HaiReldbError.CONNECTION_FAILED.code || result.error.ext?.cleanupPending)
+        return result
+      // 同步服务重启时只补一次尚未建立的连接。DNS 重试由框架处理，不重放任何业务写入。
+      const cause = result.error.cause
+      const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined
+      if (code !== 'ECONNREFUSED' && code !== 'ECONNRESET' && code !== '57P03')
+        return result
+      core.logger.warn('PostgreSQL connection interrupted during startup, retrying once', { code })
+      await delay(500)
       return reldb.init(config)
     },
     close: () => reldb.close(),

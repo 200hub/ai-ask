@@ -40,6 +40,7 @@ it.skipIf(!postgresEndpoint || !redisEndpoint)('uses actual PostgreSQL and Redis
   const username = `provider-test-${runId}`
   const password = 'ProductionProviderTest123!'
   const client = apiClient.create(syncContract)
+  const mobile = apiClient.create(syncContract)
   let listener: ReturnType<typeof serv.listen> | undefined
   let userId: string | undefined
 
@@ -151,6 +152,36 @@ it.skipIf(!postgresEndpoint || !redisEndpoint)('uses actual PostgreSQL and Redis
     checked(await apiClient.createAuthActions(client).login({ identifier: username, password }))
     expect(checked(await client.iam.auth.currentUser()).id).toBe(userId)
     expect(checked(await client.notes.list({}))[0]).toMatchObject({ id: note.id, user_id: userId, deleted_at: createdAt + 2000 })
+
+    // 重启后由两个独立会话同时写同一个基线。胜者不固定，双方必须观察到同一版本。
+    const address = listener?.server.address()
+    if (!address || typeof address === 'string')
+      throw new Error('Missing restarted server address')
+    checked(await mobile.init({
+      baseUrl: `http://127.0.0.1:${address.port}/api/v1`,
+      auth: { storage: apiClient.tokenStorage.memory(), terminalType: 'app' },
+    }))
+    checked(await apiClient.createAuthActions(mobile).login({ identifier: username, password }))
+    expect(checked(await mobile.iam.auth.currentUser()).id).toBe(userId)
+    const id = `race-${runId}`
+    let expected: number | null = null
+    for (let round = 0; round < 12; round++) {
+      const updated = createdAt + 20000 + round
+      const write = { ...note, id, expected_updated_at: expected, updated_at: updated }
+      const [desktopReply, mobileReply] = await Promise.all([
+        client.notes.reconcile({ notes: [{ ...write, content: `desktop-${round}` }] }),
+        mobile.notes.reconcile({ notes: [{ ...write, content: `mobile-${round}` }] }),
+      ])
+      const desktopRow = checked(desktopReply).find(row => row.id === id)
+      const mobileRow = checked(mobileReply).find(row => row.id === id)
+      expect(desktopRow).toMatchObject({ user_id: userId, updated_at: updated })
+      expect([`desktop-${round}`, `mobile-${round}`]).toContain(desktopRow?.content)
+      expect(mobileRow).toEqual(desktopRow)
+      expected = updated
+    }
+    const [desktopList, mobileList] = await Promise.all([client.notes.list({}), mobile.notes.list({})])
+    expect(checked(mobileList)).toEqual(checked(desktopList))
+    expect(checked(desktopList).find(row => row.id === note.id)?.deleted_at).toBe(createdAt + 2000)
   }
   finally {
     try {
@@ -161,6 +192,7 @@ it.skipIf(!postgresEndpoint || !redisEndpoint)('uses actual PostgreSQL and Redis
         checked(await iam.user.deleteUser(userId))
     }
     finally {
+      await mobile.close()
       await stopServer()
       vi.unstubAllEnvs()
     }

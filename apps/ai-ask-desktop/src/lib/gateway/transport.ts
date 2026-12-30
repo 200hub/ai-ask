@@ -85,12 +85,28 @@ export class ModelPage {
         send(execute ? await execute(${JSON.stringify(request)}) : { error: blocked() || 'session' })
       } catch { send({ error: 'unavailable' }) }
     })();`
-    const packet = await invoke<Packet>('run_selection_injection', {
+    const run = (wait: number) => invoke<Packet>('run_selection_injection', {
       payload: { id: this.id, script },
       requestId,
-      documentTimeoutMs: start ? 5000 : 1000,
+      documentTimeoutMs: wait,
       timeoutMs: start ? 20000 : 5000,
     })
+    // 仅在原生层确认文档尚未就绪、脚本未执行时再等一次。回包丢失时绝不重新点击发送。
+    let packet: Packet
+    try {
+      packet = await run(start ? 5000 : 1000).catch((err: unknown) => {
+        if (err !== 'WEBVIEW_READY_TIMEOUT' || this.closed)
+          throw err
+        return run(3000)
+      })
+    }
+    catch (err) {
+      if (this.closed)
+        throw new Error('cancelled')
+      if (err === 'EXTRACT_TIMEOUT')
+        throw new Error('timeout')
+      throw new Error('webview')
+    }
     if (packet.error)
       throw new Error(packet.error)
     return packet

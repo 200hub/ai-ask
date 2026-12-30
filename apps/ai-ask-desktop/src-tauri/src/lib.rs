@@ -22,6 +22,8 @@ mod shortcuts;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod shutdown;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod store_notice;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod update;
 mod utils;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -194,6 +196,7 @@ fn run_desktop() {
             None,
         ))
         .setup(|app| {
+            store_notice::listen(app.handle());
             desktop_notes::watch_displays(app.handle().clone());
             focus::watch(app.handle().clone());
             log::debug!("Desktop application setup starting");

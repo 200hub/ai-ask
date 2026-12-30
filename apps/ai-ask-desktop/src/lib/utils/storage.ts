@@ -10,6 +10,7 @@ import type { AIPlatform, TranslationPlatform } from '../types/platform'
  */
 import { core } from '@h-ai/core'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { Store } from '@tauri-apps/plugin-store'
 import { noteRowSchema } from 'ai-ask-contract'
 import { mergePlatformConfigRows, recordPlatformConfigChanges, samePlatformFields, seedPlatformConfigProfile } from 'ai-ask-shared/platform-config-sync'
@@ -23,6 +24,7 @@ import {
   DESKTOP_NOTES,
   GLOBAL_SHORTCUT_SETTINGS,
   HAI_SYNC,
+  STORE_CHANGE_EVENT,
 } from './constants'
 import { normalizeDesktopNoteBounds, normalizeStoredDesktopNoteBounds } from './desktop-note-bounds'
 import { logger } from './logger'
@@ -265,9 +267,17 @@ export async function getDesktopNotes(): Promise<DesktopNote[]> {
   }
 }
 
+/** 原生层只通知键名。直接订阅 Store 的任意键都会向窗口传输整个便签数组。 */
+export function watchStoreKey(store: Store, key: string | null, onChange: (changed: string) => void) {
+  return listen<{ resourceId: number, key: string }>(STORE_CHANGE_EVENT, ({ payload }) => {
+    if (payload.resourceId === store.rid && (key === null || key === payload.key))
+      onChange(payload.key)
+  })
+}
+
 export async function watchDesktopNotes(onChange: () => void, options?: { includeBounds?: boolean }): Promise<() => void> {
   const storeInstance = await initStore()
-  return storeInstance.onChange((key) => {
+  return watchStoreKey(storeInstance, null, (key) => {
     if (key === STORAGE_KEYS.DESKTOP_NOTES || (options?.includeBounds !== false && key.startsWith(NOTE_BOUNDS_PREFIX))) {
       onChange()
     }
@@ -478,10 +488,17 @@ export function applyPlatformConfigs(ownerId: string, rows: PlatformConfigRow[],
 
 export async function watchPendingPlatformConfigs(onChange: () => void): Promise<() => void> {
   const store = await initStore()
-  return store.onKeyChange<PlatformConfigState>(STORAGE_KEYS.PLATFORM_CONFIG_SYNC, (state) => {
-    if (state?.ownerId && state.profiles[state.ownerId]?.rows.some(row => row.dirty))
-      onChange()
+  let active = true
+  const stop = await watchStoreKey(store, STORAGE_KEYS.PLATFORM_CONFIG_SYNC, () => {
+    void store.get<PlatformConfigState>(STORAGE_KEYS.PLATFORM_CONFIG_SYNC).then((state) => {
+      if (active && state?.ownerId && state.profiles[state.ownerId]?.rows.some(row => row.dirty))
+        onChange()
+    }).catch(error => logger.warn('Could not read pending platform changes', error))
   })
+  return () => {
+    active = false
+    stop()
+  }
 }
 
 function mutateAIPlatforms(change: (platforms: AIPlatform[]) => AIPlatform[]): Promise<void> {

@@ -8,6 +8,20 @@ import { getDesktopNoteTodoDepth, getDesktopNoteTodoSiblingIndex, getDesktopNote
 import { AppError } from './cloud'
 import { resolveWidgetStyle } from './widgetStyle'
 
+/** 在当前账号已排序的有效便签中查找。待办只匹配任务文字，分页在筛选之后。 */
+export function matchingNotes(notes: LocalNote[], query: string) {
+  const keyword = query.trim().toLocaleLowerCase()
+  if (!keyword)
+    return notes
+  return notes.filter((note) => {
+    if (note.title.toLocaleLowerCase().includes(keyword))
+      return true
+    if (note.bounds.kind === 'todo')
+      return parseDesktopNoteTodos(note.content).some(task => task.text.toLocaleLowerCase().includes(keyword))
+    return note.content.toLocaleLowerCase().includes(keyword)
+  })
+}
+
 /**
  * 仅记录本机最近使用的平台编号，忽略损坏的偏好。
  * @param raw - 本机保存的 JSON

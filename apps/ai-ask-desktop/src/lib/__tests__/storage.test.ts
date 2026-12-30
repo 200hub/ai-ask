@@ -47,7 +47,17 @@ const builtInTranslation: TranslationPlatform[] = [
 let storeData: StoreData = {}
 const saveSpy = vi.fn()
 const invokeSpy = vi.fn()
-let onStoreChange: ((key: string) => void) | undefined
+let onStoreChange: ((key: string, resourceId?: number) => void) | undefined
+
+vi.doMock('@tauri-apps/api/event', () => ({
+  listen: async (name: string, callback: (event: { payload: { resourceId: number, key: string } }) => void) => {
+    expect(name).toBe('app-store-changed')
+    onStoreChange = (key, resourceId = 7) => callback({ payload: { key, resourceId } })
+    return () => {
+      onStoreChange = undefined
+    }
+  },
+}))
 
 vi.doMock('@tauri-apps/api/core', () => ({ invoke: invokeSpy }))
 
@@ -72,12 +82,7 @@ class MockStore {
     await saveSpy()
   }
 
-  async onChange(callback: (key: string) => void): Promise<() => void> {
-    onStoreChange = callback
-    return () => {
-      onStoreChange = undefined
-    }
-  }
+  readonly rid = 7
 }
 
 vi.doMock('@tauri-apps/plugin-store', () => ({
@@ -206,11 +211,33 @@ describe('storage utilities', () => {
     const stop = await watchDesktopNotes(changed, { includeBounds: false })
 
     onStoreChange?.('note_bounds_owned-note')
+    onStoreChange?.('desktop_notes', 42)
     onStoreChange?.('desktop_notes')
 
     expect(changed).toHaveBeenCalledTimes(1)
     stop()
     expect(onStoreChange).toBeUndefined()
+  })
+
+  it('reads current platform changes only for a matching store and key', async () => {
+    const { watchPendingPlatformConfigs } = await import('$lib/utils/storage')
+    const changed = vi.fn()
+    const stop = await watchPendingPlatformConfigs(changed)
+    storeData.ai_platform_sync = { ownerId: 'a', profiles: { a: { rows: [{ dirty: true }] } } }
+    onStoreChange?.('desktop_notes')
+    onStoreChange?.('ai_platform_sync', 42)
+    onStoreChange?.('ai_platform_sync')
+    await Promise.resolve()
+    expect(changed).toHaveBeenCalledTimes(1)
+    delete storeData.ai_platform_sync
+    onStoreChange?.('ai_platform_sync')
+    await Promise.resolve()
+    expect(changed).toHaveBeenCalledTimes(1)
+    storeData.ai_platform_sync = { ownerId: 'b', profiles: { b: { rows: [{ dirty: true }] } } }
+    onStoreChange?.('ai_platform_sync')
+    stop()
+    await Promise.resolve()
+    expect(changed).toHaveBeenCalledTimes(1)
   })
 
   it('propagates placement write failures so exit can be cancelled and retried', async () => {

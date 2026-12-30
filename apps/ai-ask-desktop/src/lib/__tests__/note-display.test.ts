@@ -15,8 +15,8 @@ vi.mock('$lib/utils/storage', () => {
       save,
       set: (key: string, value: number) => rows.set(key, value),
       delete: (key: string) => rows.delete(key),
-      onKeyChange: async () => () => {},
     }),
+    watchStoreKey: async () => () => {},
     withConfigWrite: (fn: () => Promise<void>) => {
       const next = tail.then(fn)
       tail = next.catch(() => {})

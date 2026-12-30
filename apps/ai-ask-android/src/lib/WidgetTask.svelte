@@ -118,34 +118,36 @@
           <button type='submit' class='danger' disabled={busy}>{t('android.notes.delete')}</button>
         </div>
       {:else}
-        <input enterkeyhint='next' onkeydown={(event) => {
-          if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229)
-            return
-          event.preventDefault()
-          if (!event.repeat)
-            void save(true)
-        }} onbeforeinput={(event) => {
-          if (busy)
+        <div class='task-fields'>
+          <input enterkeyhint='next' onkeydown={(event) => {
+            if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229)
+              return
             event.preventDefault()
-        }} class='task-input' bind:this={input} bind:value={text} required autocomplete='off' aria-label={t('android.notes.task')} placeholder={t('android.notes.task')} />
-        <fieldset class='priorities'>
-          <legend>{t('desktopNotes.todo.priority')}</legend>
-          {#each [undefined, ...DESKTOP_NOTE_TODO_PRIORITIES] as level (level)}
-            <button type='button' aria-pressed={priority === level} data-priority={level} onclick={() => { priority = level }}>
-              {t(`desktopNotes.todo.priorities.${level ?? 'none'}`)}
-            </button>
-          {/each}
-        </fieldset>
-        <div class='due'>
-          <label><CalendarDays size={17} />{t('desktopNotes.todo.deadline')}
-            <span class='date-value'>
-              {deadline || t('android.notes.chooseDate')}<ChevronDown size={16} />
-              <input type='date' min='0001-01-01' max='9999-12-31' bind:value={deadline} />
-            </span>
-          </label>
-          {#if deadline}
-            <button type='button' aria-label={t('desktopNotes.todo.clearDeadline')} class='plain-icon' onclick={() => { deadline = '' }}><X size={16} /></button>
-          {/if}
+            if (!event.repeat)
+              void save(true)
+          }} onbeforeinput={(event) => {
+            if (busy)
+              event.preventDefault()
+          }} class='task-input' bind:this={input} bind:value={text} required autocomplete='off' aria-label={t('android.notes.task')} placeholder={t('android.notes.task')} />
+          <fieldset class='priorities'>
+            <legend>{t('desktopNotes.todo.priority')}</legend>
+            {#each [undefined, ...DESKTOP_NOTE_TODO_PRIORITIES] as level (level)}
+              <button type='button' aria-pressed={priority === level} data-priority={level} onclick={() => { priority = level }}>
+                {t(`desktopNotes.todo.priorities.${level ?? 'none'}`)}
+              </button>
+            {/each}
+          </fieldset>
+          <div class='due'>
+            <label><CalendarDays size={17} />{t('desktopNotes.todo.deadline')}
+              <span class='date-value'>
+                {deadline || t('android.notes.chooseDate')}<ChevronDown size={16} />
+                <input type='date' min='0001-01-01' max='9999-12-31' bind:value={deadline} />
+              </span>
+            </label>
+            {#if deadline}
+              <button type='button' aria-label={t('desktopNotes.todo.clearDeadline')} class='plain-icon' onclick={() => { deadline = '' }}><X size={16} /></button>
+            {/if}
+          </div>
         </div>
         <div class='sheet-actions'>
           {#if !adding}
@@ -165,6 +167,15 @@
   .widget-layer { position: fixed; inset: 0; display: flex; align-items: end; justify-content: center; background: #091c184f; padding: max(10px, var(--safe-area-inset-top, 0px)) 10px max(12px, var(--safe-area-inset-bottom, 0px)); }
   .widget-layer.quick { background: none; }
   .widget-sheet { width: min(100%, 460px); display: grid; gap: var(--hai-spacing-md); padding: 20px; background: var(--surface); border-radius: var(--radius-box); max-height: 100%; overflow: auto; box-shadow: 0 8px 40px #0f241630; }
+  .widget-sheet:has(.task-fields) { display: flex; flex-direction: column; overflow: hidden; }
+  .task-fields { display: grid; gap: var(--hai-spacing-md); overflow-y: auto; padding: 4px; margin: -4px; }
+  .sheet-title, .sheet-actions { flex: none; }
+  @media (max-height: 400px) {
+    .widget-layer { padding-block: 6px; }
+    .widget-sheet { gap: 8px; padding: 10px 14px; }
+    .sheet-title small { display: none; }
+    .widget-sheet .sheet-actions { padding-top: 6px; }
+  }
   .sheet-title, .sheet-actions, .due, .due label { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
   .sheet-title div { overflow: hidden; }
   .sheet-title small { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; color: var(--muted); margin-bottom: 3px; }

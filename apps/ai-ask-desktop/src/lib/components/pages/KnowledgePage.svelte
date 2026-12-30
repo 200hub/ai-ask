@@ -10,6 +10,7 @@
   import { BookOpen, Check, ChevronLeft, ChevronRight, CircleAlert, Cloud, CodeXml, FileText, FolderOpen, HardDrive, ListChecks, MessagesSquare, NotebookPen, PanelLeft, Pin, PinOff, Plus, RefreshCw, Search, Trash2, X } from '@lucide/svelte'
   import { invoke } from '@tauri-apps/api/core'
   import { NOTE_SYNC_LIMITS } from 'ai-ask-contract'
+  import { parseDesktopNoteTodos } from 'ai-ask-shared/todo'
   import { onMount, tick, untrack } from 'svelte'
   import LibrarySettings from './LibrarySettings.svelte'
 
@@ -24,7 +25,9 @@
   let search = $state('')
   let page = $state(0)
   let settings = $state(false)
-  let remove = $state(false)
+  let removeId = $state('')
+  let todoId = $state('')
+  let requested: { id: string, owner: string | null } | undefined
   let source = $state(false)
   let info = $state('')
   let original = $state.raw<DesktopNote>()
@@ -56,16 +59,26 @@
   }))
   const last = $derived(Math.max(0, Math.ceil(result.length / KNOWLEDGE.PAGE_SIZE) - 1))
   const start = $derived(Math.min(page, last) * KNOWLEDGE.PAGE_SIZE)
+  const entries = $derived(result.slice(start, start + KNOWLEDGE.PAGE_SIZE))
+  const tasks = $derived(filter === 'todos')
+  const todo = $derived(tasks ? entries.find(n => n.id === todoId) ?? entries[0] : undefined)
+  const items = $derived(todo ? parseDesktopNoteTodos(todo.content) : [])
   const selected = $derived(original && docs.find(n => n.id === original?.id))
+  // 翻页和批量导入只改变可见的那一页，不能因此卸载仍匹配当前筛选的编辑器。
+  const inView = $derived(!tasks && !!selected && result.includes(selected))
+  const editing = $derived(inView || (!!original && (invalid || failed || composing)))
   const pinned = $derived(selected?.visible && configStore.config.desktopNotesEnabled)
   const missing = $derived(selected && report?.missing.includes(selected.id))
 
   function load(note?: DesktopNote) {
+    if (editOwner === owner && note?.id === original?.id && note?.title === title && note?.content === content)
+      return
     original = note
     editOwner = owner
     title = note?.title ?? ''
     content = note?.content ?? ''
-    dirty = failed = invalid = remove = false
+    dirty = failed = invalid = false
+    removeId = ''
     editorKey++
   }
 
@@ -140,14 +153,32 @@
     }
   }
 
-  async function run(action: () => void | Promise<void>) {
+  async function run(action?: () => void | Promise<void>) {
     if (busy || owner === undefined)
       return
     busy = true
     info = ''
     try {
       await flush()
-      await action()
+      await action?.()
+      // 保存或开窗期间连续点选只跟进最后一次。失败时不离开当前草稿。
+      while (requested && !knowledge.exiting) {
+        await flush()
+        const target = requested
+        requested = undefined
+        if (owner !== target.owner)
+          break
+        const note = docs.find(n => n.id === target.id)
+        if (!note)
+          continue
+        if (note.kind === 'todo') {
+          todoId = note.id
+          await show(note)
+        }
+        else {
+          load(note)
+        }
+      }
     }
     catch {
       if (dirty)
@@ -156,18 +187,16 @@
         info = 'desktopNotes.openError'
     }
     finally {
+      requested = undefined
       busy = false
     }
   }
 
   function choose(note: DesktopNote) {
-    void run(async () => {
-      if (note.kind === 'todo') {
-        await show(note)
-        return
-      }
-      load(notes.getNoteById(note.id) ?? note)
-    })
+    if (owner === undefined)
+      return
+    requested = { id: note.id, owner }
+    void run()
   }
 
   async function show(note: DesktopNote) {
@@ -177,8 +206,13 @@
   }
 
   async function create() {
-    query = search = ''
-    page = 0
+    clearSearch()
+    if (tasks) {
+      const note = await notes.createNote('todo')
+      todoId = note.id
+      await show(note)
+      return
+    }
     filter = 'all'
     const note = await notes.saveQuickNote(undefined, '', '', owner ?? undefined)
     load(note)
@@ -206,18 +240,69 @@
   }
 
   function move(next: number) {
+    removeId = ''
     page = next
     list?.scrollTo({ top: 0 })
   }
 
+  function clearSearch() {
+    query = search = ''
+    move(0)
+  }
+
+  function reveal(note?: DesktopNote) {
+    clearSearch()
+    filter = 'all'
+    collapsed = false
+    if (note) {
+      const index = docs.filter(n => n.kind !== 'todo').findIndex(n => n.id === note.id)
+      if (index >= 0) {
+        move(Math.floor(index / KNOWLEDGE.PAGE_SIZE))
+        choose(note)
+      }
+    }
+  }
+
   async function refresh() {
-    await knowledge.refresh(true)
+    const account = owner
+    try {
+      await flush()
+      if (owner === account)
+        await knowledge.refresh(true)
+    }
+    catch {
+      failed = true
+    }
+  }
+
+  function keepCellVisible() {
+    const cell = window.getSelection()?.anchorNode
+    const target = (cell instanceof Element ? cell : cell?.parentElement)?.closest('td,th')
+    if (!target || !host?.contains(target))
+      return
+    // 框架先在下一帧刷新选区，再挂载表格工具栏。等工具栏实际挤占高度后再滚动。
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const anchor = window.getSelection()?.anchorNode
+      if (!host?.contains(target) || !anchor || !target.contains(anchor))
+        return
+      const scroll = target.closest('.hai-ai-doc-scroll')
+      if (!scroll)
+        return
+      const bounds = scroll.getBoundingClientRect()
+      const rect = target.getBoundingClientRect()
+      if (rect.height > bounds.height)
+        return
+      if (rect.bottom > bounds.bottom - 12)
+        scroll.scrollTop += rect.bottom - bounds.bottom + 12
+      else if (rect.top < bounds.top + 12)
+        scroll.scrollTop -= bounds.top - rect.top + 12
+    }))
   }
 
   function shortcut(event: KeyboardEvent) {
     if (appState.currentView === 'knowledge' && !settings && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault()
-      void run(refresh)
+      void refresh()
     }
   }
 
@@ -235,7 +320,7 @@
       return
     const current = selected
     if (!current) {
-      const next = docs.find(n => n.kind !== 'todo')
+      const next = !tasks ? entries[0] : undefined
       if (next || original)
         untrack(() => load(next))
     }
@@ -254,11 +339,7 @@
         await notes.init(true)
         const match = docs.find(n => n.id === target && n.kind !== 'todo')
         if (match) {
-          collapsed = false
-          query = search = ''
-          filter = 'all'
-          load(match)
-          move(Math.floor(docs.filter(n => n.kind !== 'todo').indexOf(match) / KNOWLEDGE.PAGE_SIZE))
+          reveal(match)
         }
       })
     })
@@ -280,12 +361,12 @@
   {#if !collapsed}
     <aside>
       <header>
-        <strong>{t('knowledge.docs')} <small>{result.length}</small></strong>
-        <button class='primary' data-new disabled={busy || owner === undefined} onclick={() => run(create)}><Plus size={16} />{t('knowledge.new')}</button>
+        <strong>{t(tasks ? 'knowledge.todos' : 'knowledge.docs')} <small>{result.length}</small></strong>
+        <button class='primary' data-new disabled={busy || owner === undefined} title={t(tasks ? 'desktopNotes.todo.create' : 'knowledge.new')} onclick={() => run(create)}><Plus size={16} />{t('knowledge.new')}</button>
       </header>
       <div class='search'>
         <Search size={16} />
-        <input type='search' bind:value={query} placeholder={t('knowledge.search')} aria-label={t('knowledge.search')} />
+        <input type='search' bind:value={query} oninput={() => removeId = ''} placeholder={t('knowledge.search')} aria-label={t('knowledge.search')} />
       </div>
       <div class='filters'>
         {#each filters as id (id)}
@@ -296,15 +377,14 @@
         {/each}
       </div>
       <div class='entries' bind:this={list}>
-        {#each result.slice(start, start + KNOWLEDGE.PAGE_SIZE) as n (n.id)}
-          {@const todo = n.kind === 'todo'}
-          <button class='entry' aria-current={selected?.id === n.id} title={report?.files[n.id] || n.title} onclick={() => choose(n)}>
-            <span class='line'>{#if todo}<ListChecks size={16} />{:else}<FileText size={16} />{/if}
-              <b>{n.title || (!todo && n.content.slice(0, 56).replace(/^#+\s*/, '').split('\n')[0]) || t(todo ? 'desktopNotes.todo.label' : 'desktopNotes.untitled')}</b>
+        {#each entries as n (n.id)}
+          <button class='entry' aria-current={(tasks ? todo : selected)?.id === n.id} title={report?.files[n.id] || n.title} onclick={() => choose(n)}>
+            <span class='line'>{#if tasks}<ListChecks size={16} />{:else}<FileText size={16} />{/if}
+              <b>{n.title || (!tasks && n.content.slice(0, 56).replace(/^#+\s*/, '').split('\n')[0]) || t(tasks ? 'desktopNotes.todo.label' : 'desktopNotes.untitled')}</b>
               {#if n.visible}<Pin size={13} />{/if}
               {#if report?.missing.includes(n.id)}<CircleAlert size={14} />{/if}
             </span>
-            <span class='sample'>{new Date(n.updatedAt).toLocaleDateString()} · {todo ? t('desktopNotes.todo.label') : n.content.slice(0, 150).replace(/[#>*`_\n]/g, ' ').trim() || t('desktopNotes.emptyContent')}</span>
+            <span class='sample'>{new Date(n.updatedAt).toLocaleDateString()} · {tasks ? parseDesktopNoteTodos(n.content)[0]?.text || t('desktopNotes.emptyContent') : n.content.slice(0, 150).replace(/[#>*`_\n]/g, ' ').trim() || t('desktopNotes.emptyContent')}</span>
           </button>
         {:else}
           <p class='quiet'>{t(query ? 'quickNotes.noResults' : 'knowledge.empty')}</p>
@@ -322,7 +402,7 @@
           {#if knowledge.error || report?.blocked}<CircleAlert size={17} />{:else}<FolderOpen size={17} />{/if}
           <span>{report?.root?.split(/[\\/]/).filter(Boolean).pop() || t('knowledge.settings')}</span>
         </button>
-        <button data-refresh disabled={knowledge.busy} title={t('knowledge.refresh')} aria-label={t('knowledge.refresh')} onclick={() => run(refresh)}><RefreshCw size={15} /></button>
+        <button data-refresh disabled={knowledge.busy} title={t('knowledge.refresh')} aria-label={t('knowledge.refresh')} onclick={refresh}><RefreshCw size={15} /></button>
       </div>
     </aside>
   {/if}
@@ -336,26 +416,27 @@
       </div>
       <div class='tools'>
         <button title={t('quickNotes.title')} aria-label={t('quickNotes.title')} onclick={() => run(() => invoke<void>('toggle_quick_notes'))}><NotebookPen size={17} /></button>
-        {#if original && owner !== undefined}
+        {#if inView && original && owner !== undefined}
           <button data-source aria-pressed={source} title={t('knowledge.source')} aria-label={t('knowledge.source')} onclick={() => run(() => { source = !source })}><CodeXml size={18} /></button>
           <button data-pin aria-pressed={pinned} title={t(pinned ? 'quickNotes.remove' : 'quickNotes.add')} aria-label={t(pinned ? 'quickNotes.remove' : 'quickNotes.add')} onclick={() => run(pin)}>{#if pinned}<PinOff size={16} />{:else}<Pin size={16} />{/if}</button>
-          <button title={t('common.delete')} aria-label={t('common.delete')} onclick={() => remove = !remove}><Trash2 size={16} /></button>
+          <button data-delete disabled={busy} title={t('common.delete')} aria-label={t('common.delete')} onclick={() => removeId = removeId ? '' : selected?.id ?? ''}><Trash2 size={16} /></button>
           <button class='ask' disabled={!content.trim()} title={t('knowledge.askHint')} onclick={() => run(ask)}><MessagesSquare size={16} />{t('knowledge.ask')}</button>
         {/if}
       </div>
     </header>
     {#if invalid || failed}
       <div class='alert' role='alert'>{t(invalid ? 'quickNotes.invalid' : 'quickNotes.saveFailed')}<button onclick={persist}>{t('common.retry')}</button></div>
-    {:else if remove}
-      <div class='alert'>{t('knowledge.delete')}
-        <button onclick={() => remove = false}>{t('common.cancel')}</button>
+    {:else if inView && removeId && selected?.id === removeId}
+      <div class='alert'><span>{i18n.format('knowledge.delete', { title: title || t('desktopNotes.untitled') })}</span>
+        <button onclick={() => removeId = ''}>{t('common.cancel')}</button>
         <button onclick={() => run(async () => {
-          if (selected)
-            await notes.deleteNote(selected.id)
+          if (!inView || selected?.id !== removeId)
+            return
+          await notes.deleteNote(removeId)
           load()
         })}>{t('common.delete')}</button>
       </div>
-    {:else if missing}
+    {:else if inView && missing}
       <div class='alert'>{t('knowledge.missing')}<button onclick={() => knowledge.refresh(true, undefined, selected?.id)}>{t('knowledge.restore')}</button></div>
     {:else if knowledge.error || report?.blocked || report?.skipped}
       <div class='alert'>{t(report?.blocked ? 'knowledge.blocked' : knowledge.error ? 'knowledge.error' : 'knowledge.skipped')}<button onclick={() => settings = true}>{t('knowledge.settings')}</button></div>
@@ -365,7 +446,7 @@
           <button onclick={() => {
             const copy = docs.find(n => n.id === knowledge.conflict)
             if (copy)
-              choose(copy)
+              reveal(copy)
             knowledge.conflict = ''
           }}>{t('knowledge.view')}</button>
         {/if}
@@ -374,7 +455,7 @@
     {/if}
     {#if owner === undefined}
       <p class='quiet'>{t('common.loading')}</p>
-    {:else if original}
+    {:else if editing && original}
       <input class='name' data-title bind:this={heading} bind:value={title} oninput={touch} maxlength={NOTE_SYNC_LIMITS.MAX_TITLE_LENGTH} aria-label={t('desktopNotes.titlePlaceholder')} placeholder={t('desktopNotes.untitled')} />
       <div class='editor' role='group' oncompositionstart={() => composing = true} oncompositionend={() => {
         composing = false
@@ -385,18 +466,43 @@
           <textarea data-markdown value={content} oninput={event => edit(event.currentTarget.value)} spellcheck='false' aria-label={t('knowledge.source')} placeholder={t('quickNotes.placeholder')}></textarea>
         {:else}
           {#key editorKey}
-            <AiDocumentEditor class='document' size='sm' editable minimap showOutline={false} toolbarActions={[]}
+            <AiDocumentEditor class='document' size='sm' editable minimap={content.length >= KNOWLEDGE.MINIMAP_MIN_CHARS} showOutline={false} toolbarActions={[]}
               bind:content={() => content, edit} bind:previewHost={host} sourceKind='markdown' fontSize={16}
               remoteImages={false} allowHtmlTags={false} allowUnsafeCodePreview={false} showRunButton={false}
-              onpreviewblur={persist} onpreviewinput={checkInput} />
+              onpreviewblur={persist} onpreviewinput={checkInput} onpreviewmouseup={keepCellVisible} />
           {/key}
         {/if}
       </div>
       <footer>
         <span title={report?.root}>{report?.files[original.id] || t('knowledge.local')}</span>
         <span>{content.length} {t('knowledge.chars')}</span>
-        <button data-save disabled={saving || invalid} onclick={() => run(refresh)}><Check size={14} />{t('common.save')}</button>
+        <button data-save disabled={invalid} onclick={refresh}><Check size={14} />{t('common.save')}</button>
       </footer>
+    {:else if tasks && todo}
+      <div class='task-preview'>
+        <h2>{todo.title || t('desktopNotes.todo.label')}</h2>
+        <button class='primary' disabled={busy} onclick={() => todo && choose(todo)}>{t('desktopNotes.open')}</button>
+        {#each items as item, index (index)}
+          <p class:done={item.completed}>
+            <span>{#if item.completed}<Check size={14} />{/if}</span>{item.text}
+          </p>
+        {:else}
+          <p class='quiet'>{t('desktopNotes.emptyContent')}</p>
+        {/each}
+      </div>
+    {:else if tasks || filter !== 'all' || search || selected}
+      <div class='empty'>
+        {#if tasks}<ListChecks size={34} />{:else}<FileText size={34} />{/if}
+        <h2>{t(entries.length ? 'knowledge.select' : search ? 'quickNotes.noResults' : 'knowledge.empty')}</h2>
+        {#if tasks}
+          <button class='primary' disabled={busy} onclick={() => run(create)}>{t('desktopNotes.todo.create')}</button>
+        {:else if selected}
+          <p>{i18n.format('knowledge.filtered', { title: title || t('desktopNotes.untitled') })}</p>
+          <button class='ask' onclick={() => reveal(selected)}>{t('knowledge.return')}</button>
+        {:else}
+          <button class='ask' onclick={() => reveal()}>{t('knowledge.all')}</button>
+        {/if}
+      </div>
     {:else}
       <div class='empty'>
         <BookOpen size={38} strokeWidth={1.45} />
@@ -450,13 +556,22 @@
   .location,footer { flex:none; min-height:46px; padding:0 12px; font-size:12px; color:var(--text-secondary); border-top:1px solid var(--border-color); }
   .folder { justify-content:start; flex:1; }
   .folder :global(svg) { flex:none; }
-  .name { padding:24px 32px 14px; font-size:25px; line-height:1.5; font-weight:650; }
+  .name { padding:16px 28px 10px; font-size:24px; line-height:1.4; font-weight:650; flex:none; }
   .editor { flex:1; min-height:0; overflow:hidden; }
   .editor :global(.document) { border:none; border-radius:0; box-shadow:none; height:100%; background:var(--bg-primary); }
-  .editor :global(.document [role=document]) { max-width:100%; padding:20px 36px 60px; }
+  .editor :global(.document [role=document]) { max-width:100%; padding:14px 32px 54px; }
+  .editor :global(.edit-bar select) { max-width:8em; }
+  .task-preview { overflow:auto; padding:24px 30px; }
+  .task-preview h2 { overflow-wrap:anywhere; margin-bottom:14px; }
+  .task-preview .primary { margin-bottom:16px; }
+  .task-preview p { display:flex; align-items:center; gap:10px; overflow-wrap:anywhere; padding:12px 0; border-top:1px solid var(--border-color); }
+  .task-preview p span { flex:none; width:16px; height:16px; border:1px solid var(--border-color); border-radius:4px; }
+  .task-preview .done { color:var(--text-secondary); text-decoration:line-through; }
+  .task-preview .done span { background:var(--accent-color); color:var(--text-on-accent); }
   textarea { width:100%; height:100%; resize:none; font:15px/1.9 Consolas,monospace; padding:16px 32px; border-top:1px solid var(--border-color); }
   footer { padding-inline:24px; gap:16px; }
-  footer span:first-child { margin-right:auto; }
+  footer span:first-child { margin-right:auto; min-width:0; }
+  footer span:nth-child(2),footer button { white-space:nowrap; flex:none; }
   footer button { color:var(--accent-color); }
   .empty { margin:auto; display:flex; align-items:center; flex-direction:column; text-align:center; gap:12px; padding:20px 34px 86px; max-width:460px; }
   .empty :global(svg) { color:var(--accent-color); }
@@ -465,11 +580,24 @@
   .quiet { padding:32px 12px; text-align:center; }
   h2 { font-size:21px; margin:0; }
   .alert { padding:4px 22px; font-size:13px; color:var(--error-color); background:var(--error-tint); }
-  .alert button { color:inherit; white-space:nowrap; }
+  .alert button { color:inherit; white-space:nowrap; flex:none; }
+  .alert span,.empty p { overflow-wrap:anywhere; }
+  @media(max-height:720px) {
+    header { min-height:46px; }
+    .location,footer { min-height:36px; }
+    footer { padding-inline:16px; gap:10px; }
+    footer button { padding-block:4px; }
+    .editor :global(.document .edit-bar) { padding:3px 14px; gap:3px; }
+    .editor :global(.document [role=document]) { padding-block:8px 40px; }
+    .paper .name { padding-block:8px; font-size:21px; }
+  }
   @media(max-width:970px) {
     .tools { gap:1px; }
     .paper header { padding:0 10px; }
     .status { font-size:11px; }
-    .name { padding:18px 20px 11px; }
+    .name { padding-inline:20px; }
+    .editor :global(.document [role=document]) { padding-inline:28px; }
+    .editor :global(.edit-bar select) { max-width:6em; }
+    .filters { padding-inline:10px; }
   }
 </style>

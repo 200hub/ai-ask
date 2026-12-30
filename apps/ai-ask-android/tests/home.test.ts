@@ -1,6 +1,6 @@
 import { BUILT_IN_AI_PLATFORMS } from 'ai-ask-shared/platforms'
 import { expect, it } from 'vitest'
-import { modelOrder, notePreviews, recentModels, taskContent, toggleContent } from '../src/lib/home'
+import { matchingNotes, modelOrder, notePreviews, recentModels, taskContent, toggleContent } from '../src/lib/home'
 import { saveLocalNote } from '../src/lib/library'
 import { readWidgetStyle, resolveWidgetStyle } from '../src/lib/widgetStyle'
 
@@ -11,6 +11,16 @@ const todo = saveLocalNote({
   content: '- [x] 打包\r\n  - [ ] 雨伞\r\n    <!-- ai-ask:todo {"priority":"high","deadline":"2027-01-01"} -->\r\n备注',
 }, 'private-id')
 const ordinary = saveLocalNote({ kind: 'markdown', title: '车次', color: 'sky', content: '## 北京站\n**上午**' }, 'private-id')
+
+it('searches beyond the first batch without matching hidden task metadata or changing order', () => {
+  const rows = [...Array.from({ length: 1000 }, (_, i) => ({ ...ordinary, title: `Daily ${i}`, id: String(i) })), todo, ordinary]
+  expect(matchingNotes(rows, '  ')).toBe(rows)
+  expect(matchingNotes(rows, 'DAILY 999')).toEqual([rows[999]])
+  expect(matchingNotes(rows, ' 车次 ')).toEqual([ordinary])
+  expect(matchingNotes(rows, '雨伞')).toEqual([todo])
+  expect(matchingNotes(rows, 'high')).toEqual([])
+  expect(matchingNotes(rows, '上午').at(-1)).toBe(ordinary)
+})
 
 it('selects the most recently used enabled model without touching the synced order', () => {
   const [a, b, c] = BUILT_IN_AI_PLATFORMS

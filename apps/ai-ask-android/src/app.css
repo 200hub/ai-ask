@@ -168,6 +168,10 @@ div.website-viewport { display: flex; flex-wrap: wrap; justify-content: center; 
 [aria-labelledby='notes-title'] .section-heading { justify-content: flex-start; }
 .note-count { min-width: 26px; padding: 4px 8px; line-height: 1.25; text-align: center; background: var(--surface-tint); color: var(--accent); font-size: 13px; font-weight: 680; border-radius: var(--hai-radius-full); }
 .note-actions.create-actions { gap: 10px; margin-bottom: 8px; }
+.note-search { display: flex; align-items: center; gap: 8px; color: var(--muted); background: var(--surface); padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); }
+.note-search input { background: transparent; border: 0; flex: 1; min-width: 0; min-height: 44px; color: var(--ink); }
+.note-search:focus-within { border-color: var(--accent); }
+.note-more { grid-column: 1 / -1; justify-content: center; min-height: 44px; }
 .create-actions .primary, .create-actions .secondary { flex: 1 1 110px; padding: 8px; }
 .note-actions.filters { margin-bottom: 6px; color: var(--muted); }
 .filters label { min-height: var(--hai-touch-target-min); cursor: pointer; }
@@ -228,6 +232,16 @@ div.website-viewport { display: flex; flex-wrap: wrap; justify-content: center; 
 dialog { width: min(92vw, 390px); box-shadow: var(--shadow-panel); max-height: 90dvh; overflow-y: auto; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 19px; }
 dialog::backdrop { background: rgb(7 25 33 / 48%); }
 .dialog-actions { display: flex; justify-content: end; gap: 8px; margin-top: 16px; }
+.note-editor { padding: 0; overflow: hidden; max-height: calc(100dvh - 24px - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px)); }
+.note-editor .form { grid-template-rows: auto minmax(0, 1fr) auto; max-height: inherit; margin: 0; padding: 16px; gap: 12px; }
+.note-fields { overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 12px; padding: 4px; margin: 0 -4px; }
+.note-fields textarea { height: clamp(100px, 30dvh, 240px); }
+.note-fields p { overflow-wrap: anywhere; }
+.note-editor .dialog-actions { margin: 0; border-top: 1px solid var(--line); padding-top: 10px; }
+@media (max-height: 420px) {
+  .note-editor .form { padding: 10px 14px; gap: 6px; }
+  .note-editor .dialog-actions { padding-top: 6px; }
+}
 
 @media (min-width: 640px) {
   .notes-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }

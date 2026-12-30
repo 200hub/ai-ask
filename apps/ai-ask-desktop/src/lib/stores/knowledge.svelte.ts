@@ -15,7 +15,8 @@ interface Report {
 
 class Knowledge {
   report = $state.raw<Report>()
-  busy = $state(false)
+  private requests = $state(0)
+  readonly busy = $derived(this.requests > 0)
   error = $state(false)
   conflict = $state('')
   question = $state('')
@@ -24,13 +25,16 @@ class Knowledge {
   flushEditor?: () => Promise<void>
   private pending?: ReturnType<typeof setTimeout>
   private account?: string | null
-  private again = false
+  private generation = 0
+  private tail = Promise.resolve(false)
 
   // 身份未核验时不扫描。每轮只取索引和状态，正文变更仍通过原便签监听器刷新。
   ownerChanged(owner: string | null | undefined) {
     clearTimeout(this.pending)
+    this.generation++
     this.account = owner
     this.report = undefined
+    this.error = false
     this.conflict = ''
     this.question = ''
     if (owner !== undefined)
@@ -44,22 +48,29 @@ class Knowledge {
     this.pending = setTimeout(() => this.refresh(), KNOWLEDGE.FILE_DELAY_MS)
   }
 
-  async refresh(force = false, root?: string, restore?: string) {
+  refresh(force = false, root?: string, restore?: string): Promise<boolean> {
     const owner = this.account
     if (owner === undefined || this.exiting)
-      return false
-    if (this.busy) {
-      this.again = true
-      return false
-    }
+      return Promise.resolve(false)
+    // 串行保留每次请求的参数与回执。切换账号后，即使切回同一账号，旧请求也不能重放。
+    const generation = this.generation
     clearTimeout(this.pending)
-    this.busy = true
+    this.requests++
+    this.tail = this.tail.then(() => this.scan(owner, generation, force, root, restore))
+    return this.tail
+  }
+
+  private async scan(owner: string | null, generation: number, force: boolean, root?: string, restore?: string) {
     try {
+      if (generation !== this.generation || this.exiting)
+        return false
       const report = await notes.withOwner(owner, async () => {
         await notes.flushPersistPublic()
+        if (generation !== this.generation || this.exiting)
+          return
         return invoke<Report>('knowledge_sync', { owner, root, force, restore, conflictLabel: i18n.t('knowledge.copy') })
       })
-      if (owner !== this.account)
+      if (!report || generation !== this.generation)
         return false
       if (report.conflicts.length)
         this.conflict = report.conflicts[0]
@@ -70,16 +81,12 @@ class Knowledge {
       return !report.blocked
     }
     catch {
-      if (owner === this.account)
+      if (generation === this.generation)
         this.error = true
       return false
     }
     finally {
-      this.busy = false
-      if (this.again) {
-        this.again = false
-        void this.refresh()
-      }
+      this.requests--
     }
   }
 }

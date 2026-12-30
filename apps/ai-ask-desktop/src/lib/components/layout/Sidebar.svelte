@@ -31,9 +31,10 @@
 </script>
 
 <aside class='sidebar'>
-  <nav class='platform-list' aria-label={t('sidebar.platforms')}>
+  <nav class='core-tools' aria-label={t('welcome.tools')}>
     <button
       class='platform-item'
+      data-gateway
       aria-pressed={appState.currentView === 'gateway'}
       title={t('gateway.title')}
       aria-label={t('gateway.title')}
@@ -51,6 +52,8 @@
     >
       <BookOpen size={22} />
     </button>
+  </nav>
+  <nav class='platform-list' aria-label={t('sidebar.platforms')}>
     {#each platformsStore.enabledPlatforms as platform (platform.id)}
       <button
         class='platform-item'
@@ -105,7 +108,7 @@
 </aside>
 
 <style>
-  .sidebar, .platform-list, .bottom-actions {
+  .sidebar, .core-tools, .platform-list, .bottom-actions {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -113,13 +116,16 @@
   }
   .sidebar {
     flex: 0 0 64px;
+    min-height: 0;
+    gap: 0;
     justify-content: space-between;
     background: var(--bg-primary);
     border-right: 1px solid var(--border-color);
     user-select: none;
   }
-  .platform-list, .bottom-actions { width: 100%; padding-block: 10px; gap: 3px; }
-  .platform-list { min-height: 0; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; }
+  .core-tools, .platform-list, .bottom-actions { width: 100%; padding-block: 10px; gap: 3px; }
+  .core-tools { border-bottom: 1px solid var(--border-color); flex: none; }
+  .platform-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
   .bottom-actions { border-top: 1px solid var(--border-color); flex-shrink: 0; }
   button {
     display: grid;
@@ -138,7 +144,7 @@
   .action-btn:first-child:hover { background: color-mix(in srgb, var(--accent-color) 20%, transparent); }
   @media (max-height: 560px) {
     .sidebar { flex-basis: 54px; }
-    .platform-list, .bottom-actions { padding-block: 6px; gap: 2px; }
+    .core-tools, .platform-list, .bottom-actions { padding-block: 6px; gap: 2px; }
     button { flex-basis: 36px; width: 36px; }
   }
   button:hover { background: var(--bg-tertiary); }
