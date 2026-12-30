@@ -66,18 +66,20 @@ async function channelScenario() {
   git('init', '--quiet', '--initial-branch=main')
   git('commit', '--quiet', '--allow-empty', '-m', 'Root fixture')
   const root = git('rev-parse', 'HEAD')
-  const versions = ['2.4.0-beta.9', '2.4.0-beta.13', '2.4.0-beta.14']
+  const versions = ['0.0.1-beta.33', '0.0.1-beta.34', '0.0.1-beta.35', '0.0.1-beta.36']
   const sources = []
   const feeds = []
   const releases = []
   for (const [index, selectedVersion] of versions.entries()) {
-    if (index === 2)
+    if (index === 3)
       git('checkout', '--quiet', '--detach', root)
     git('commit', '--quiet', '--allow-empty', '-m', `Version ${selectedVersion}`)
     sources.push(git('rev-parse', 'HEAD'))
     git('tag', `v${selectedVersion}`)
     const directories = []
     for (const [platform, arch] of targets) {
+      if (selectedVersion === '0.0.1-beta.34' && platform === 'macos' && arch === 'x64')
+        continue
       const options = await fixture(platform, arch)
       const outputDirectory = join(directory, `channel-${selectedVersion}-${platform}-${arch}`)
       await sign({ ...options, version: selectedVersion, assetBaseUrl: `https://github.com/example/ai-ask/releases/download/v${selectedVersion}/`, outputDirectory })
@@ -192,11 +194,25 @@ test('advances a complete signed prerelease, skips late and repeated builds, and
   assert.equal(scenario.git('show-ref', '--tags'), tags)
 })
 
+test('moves from five signed targets to four for beta.34 and restores five on the next release', async () => {
+  const { feeds, releases, sources, gitDirectory } = await channelScenario()
+  assert.deepEqual(feeds.map(feed => Object.keys(feed.platforms).length), [5, 4, 5, 5])
+  const options = { candidate: feeds[2], current: feeds[1], releases: releases.slice(0, 3), sourceSha: sources[2], repository: 'example/ai-ask', key, gitDirectory }
+  assert.equal(planChannelUpdate(options).promote, true)
+  const incomplete = structuredClone(feeds[2])
+  delete incomplete.platforms['darwin-x86_64']
+  assert.throws(() => planChannelUpdate({ ...options, candidate: incomplete }), /all 5/)
+  const wrongTarget = structuredClone(feeds[1])
+  delete wrongTarget.platforms['darwin-aarch64']
+  wrongTarget.platforms['darwin-x86_64'] = feeds[0].platforms['darwin-x86_64']
+  assert.throws(() => planChannelUpdate({ ...options, current: wrongTarget }), /matching immutable/)
+})
+
 test('rejects a wrong source SHA, divergent newer source, or incomplete public application release', async () => {
   const scenario = await channelScenario()
   const options = { candidate: scenario.feeds[1], current: scenario.feeds[0], releases: scenario.releases.slice(0, 2), sourceSha: scenario.sources[1], repository: 'example/ai-ask', key, gitDirectory: scenario.gitDirectory }
   assert.throws(() => planChannelUpdate({ ...options, sourceSha: scenario.sources[0] }), /does not match the built source SHA/)
-  assert.throws(() => planChannelUpdate({ ...options, candidate: scenario.feeds[2], current: scenario.feeds[1], sourceSha: scenario.sources[2], releases: scenario.releases }), /must descend/)
+  assert.throws(() => planChannelUpdate({ ...options, candidate: scenario.feeds[3], current: scenario.feeds[1], sourceSha: scenario.sources[3], releases: scenario.releases }), /must descend/)
   const incomplete = structuredClone(options.releases)
   incomplete[1].assets.pop()
   assert.throws(() => planChannelUpdate({ ...options, releases: incomplete }), /must be public/)
@@ -256,6 +272,33 @@ test('publishes seven installers, two Mac update archives and one signed feed fr
   await assert.rejects(stageRelease(root, join(directory, 'missing-apk'), version, 'example/ai-ask', key), /android-apk/)
 })
 
+test('skips just Intel Mac in beta.34, stages eight public files and still requires Apple Silicon', async () => {
+  const selected = '0.0.1-beta.34'
+  const root = join(directory, 'limited-artifacts')
+  const output = join(directory, 'limited-release')
+  const folders = []
+  for (const [platform, arch] of targets) {
+    if (platform === 'macos' && arch === 'x64')
+      continue
+    const folder = join(root, `${platform}-${arch}-${selected}`)
+    folders.push(folder)
+    await sign({ ...await fixture(platform, arch), version: selected, outputDirectory: folder, assetBaseUrl: `https://github.com/example/ai-ask/releases/download/v${selected}/` })
+    if (platform === 'macos')
+      await writeFile(join(folder, 'Apple.dmg'), 'Apple Silicon')
+    if (platform === 'linux')
+      await writeFile(join(folder, 'Linux.deb'), 'Linux')
+  }
+  const apkFolder = join(root, `android-apk-${selected}`)
+  await mkdir(apkFolder)
+  await writeFile(join(apkFolder, `ai-ask-android-${selected}.apk`), 'Android')
+  const notes = await stageRelease(root, output, selected, 'example/ai-ask', key)
+  assert.doesNotMatch(notes, /_x64\.dmg/)
+  assert.equal((await readdir(output)).length, 8)
+  const feed = JSON.parse(await readFile(join(output, 'latest.json'), 'utf8'))
+  assert.deepEqual(Object.keys(feed.platforms).sort(), ['darwin-aarch64', 'linux-x86_64', 'windows-aarch64', 'windows-x86_64'])
+  await assert.rejects(merge(folders.slice(0, -1), selected, join(directory, 'missing-arm.json'), key), /required/)
+})
+
 test('fails without signing credentials, on an unsupported target, or with a mismatched key without emitting a feed', async () => {
   const options = await fixture('linux', 'reject')
   const secret = process.env.TAURI_SIGNING_PRIVATE_KEY
@@ -273,7 +316,7 @@ test('fails without signing credentials, on an unsupported target, or with a mis
 
 test('refuses incomplete, duplicate, mismatched-version, or differently signed release manifests', async () => {
   const output = join(directory, 'rejected-latest.json')
-  await assert.rejects(merge(signedDirectories.slice(0, 4), version, output, key), /All five/)
+  await assert.rejects(merge(signedDirectories.slice(0, 4), version, output, key), /All 5/)
   await assert.rejects(merge([...signedDirectories, signedDirectories[0]], version, output, key), /duplicate/)
   await assert.rejects(merge(signedDirectories, '2.4.1', output, key), /release version/)
   await assert.rejects(merge(signedDirectories, version, output, wrongKey), /does not match/)
@@ -325,8 +368,19 @@ test('keeps PR builds secret-free, uploads one artifact per target and publishes
   assert.equal(JSON.stringify(pull).includes('secrets.'), false)
   assert.ok(pull.jobs['windows-checks'].steps.some(step => step.run === 'pnpm test:ci'))
   assert.equal(build.on.workflow_call.inputs.signed_updates.default, false)
-  assert.equal(build.jobs.build.strategy.matrix.include.length, 5)
+  assert.match(build.jobs.plan.steps.find(step => step.id === 'matrix').run, /desktop-updates\.mjs matrix "\$version"/)
+  assert.equal(build.jobs.build.needs, 'plan')
+  assert.equal(build.jobs.build.strategy.matrix.include, '$' + '{{ fromJSON(needs.plan.outputs.targets) }}')
+  const matrix = selected => JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('desktop-updates.mjs', import.meta.url)), 'matrix', selected], { encoding: 'utf8', windowsHide: true }))
+  const current = matrix('0.0.1-beta.34')
+  assert.deepEqual(current.map(row => row.target).sort(), ['aarch64-apple-darwin', 'aarch64-pc-windows-msvc', 'x86_64-pc-windows-msvc', 'x86_64-unknown-linux-gnu'])
+  for (const selected of ['0.0.1-beta.33', '0.0.1-beta.35']) {
+    const full = matrix(selected)
+    assert.equal(full.length, 5)
+    assert.equal(full.find(row => row.arch === 'intel').target, 'x86_64-apple-darwin')
+  }
   const steps = build.jobs.build.steps
+  assert.match(steps.find(step => step.name === 'Verify Mac application architecture').run, /lipo -archs/)
   const credentialSteps = steps.filter(step => JSON.stringify(step).includes('secrets.TAURI_SIGNING_PRIVATE_KEY'))
   assert.equal(credentialSteps.length, 1)
   assert.equal(credentialSteps[0].name, 'Sign updater artifacts')

@@ -22,45 +22,35 @@ on:
         required: false
 
 jobs:
+  plan:
+    name: Resolve desktop targets
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.matrix.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - id: matrix
+        run: |
+          version=$(node -p "require('./package.json').version")
+          targets=$(node .github/scripts/desktop-updates.mjs matrix "$version")
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
     name: Build ${{ matrix.platform }}-${{ matrix.arch }}
 
     strategy:
-      fail-fast: false # Continue building other platforms if one fails
+      fail-fast: false
       matrix:
-        include:
-          # Linux x64
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            platform: linux
-            arch: x64
+        include: ${{ fromJSON(needs.plan.outputs.targets) }}
 
-          # Windows x64
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            platform: windows
-            arch: x64
-
-          # Windows ARM64
-          - os: windows-latest
-            target: aarch64-pc-windows-msvc
-            platform: windows
-            arch: arm64
-
-          # macOS Intel
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            platform: macos
-            arch: intel
-            updater_arch: x64
-
-          # macOS Apple Silicon
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            platform: macos
-            arch: arm64
-
-    runs-on: ${{ matrix.os }}
+    # 交叉编译宿主不可用时，单项重试回到原生 Apple 芯片宿主，目标架构保持不变。
+    runs-on: ${{ matrix.platform == 'macos' && github.run_attempt > 1 && 'macos-latest' || matrix.os }}
 
     steps:
       # Checkout code
@@ -93,9 +83,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
           restore-keys: |
-            ${{ runner.os }}-pnpm-store-
+            ${{ runner.os }}-${{ runner.arch }}-pnpm-store-
 
       # Setup Rust toolchain
       - name: Setup Rust
@@ -153,6 +143,16 @@ jobs:
       - name: Build Tauri application (Linux/macOS)
         if: ${{ runner.os != 'Windows' }}
         run: pnpm --filter ai-ask-desktop tauri build --target ${{ matrix.target }}
+
+      - name: Verify Mac application architecture
+        if: ${{ runner.os == 'macOS' }}
+        shell: bash
+        run: |
+          apps=(apps/ai-ask-desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app)
+          test "${#apps[@]}" = 1
+          binary=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${apps[0]}/Contents/Info.plist")
+          arch=$(lipo -archs "${apps[0]}/Contents/MacOS/$binary")
+          test "$arch" = "${{ matrix.arch == 'arm64' && 'arm64' || 'x86_64' }}"
 
       - name: Sign updater artifacts
         if: ${{ inputs.signed_updates && github.event_name != 'pull_request' && steps.updater.outputs.enabled == 'true' }}

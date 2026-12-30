@@ -10,13 +10,29 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
 const TARGETS = {
-  'windows-x86_64': ['windows', 'x64', '-setup.exe'],
-  'windows-aarch64': ['windows', 'arm64', '-setup.exe'],
-  'linux-x86_64': ['linux', 'x64', '.AppImage'],
-  'darwin-x86_64': ['macos', 'x64', '.app.tar.gz'],
-  'darwin-aarch64': ['macos', 'arm64', '.app.tar.gz'],
+  'windows-x86_64': { platform: 'windows', arch: 'x64', extension: '-setup.exe', target: 'x86_64-pc-windows-msvc', os: 'windows-latest' },
+  'windows-aarch64': { platform: 'windows', arch: 'arm64', extension: '-setup.exe', target: 'aarch64-pc-windows-msvc', os: 'windows-latest' },
+  'linux-x86_64': { platform: 'linux', arch: 'x64', extension: '.AppImage', target: 'x86_64-unknown-linux-gnu', os: 'ubuntu-latest' },
+  'darwin-x86_64': { platform: 'macos', arch: 'x64', extension: '.app.tar.gz', target: 'x86_64-apple-darwin', os: 'macos-latest' },
+  'darwin-aarch64': { platform: 'macos', arch: 'arm64', extension: '.app.tar.gz', target: 'aarch64-apple-darwin', os: 'macos-latest' },
 }
 const require = createRequire(new URL('../../apps/ai-ask-desktop/package.json', import.meta.url))
+
+// 仅此版本跳过 Intel Mac。构建、签名、归档及历史通道校验都按各自版本选取目标，不能从缺失的产物推断。
+function releaseTargets(version) {
+  const appleSiliconOnly = releaseVersion(version) === '0.0.1-beta.34'
+  return Object.keys(TARGETS).filter(target => !appleSiliconOnly || target !== 'darwin-x86_64')
+}
+
+export function desktopMatrix(version) {
+  const targets = releaseTargets(version)
+  return targets.map((name) => {
+    const { platform, arch, target } = TARGETS[name]
+    // 此次 ARM 托管队列持续超时，换用另一组构建机交叉编译，实际安装包仍严格校验 ARM64。
+    const os = platform === 'macos' && !targets.includes('darwin-x86_64') ? 'macos-26-intel' : TARGETS[name].os
+    return { platform, arch: name === 'darwin-x86_64' ? 'intel' : arch, updater_arch: arch, target, os }
+  })
+}
 
 function secureUrl(input) {
   const url = URL.parse(input)
@@ -85,13 +101,13 @@ function publicKey(input) {
 }
 
 function filename(target, version) {
-  const [platform, arch, extension] = TARGETS[target]
+  const { platform, arch, extension } = TARGETS[target]
   return `ai-ask-updater-${platform}-${arch}-${version}${extension}`
 }
 
 // Windows 和 AppImage 的安装文件本身即可更新。macOS 更新器需要打包后的 .app。
 function publicFilename(target, version) {
-  const [platform, arch] = TARGETS[target]
+  const { platform, arch } = TARGETS[target]
   if (platform === 'windows')
     return `AI.Ask_${version}_${arch}-setup.exe`
   if (platform === 'linux')
@@ -174,7 +190,7 @@ async function verifyArtifact(file, encodedSignature, configuredKey, version) {
 
 export async function sign({ platform, arch, version, bundleDirectory, outputDirectory, assetBaseUrl, key }) {
   releaseVersion(version)
-  const target = Object.keys(TARGETS).find(name => TARGETS[name][0] === platform && TARGETS[name][1] === arch)
+  const target = releaseTargets(version).find(name => TARGETS[name].platform === platform && TARGETS[name].arch === arch)
   if (!target)
     throw new Error('Unsupported updater platform or architecture')
   if (!process.env.TAURI_SIGNING_PRIVATE_KEY?.trim())
@@ -212,7 +228,7 @@ export async function sign({ platform, arch, version, bundleDirectory, outputDir
 }
 
 export async function merge(directories, version, output, key = process.env.TAURI_UPDATE_PUBLIC_KEY, repository) {
-  releaseVersion(version)
+  const targets = releaseTargets(version)
   const configuredKey = publicKey(key)
   const platforms = {}
   const bundles = []
@@ -221,7 +237,7 @@ export async function merge(directories, version, output, key = process.env.TAUR
     if (manifest.version !== version || !manifest.platforms || Object.keys(manifest.platforms).length !== 1)
       throw new Error('Each signed manifest must contain one target for this release version')
     for (const [target, artifact] of Object.entries(manifest.platforms)) {
-      if (!Object.hasOwn(TARGETS, target) || platforms[target])
+      if (!targets.includes(target) || platforms[target])
         throw new Error('Unknown or duplicate signed updater target')
       const url = secureUrl(artifact.url)
       const assetName = decodeURIComponent(basename(url.pathname))
@@ -236,8 +252,8 @@ export async function merge(directories, version, output, key = process.env.TAUR
       platforms[target] = { signature: artifact.signature, url: new URL(encodeURIComponent(name), url).href }
     }
   }
-  if (Object.keys(platforms).length !== Object.keys(TARGETS).length)
-    throw new Error('All five signed updater targets are required before publishing a feed')
+  if (Object.keys(platforms).length !== targets.length)
+    throw new Error(`All ${targets.length} signed updater targets are required before publishing a feed`)
   await mkdir(dirname(output), { recursive: true })
   for (const { file, name } of bundles)
     await copyFile(file, join(dirname(output), name))
@@ -252,14 +268,15 @@ export async function stageRelease(root, output, version, repository, key = proc
   await mkdir(output, { recursive: true })
   if ((await readdir(output)).length)
     throw new Error('The release staging directory must be empty')
-  const directories = ['windows-x64', 'windows-arm64', 'linux-x64', 'macos-intel', 'macos-arm64'].map(name => join(root, `${name}-${version}`))
+  const directories = desktopMatrix(version).map(({ platform, arch }) => join(root, `${platform}-${arch}-${version}`))
   await merge(directories, version, join(output, 'latest.json'), key, repository)
 
+  const intelMac = releaseTargets(version).includes('darwin-x86_64')
   const installers = [
     ['Windows · Intel / AMD 64 位', publicFilename('windows-x86_64', version)],
     ['Windows · ARM64', publicFilename('windows-aarch64', version)],
     ['macOS · Apple 芯片', `AI.Ask_${version}_aarch64.dmg`, 'macos-arm64', '.dmg'],
-    ['macOS · Intel', `AI.Ask_${version}_x64.dmg`, 'macos-intel', '.dmg'],
+    ...(intelMac ? [['macOS · Intel', `AI.Ask_${version}_x64.dmg`, 'macos-intel', '.dmg']] : []),
     ['Linux · x64 便携版', publicFilename('linux-x86_64', version)],
     ['Debian / Ubuntu · x64', `AI.Ask_${version}_amd64.deb`, 'linux-x64', '.deb'],
     ['Android', `ai-ask-android-${version}.apk`, 'android-apk', '.apk'],
@@ -276,6 +293,8 @@ export async function stageRelease(root, output, version, repository, key = proc
     const url = `https://github.com/${repository}/releases/download/v${encodeURIComponent(version)}/${encodeURIComponent(name)}`
     notes.push(`| ${label} | [${name}](${url}) |`)
   }
+  if (!intelMac)
+    notes.push('', '本版 macOS 安装包仅支持 Apple 芯片。Intel Mac 用户请继续使用原版本。')
   notes.push('', 'Android 正式版可以与旧调试版同时安装。要迁移便签，请先在旧版完成同步，再在新版登录同一账号。')
   return `${notes.join('\n')}\n`
 }
@@ -299,7 +318,7 @@ function completeRelease(release, repository, version, manifest) {
   }
   if (!uploaded('latest.json'))
     return false
-  return Object.keys(TARGETS).every((target) => {
+  return releaseTargets(version).every((target) => {
     if (manifest)
       return uploaded(decodeURIComponent(basename(new URL(manifest.platforms[target].url).pathname)))
     return uploaded(publicFilename(target, version)) || uploaded(filename(target, version))
@@ -307,10 +326,10 @@ function completeRelease(release, repository, version, manifest) {
 }
 
 function validateChannelManifest(manifest, repository, configuredKey) {
-  releaseVersion(manifest?.version)
-  if (!manifest.platforms || Object.keys(manifest.platforms).length !== Object.keys(TARGETS).length)
-    throw new Error('The channel feed must contain all five updater targets')
-  for (const target of Object.keys(TARGETS)) {
+  const targets = releaseTargets(manifest?.version)
+  if (!manifest.platforms || Object.keys(manifest.platforms).length !== targets.length)
+    throw new Error(`The channel feed must contain all ${targets.length} updater targets`)
+  for (const target of targets) {
     const artifact = manifest.platforms[target]
     // 已发布的清单仍可能引用早期单独命名的 Windows/Linux 更新包。
     const names = [publicFilename(target, manifest.version), filename(target, manifest.version)]
@@ -383,7 +402,10 @@ export function planChannelUpdate({ candidate, current, releases, repository, so
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [command, ...args] = process.argv.slice(2)
-  if (command === 'configure') {
+  if (command === 'matrix') {
+    process.stdout.write(JSON.stringify(desktopMatrix(args[0])))
+  }
+  else if (command === 'configure') {
     const sourceFile = join(dirname(args[0]), 'tauri.conf.json')
     const source = JSON.parse(await readFile(sourceFile, 'utf8'))
     if (source.plugins?.updater || args[1]?.trim() || process.env.TAURI_UPDATE_PUBLIC_KEY?.trim())
@@ -411,6 +433,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     await validateReleaseConfiguration(args[0], args[1], process.env.TAURI_UPDATE_PUBLIC_KEY)
   }
   else {
-    throw new Error('Expected configure, sign, stage-release, make-latest, channel-plan or validate-config')
+    throw new Error('Expected matrix, configure, sign, stage-release, make-latest, channel-plan or validate-config')
   }
 }
