@@ -54,7 +54,7 @@ jobs:
           else
             sha=$(git rev-parse HEAD)
             # 仅恢复本次主分支发布，所有附件来自同一次已签名构建。标签必须指向实际构建的提交。
-            if [[ "$GITHUB_REPOSITORY" == 200hub/ai-ask && "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main && "$tag" == v0.0.1-beta.34 && "$(git rev-parse HEAD^)" == ea74a06cb9e1d150b51d088fbc6dfd67f8a05afb ]]; then
+            if [[ "$GITHUB_REPOSITORY" == 200hub/ai-ask && "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main && "$tag" == v0.0.1-beta.34 && "$(git rev-parse HEAD^)" == 2c93614acf6032677235b05a870a13ebda24850f ]]; then
               sha=9bfed1022ecb959d9cbb7bb8699884047aeb63fe
               git merge-base --is-ancestor "$sha" HEAD
               git diff --quiet "$sha" HEAD -- . ':(exclude).github/workflows/release.yml' ':(exclude).github/workflows/build-desktop.yml' ':(exclude).github/scripts/desktop-updates.mjs' ':(exclude).github/scripts/desktop-updates.test.js' ':(exclude)docs/desktop-updates.md'
@@ -98,6 +98,7 @@ jobs:
             zip="$RUNNER_TEMP/$id.zip"
             gh api "$api/artifacts/$id/zip" > "$zip"
             echo "$digest  $zip" | sha256sum --check
+            mkdir -p "verified/$name"
             unzip -q "$zip" -d "verified/$name"
           done <<'ARCHIVES'
           18236931165 cd71efe0c642abd03a42563b5b3231e4e1d45ef5adc7b98556c310489260538c android-apk-0.0.1-beta.34
