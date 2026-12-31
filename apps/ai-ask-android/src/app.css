@@ -165,31 +165,30 @@ div.website-viewport { display: flex; flex-wrap: wrap; justify-content: center; 
 .setting-info strong { font-size: 14px; }
 .switch, .task input[type='checkbox'] { flex-shrink: 0; width: 20px; height: 20px; accent-color: var(--accent); }
 
-[aria-labelledby='notes-title'] .section-heading { justify-content: flex-start; }
+.library-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.library-heading .section-heading { gap: 8px; margin: 0; }
 .note-count { min-width: 26px; padding: 4px 8px; line-height: 1.25; text-align: center; background: var(--surface-tint); color: var(--accent); font-size: 13px; font-weight: 680; border-radius: var(--hai-radius-full); }
-.note-actions.create-actions { gap: 10px; margin-bottom: 8px; }
+.note-actions.create-actions { flex: 1 1 auto; justify-content: flex-end; gap: 8px; margin: 0; }
 .note-search { display: flex; align-items: center; gap: 8px; color: var(--muted); background: var(--surface); padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); }
 .note-search input { background: transparent; border: 0; flex: 1; min-width: 0; min-height: 44px; color: var(--ink); }
 .note-search:focus-within { border-color: var(--accent); }
 .note-more { grid-column: 1 / -1; justify-content: center; min-height: 44px; }
-.create-actions .primary, .create-actions .secondary { flex: 1 1 110px; padding: 8px; }
+.note-actions.create-actions :is(.primary, .secondary) { flex: 1 1 auto; max-width: 160px; padding: 8px; gap: 4px; }
 .library-kinds { display:flex; align-items:center; gap:3px; padding-block:6px; }
 .library-kinds button { display:inline-flex; align-items:center; min-height:36px; padding:5px 12px; border:none; border-radius:10px; background:none; color:var(--muted); }
 .library-kinds button[aria-pressed=true] { color:var(--accent); background:var(--accent-soft); font-weight:650; }
 .note-actions.filters { margin-bottom: 6px; color: var(--muted); }
-.filters label { min-height: var(--hai-touch-target-min); cursor: pointer; }
-.filters label .switch { margin: 0 3px; width: 17px; height: 17px; }
 .notes-list { display: grid; gap: 0 12px; align-items: stretch; grid-template-columns: minmax(0, 1fr); }
-.notes-list .note-card { border-bottom: 1px solid var(--line); }
+.note-card { display: flex; align-items: center; min-width: 0; background: var(--surface); border-bottom: 1px solid var(--line); }
+.note-card:first-child { border-radius: var(--radius) var(--radius) 0 0; }
+.note-card:last-of-type { border-end-start-radius: var(--radius); border-end-end-radius: var(--radius); border: 0; }
 .note-card, .note-detail { overflow: hidden; border-color: var(--line); }
-.note-open { width: 100%; padding: 14px 16px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; background: none; border: 0; color: var(--muted); text-align: left; }
+.note-open { flex: 1; min-width: 0; min-height: 54px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; background: none; border: 0; color: var(--muted); text-align: left; }
 .note-open:active, .task:active { background: var(--surface-soft); }
 .note-open:focus-visible { outline-offset: -3px; }
-.note-open strong { min-width: 0; overflow-wrap: anywhere; color: var(--ink); line-height: 1.4; }
-.note-open small { padding: 4px 9px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-weight: 650; font-variant-numeric: tabular-nums; }
-.note-open small.complete { color: var(--muted); background: var(--surface-soft); }
-.note-open > svg { grid-column: 4; }
-.note-excerpt { grid-column: 2 / -1; margin-top: 5px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.6; overflow: hidden; white-space: pre-line; font-size: 15px; }
+.note-open strong { flex: 1; min-width: 0; font-weight: 550; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); line-height: 1.4; }
+.note-open small { flex: none; color: var(--accent); font-weight: 650; font-variant-numeric: tabular-nums; }
+.note-open small.complete { color: var(--muted); }
 .note-detail { padding: 18px; border-top: 4px solid var(--note-tint); }
 .note-detail h1 { font-size: 22px; overflow-wrap: anywhere; margin-bottom: 12px; }
 [data-color='sunny'] { --note-tint: #f7e7ab; }
@@ -198,7 +197,7 @@ div.website-viewport { display: flex; flex-wrap: wrap; justify-content: center; 
 [data-color='lavender'] { --note-tint: #e7dcf8; }
 [data-color='rose'] { --note-tint: #f5dce4; }
 [data-color='slate'] { --note-tint: #dde5e8; }
-.note-mark { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--note-tint); color: #273b31; }
+.note-mark { flex: none; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: var(--note-tint); color: #273b31; }
 .markdown-preview table { display: block; max-width: 100%; overflow-x: auto; }
 .markdown-preview p { margin-block: 0.5em; }
 .markdown-preview { min-height: 130px; overflow-wrap: anywhere; line-height: 1.55; }
@@ -208,14 +207,11 @@ div.website-viewport { display: flex; flex-wrap: wrap; justify-content: center; 
 
 .form :is(input, select, textarea):focus-visible { outline-offset: 1px; }
 .note-detail :is(.primary, .secondary) { max-width: 100%; }
-.note-card .task-list { padding: 0 16px 10px; }
 .task { margin-inline-start: min(25%, calc(var(--task-depth) * 14px)); display: flex; align-items: center; gap: 10px; padding: 6px 2px; min-height: 46px; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.45; cursor: pointer; }
 .task input { margin: 0 4px; }
 .task span { min-width: 0; overflow-wrap: anywhere; }
-.note-card .task span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .task.done span { text-decoration: line-through; color: var(--muted); }
 .task small, .field-help, .last-synced { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; }
-.more-tasks { font-size: 13px; min-height: 40px; padding: 4px 2px; }
 .empty-state strong { color: var(--ink); font-size: 17px; }
 .empty-state .primary { margin-top: 12px; }
 .empty-state > svg { color: var(--accent); margin-bottom: 6px; }

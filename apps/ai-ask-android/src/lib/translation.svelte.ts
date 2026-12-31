@@ -1,5 +1,6 @@
 import { capacitor } from '@h-ai/capacitor'
 import { BUILT_IN_TRANSLATION_PLATFORMS } from 'ai-ask-shared/platforms'
+import { SvelteURL } from 'svelte/reactivity'
 import { getData } from './cloud'
 
 const preference = 'default-translator'
@@ -12,6 +13,16 @@ const preference = 'default-translator'
  */
 export function translatorFor(id: string | null) {
   return BUILT_IN_TRANSLATION_PLATFORMS.find(platform => platform.id === id) ?? BUILT_IN_TRANSLATION_PLATFORMS[0]
+}
+
+/** 直接打开厂商的文本翻译页，跳过助手和功能入口。 @example translatorUrl('baidu') */
+export function translatorUrl(id: string) {
+  const site = translatorFor(id)
+  if (site.id === 'baidu')
+    return new SvelteURL('/m/trans', site.url).href
+  if (site.id === 'youdao')
+    return new SvelteURL('/#/TextTranslate', site.url).href
+  return site.url
 }
 
 /**

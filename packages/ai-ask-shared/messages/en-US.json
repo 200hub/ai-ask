@@ -747,6 +747,7 @@
       "youdao": "Youdao Translate",
       "baidu": "Baidu Translate",
       "bing": "Microsoft Translator",
+      "focus": "Focus",
       "readFailed": "Could not read the default translator. Try again."
     },
     "update": {
@@ -796,7 +797,7 @@
         "normal": "Normal",
         "low": "Low"
       },
-      "viewAll": "View all {count} tasks",
+      "allHidden": "All tasks are complete. Turn off “Hide completed” to show them.",
       "desktopHint": "Create a document or task list, or check sync in Settings.",
       "loginHint": "Create documents or tasks, or sign in to sync existing files.",
       "connect": "Sign in to sync",

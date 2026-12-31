@@ -5,12 +5,13 @@
   import { onMount } from 'svelte'
   import { ModelPage } from './native'
 
-  const { address, name }: { address: string, name: string } = $props()
+  const { address, name, translationFocus }: { address: string, name: string, translationFocus?: boolean } = $props()
   const t = i18n.t
   let viewport = $state<HTMLDivElement>()
   let failed = $state(false)
   let openFailed = $state(false)
   let attempt = $state(0)
+  const navigation = $derived({ url: address, revision: attempt })
 
   onMount(() => {
     if (!capacitor.isNative())
@@ -26,19 +27,26 @@
 
   // 只在地址或容器改变时重建网页。同步检查及键盘引起的尺寸调整不会重新导航。
   $effect(() => {
-    const container = viewport
-    const url = address
-    const revision = attempt
+    const current = navigation
     failed = false
     openFailed = false
+    if (current.url && capacitor.isNative())
+      return () => { void ModelPage.hide() }
+  })
+
+  // 切换精简模式只更新同一网页的样式，不销毁输入和译文。
+  $effect(() => {
+    const container = viewport
+    const current = navigation
+    const focus = translationFocus
     if (!container || !capacitor.isNative())
       return
     let disposed = false
     const layout = () => {
       const { left, top, width, height } = container.getBoundingClientRect()
-      if (disposed || revision !== attempt || failed || !width || !height)
+      if (disposed || current !== navigation || failed || !width || !height)
         return
-      void ModelPage.show({ url, left, top, width, height, viewport: window.innerWidth }).catch(() => {
+      void ModelPage.show({ url: current.url, translationFocus: focus, left, top, width, height, viewport: window.innerWidth }).catch(() => {
         if (!disposed)
           failed = true
       })
@@ -50,7 +58,6 @@
       disposed = true
       observer.disconnect()
       window.removeEventListener('resize', layout)
-      void ModelPage.hide()
     }
   })
 

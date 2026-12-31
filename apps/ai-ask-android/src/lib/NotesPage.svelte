@@ -7,12 +7,12 @@
   import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Cloud, Ellipsis, FileText, GripVertical, ListChecks, NotebookPen, Palette, Plus, Search, Trash2, X } from '@lucide/svelte'
   import { NOTE_SYNC_LIMITS } from 'ai-ask-contract'
   import { i18n } from 'ai-ask-shared/i18n'
-  import { titlePrefix } from 'ai-ask-shared/note-editor'
+  import { quickTitle } from 'ai-ask-shared/quick-note-tabs'
   import { getDesktopNoteTodoDepth, getDesktopNoteTodoSiblingIndex, getVisibleDesktopNoteTodos, localTodoDay, parseDesktopNoteTodos, todoDeadlineStatus, todoDropPlacement, todoMovePlan, watchTodoDay } from 'ai-ask-shared/todo'
   import { onMount, tick } from 'svelte'
   import { errorText } from './cloud'
   import { MOBILE } from './constants'
-  import { matchingNotes, plainPreview } from './home'
+  import { matchingNotes } from './home'
   import { NoteWidgets } from './native'
   import WidgetAppearance from './WidgetAppearance.svelte'
   import { publishWidgets } from './widgetBridge'
@@ -105,6 +105,7 @@
   $effect(() => {
     const stored = localStorage.getItem(orderKey)
     query = ''
+    filter = 'all'
     limit = MOBILE.noteBatchSize
     listTop = 0
     sorting = false
@@ -178,7 +179,8 @@
   const notes = $derived(libraryNotes.filter(note => note.deleted_at === null).sort((a, b) => (ranks.get(a.id) ?? -1) - (ranks.get(b.id) ?? -1) || b.created_at - a.created_at))
   const selected = $derived(notes.find(note => note.id === noteId))
   const keyword = $derived(query.trim())
-  const matches = $derived(matchingNotes(notes, query).filter(note => filter === 'all' || (note.bounds.kind === 'todo') === (filter === 'todos')))
+  const byKind = $derived(filter === 'all' ? notes : notes.filter(note => (note.bounds.kind === 'todo') === (filter === 'todos')))
+  const matches = $derived(matchingNotes(byKind, query))
 
   function loadMore() {
     limit += MOBILE.noteBatchSize
@@ -299,7 +301,7 @@
   })
 
   function moveCard(index: number, offset: number) {
-    if (keyword)
+    if (keyword || filter !== 'all' || !notes[index + offset])
       return
     if (index + offset >= limit)
       loadMore()
@@ -364,29 +366,29 @@
     titleField?.blur()
 }} />
 
-{#snippet checklist(note: LocalNote, tasks: DesktopNoteTodo[], expanded: boolean)}
+{#snippet checklist(note: LocalNote, tasks: DesktopNoteTodo[])}
   {@const rows = getVisibleDesktopNoteTodos(tasks, { sort: 'manual', hideCompleted: hideCompleted && !sorting })}
   <div class='task-list'>
-    {#each expanded ? rows : rows.slice(0, 3) as { item: task, index } (index)}
+    {#each rows as { item: task, index } (index)}
       {@const due = todoDeadlineStatus(task, today)}
-      <div class='task' data-task-index={expanded ? index : undefined}
-        data-drop={expanded && drop?.target === index ? drop.placement : undefined}
+      <div class='task' data-task-index={index}
+        data-drop={drop?.target === index ? drop.placement : undefined}
         data-child-label={t('desktopNotes.todo.addChild')} class:done={task.completed} style:--task-depth={Math.min(getDesktopNoteTodoDepth(task), 5)}>
         <input aria-label={task.text} type='checkbox' checked={task.completed} disabled={saving} onchange={(event) => {
           // 原子保存成功后由工作区驱动勾选，失败时保持原样。
           event.currentTarget.checked = task.completed
           void change(note, { action: 'toggle', index })
         }} />
-        <button class='task-name' type='button' onclick={event => expanded ? openTask(note, index) : enterNote(event, note.id)}>
+        <button class='task-name' type='button' onclick={() => openTask(note, index)}>
           <span>{task.text}</span>
           {#if due}
             <strong class='due-badge' data-tone={due.tone}>{i18n.format(`desktopNotes.todo.due.${due.key}`, { days: due.days })}</strong>
           {/if}
-          {#if expanded && (task.priority || task.deadline)}
+          {#if task.priority || task.deadline}
             <small>{[task.priority && t(`android.notes.priority.${task.priority}`), task.deadline].filter(Boolean).join(' · ')}</small>
           {/if}
         </button>
-        {#if expanded && sorting}
+        {#if sorting}
           <button class='plain-icon task-grip' type='button' disabled={saving} aria-label={t('desktopNotes.todo.reorder')}
             onpointerdown={(event) => {
               if (!event.isPrimary || event.button !== 0)
@@ -416,13 +418,8 @@
         {/if}
       </div>
     {:else}
-      <p class='field-help'>{t('android.notes.emptyContent')}</p>
+      <p class='field-help'>{t(tasks.length ? 'android.notes.allHidden' : 'android.notes.emptyContent')}</p>
     {/each}
-    {#if !expanded && rows.length > 3}
-      <button type='button' class='text-button more-tasks' onclick={event => enterNote(event, note.id)}>
-        {i18n.format('android.notes.viewAll', { count: rows.length })}<ChevronRight size={15} />
-      </button>
-    {/if}
   </div>
 {/snippet}
 
@@ -569,7 +566,7 @@
           })}
         {/if}
       {/key}
-      {@render checklist(selected, parseDesktopNoteTodos(selected.content), true)}
+      {@render checklist(selected, parseDesktopNoteTodos(selected.content))}
     </article>
   {/if}
 {/if}
@@ -586,13 +583,15 @@
   {/await}
 {:else if !selected}
   <section use:restoreList aria-labelledby='notes-title'>
-    <div class='section-heading'>
-      <h1 id='notes-title'>{t('knowledge.title')}</h1>
-      {#if notes.length}<span class='note-count' aria-live='polite'>{matches.length}</span>{/if}
-    </div>
-    <div class='note-actions create-actions'>
-      <button class='primary' type='button' onclick={() => open('', true)}><Plus size={17} />{t('knowledge.newDoc')}</button>
-      <button class='secondary' type='button' onclick={() => edit('todo')}><Plus size={17} />{t('knowledge.newTodo')}</button>
+    <div class='library-heading'>
+      <div class='section-heading'>
+        <h1 id='notes-title'>{t('knowledge.title')}</h1>
+        {#if notes.length}<span class='note-count' aria-live='polite'>{matches.length}</span>{/if}
+      </div>
+      <div class='note-actions create-actions'>
+        <button class='primary' type='button' onclick={() => open('', true)}><Plus size={17} />{t('knowledge.newDoc')}</button>
+        <button class='secondary' type='button' onclick={() => edit('todo')}><Plus size={17} />{t('knowledge.newTodo')}</button>
+      </div>
     </div>
     {#if notes.length}
       <label class='note-search'>
@@ -615,37 +614,26 @@
         </div>
         {#if filter === 'all'}
           <button type='button' class='text-button' disabled={!!keyword} onclick={() => sorting = !sorting}>{t(sorting ? 'desktopNotes.todo.finishEditing' : 'desktopNotes.todo.sort')}</button>
-        {:else if filter === 'todos'}
-          <label><input type='checkbox' class='switch' checked={hideCompleted} onchange={event => widgetPreferences.setHideCompleted(event.currentTarget.checked)} />{t('desktopNotes.todo.hideCompleted')}</label>
         {/if}
       </div>
     {/if}
     <div class='notes-list'>
       {#each matches.slice(0, limit) as note, position (note.id)}
         {@const todo = note.bounds.kind === 'todo'}
-        {@const tasks = todo ? parseDesktopNoteTodos(note.content) : []}
-        <article class='card note-card' data-color={note.color}>
-          {#if sorting && !keyword}
-            <div class='note-actions'>
-              <button type='button' class='text-button' disabled={!position} onclick={() => moveCard(position, -1)}><ArrowUp size={16} />{t('android.notes.up')}</button>
-              <button type='button' class='text-button' disabled={position === notes.length - 1} onclick={() => moveCard(position, 1)}><ArrowDown size={16} />{t('android.notes.down')}</button>
-            </div>
-          {/if}
+        <article class='note-card' data-color={note.color}>
           <button type='button' class='note-open' onclick={event => enterNote(event, note.id)}>
             <span class='note-mark'>{#if todo}<ListChecks size={19} />{:else}<FileText size={18} />{/if}</span>
-            <strong>{note.title || t(todo ? 'android.notes.todo' : 'android.notes.untitled')}</strong>
+            <strong>{note.title.trim() || (todo ? t('android.notes.todo') : quickTitle(note.content) || t('android.notes.untitled'))}</strong>
             {#if todo}
+              {@const tasks = parseDesktopNoteTodos(note.content)}
               {@const done = tasks.filter(task => task.completed).length}
               <small class:complete={done === tasks.length && done > 0} aria-label={i18n.format('android.notes.progress', { done, total: tasks.length })}>{done}/{tasks.length}</small>
             {/if}
-            <ChevronRight size={17} />
-            {#if !todo}
-              {@const excerpt = plainPreview(note.content.slice(titlePrefix(note.content, note.title).length))}
-              {#if excerpt || !note.content}<span class='note-excerpt'>{excerpt || t('android.notes.emptyContent')}</span>{/if}
-            {/if}
+            {#if !sorting}<ChevronRight size={17} />{/if}
           </button>
-          {#if todo}
-            {@render checklist(note, tasks, false)}
+          {#if sorting}
+            <button type='button' class='plain-icon' disabled={!position} aria-label={t('android.notes.up')} onclick={() => moveCard(position, -1)}><ArrowUp size={18} /></button>
+            <button type='button' class='plain-icon' disabled={position === notes.length - 1} aria-label={t('android.notes.down')} onclick={() => moveCard(position, 1)}><ArrowDown size={18} /></button>
           {/if}
         </article>
       {/each}

@@ -747,6 +747,7 @@
       "youdao": "Youdao 번역",
       "baidu": "Baidu 번역",
       "bing": "Microsoft 번역",
+      "focus": "집중",
       "readFailed": "기본 번역 엔진을 불러올 수 없습니다. 다시 시도하세요."
     },
     "update": {
@@ -796,7 +797,7 @@
         "normal": "보통",
         "low": "낮음"
       },
-      "viewAll": "전체 {count}개 보기",
+      "allHidden": "모든 작업을 완료했습니다. 완료한 항목 숨기기를 끄면 볼 수 있습니다.",
       "desktopHint": "문서나 할 일 목록을 만들거나 설정에서 동기화 상태를 확인하세요.",
       "loginHint": "문서나 할 일을 만들거나 로그인해 동기화하세요.",
       "connect": "로그인하여 동기화",

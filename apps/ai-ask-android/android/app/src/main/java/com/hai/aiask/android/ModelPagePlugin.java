@@ -17,12 +17,36 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
 
 /** 厂商站点使用单独的浏览器配置，永远不在持有原生桥和本机便签的宿主中导航。 */
 @CapacitorPlugin(name = "ModelPage")
 public class ModelPagePlugin extends Plugin {
     private WebView page;
     private String initialUrl;
+    private Boolean translationFocus;
+    private String layoutScript;
+
+    /** 仅在翻译视图加载随包发布的样式脚本。模型网页不参与，不接收来自网页的脚本或文本。 */
+    private void updateTranslationLayout(WebView view) {
+        if (view != page || translationFocus == null) return;
+        if (layoutScript == null) {
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    getContext().getResources().openRawResource(R.raw.translation_layout), StandardCharsets.UTF_8))) {
+                StringBuilder source = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) source.append(line).append('\n');
+                layoutScript = source.toString();
+            } catch (IOException error) {
+                return;
+            }
+        }
+        view.evaluateJavascript("(" + layoutScript + ")(" + translationFocus + ")", null);
+    }
 
     private static boolean isWebsite(Uri uri) {
         String scheme = uri.getScheme();
@@ -55,7 +79,14 @@ public class ModelPagePlugin extends Plugin {
 
             @Override
             public void onPageCommitVisible(WebView view, String url) {
-                if (view == page && !failed) view.setVisibility(View.VISIBLE);
+                if (view != page || failed) return;
+                updateTranslationLayout(view);
+                view.setVisibility(View.VISIBLE);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (!failed) updateTranslationLayout(view);
             }
 
             @Override
@@ -74,6 +105,7 @@ public class ModelPagePlugin extends Plugin {
     @PluginMethod
     public void show(PluginCall call) {
         String url = call.getString("url", "");
+        Boolean focus = call.getBoolean("translationFocus");
         double viewport = call.getDouble("viewport", 0.0);
         if (!isWebsite(Uri.parse(url)) || viewport <= 0) {
             call.reject("Invalid model page");
@@ -99,7 +131,11 @@ public class ModelPagePlugin extends Plugin {
                 // 键盘、旋转和安全区改变时只调整视口，保留会话及输入。
                 if (!url.equals(initialUrl)) {
                     initialUrl = url;
+                    translationFocus = focus;
                     page.loadUrl(url);
+                } else if (!Objects.equals(translationFocus, focus)) {
+                    translationFocus = focus;
+                    updateTranslationLayout(page);
                 }
                 call.resolve();
             } catch (RuntimeException error) {
@@ -133,6 +169,7 @@ public class ModelPagePlugin extends Plugin {
         WebView old = page;
         page = null;
         initialUrl = null;
+        translationFocus = null;
         if (old.getParent() instanceof ViewGroup parent) parent.removeView(old);
         old.stopLoading();
         old.destroy();
