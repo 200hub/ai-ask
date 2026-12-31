@@ -82,7 +82,7 @@ h2 { font-size: 17px; line-height: 1.35; }
   border-top: 1px solid var(--line);
   padding: 4px max(6px, calc((100% - 740px) / 2)) max(4px, var(--safe-area-inset-bottom, var(--hai-safe-area-bottom)));
 }
-.bottom-nav nav > div { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); }
+.bottom-nav nav > div { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); }
 .bottom-nav button {
   display: grid; place-items: center; align-content: center; gap: 4px;
   min-height: 58px; min-width: 0; padding: 4px 1px; border: 0;
@@ -173,6 +173,9 @@ div.website-viewport { display: flex; flex-wrap: wrap; justify-content: center; 
 .note-search:focus-within { border-color: var(--accent); }
 .note-more { grid-column: 1 / -1; justify-content: center; min-height: 44px; }
 .create-actions .primary, .create-actions .secondary { flex: 1 1 110px; padding: 8px; }
+.library-kinds { display:flex; align-items:center; gap:3px; padding-block:6px; }
+.library-kinds button { display:inline-flex; align-items:center; min-height:36px; padding:5px 12px; border:none; border-radius:10px; background:none; color:var(--muted); }
+.library-kinds button[aria-pressed=true] { color:var(--accent); background:var(--accent-soft); font-weight:650; }
 .note-actions.filters { margin-bottom: 6px; color: var(--muted); }
 .filters label { min-height: var(--hai-touch-target-min); cursor: pointer; }
 .filters label .switch { margin: 0 3px; width: 17px; height: 17px; }
@@ -225,6 +228,7 @@ div.website-viewport { display: flex; flex-wrap: wrap; justify-content: center; 
 .sync-status { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 12px; padding: 15px; margin-bottom: 12px; }
 .sync-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 13px; color: var(--accent); background: var(--accent-soft); }
 .sync-account span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.sync-switch { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .sync-status .full-width, .last-synced, .status-label { grid-column: 1 / -1; }
 .status-label { color: var(--accent); font-size: 13px; }
 .form-title { display: flex; align-items: center; gap: 7px; }

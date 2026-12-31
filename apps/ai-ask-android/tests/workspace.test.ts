@@ -41,6 +41,30 @@ function stubWidgetLocks(mainRunning: boolean) {
   vi.stubGlobal('navigator', { locks: { request } })
 }
 
+it('pauses local and widget sync across restarts, then sends queued tasks and platform changes together', async () => {
+  const request = vi.spyOn(CloudService.prototype, 'synchronize').mockResolvedValue({ notes: [], platforms: [], platformError: '' })
+  const workspace = new Workspace()
+  await workspace.initialize()
+  expect(workspace.syncEnabled).toBe(true)
+  await workspace.setSyncEnabled(false)
+  await workspace.changeTask(original, { action: 'add', text: '离线修改' }, workspace.scope)
+  await workspace.addPlatform('平台', 'https://platform.example.test')
+  vi.mocked(readDevice).mockResolvedValue(vi.mocked(writeDevice).mock.calls.at(-1)![0])
+  const widget = new Workspace()
+  await widget.initialize(true)
+  expect(widget.syncEnabled).toBe(false)
+  await widget.syncForWidget(widget.scope!)
+  await workspace.sync()
+  expect(workspace.watchChanges()).toBeUndefined()
+  expect(request).not.toHaveBeenCalled()
+  await workspace.setSyncEnabled(true)
+  await workspace.sync()
+  expect(request).toHaveBeenCalledOnce()
+  const snapshot = request.mock.calls[0][2]
+  expect(snapshot.notes[0].content).toContain('离线修改')
+  expect(snapshot.platformConfig.platforms.at(-1)?.name).toBe('平台')
+})
+
 it('ignores a saved custom endpoint and clears its credentials without sending them', async () => {
   vi.mocked(readDevice).mockResolvedValue(attachAccount({ ...local, server: 'https://old.example.test' }, account))
   const clear = vi.spyOn(CloudService.prototype, 'clearCredentials').mockResolvedValue(undefined)

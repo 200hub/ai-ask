@@ -1,7 +1,7 @@
 <script lang='ts'>
   import type { Locale } from 'ai-ask-shared/i18n'
   import type { Workspace } from './workspace.svelte'
-  import { Cloud, CloudAlert, CloudCheck, Globe2, Languages, LogOut, Palette, RefreshCw } from '@lucide/svelte'
+  import { Cloud, CloudAlert, CloudCheck, CloudOff, Globe2, Languages, LogOut, Palette, RefreshCw } from '@lucide/svelte'
   import { i18n, SUPPORTED_LOCALES } from 'ai-ask-shared/i18n'
   import { passwordResetErrorKey, SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
   import ThemePicker from 'ai-ask-shared/theme-picker'
@@ -80,20 +80,31 @@
   {#if feedback}<p class='notice' role='status'>{feedback}</p>{/if}
   {#if workspace.syncError}<p class='notice error' role='alert'>{workspace.syncError}</p>{/if}
 
+  <h2>{t('settings.sync')}</h2>
+  <p class='field-help'>{t('desktopNotes.sync.enabledDescription')}</p>
   {#if workspace.account}
     <div class='sync-status card'>
       <span class='sync-icon' class:warn={workspace.syncError}>
-        {#if workspace.syncError}<CloudAlert size={26} />{:else}<CloudCheck size={26} />{/if}
+        {#if !workspace.syncEnabled}<CloudOff size={26} />{:else if workspace.syncError}<CloudAlert size={26} />{:else}<CloudCheck size={26} />{/if}
       </span>
       <div class='sync-account'>
         <h2>{t('android.sync.connected')}</h2>
         <span>{workspace.account.email}</span>
       </div>
+      <label class='full-width sync-switch'>
+        {t('desktopNotes.sync.enabled')}
+        <input class='switch' type='checkbox' role='switch' checked={workspace.syncEnabled} disabled={busy || workspace.syncing}
+          onchange={(e) => {
+            const enabled = e.currentTarget.checked
+            e.currentTarget.checked = workspace.syncEnabled
+            void run(() => workspace.setSyncEnabled(enabled))
+          }} />
+      </label>
       {#if pending > 0}<small class='status-label'>{i18n.format('android.sync.pending', { count: pending })}</small>{/if}
       {#if workspace.library.syncedAt}
         <p class='last-synced'>{i18n.format('android.sync.last', { time: new Intl.DateTimeFormat(i18n.locale.get(), { dateStyle: 'short', timeStyle: 'short' }).format(workspace.library.syncedAt) })}</p>
       {/if}
-      <button type='button' class='primary full-width' disabled={workspace.syncing || busy} onclick={() => { void workspace.sync() }}><RefreshCw size={18} />{t(workspace.syncing ? 'android.sync.syncing' : 'android.sync.now')}</button>
+      <button type='button' class='primary full-width' disabled={!workspace.syncEnabled || workspace.syncing || busy} onclick={() => { void workspace.sync() }}><RefreshCw size={18} />{t(workspace.syncing ? 'android.sync.syncing' : 'android.sync.now')}</button>
       <button type='button' class='secondary full-width' disabled={busy} onclick={() => run(() => workspace.signOut(), 'android.sync.signOutFailed')}><LogOut size={18} />{t('android.sync.signOut')}</button>
     </div>
   {/if}

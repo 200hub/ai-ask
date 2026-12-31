@@ -27,9 +27,9 @@
     "saving": "正在保存…",
     "format": "格式",
     "title": "快速记",
-    "new": "新建便签",
-    "search": "搜索全部普通便签",
-    "noResults": "未找到便签",
+    "new": "新建文档",
+    "search": "搜索知识库文档",
+    "noResults": "未找到文档",
     "closeTab": "关闭标签 {title}",
     "add": "添加到桌面",
     "remove": "从桌面移除",
@@ -40,7 +40,7 @@
     "saveFailed": "保存失败，草稿还在当前窗口。",
     "sync": "本机保存 · 同步中…",
     "syncFailed": "本机保存 · 同步失败",
-    "conflict": "另一端已更改或删除原便签。你的修改已另存为冲突副本。",
+    "conflict": "另一端已修改或删除此文档。你的修改已另存为冲突副本。",
     "invalid": "当前格式无法保存。请先复制备份，再撤销最近的格式修改后重试。"
   },
   "markdown": {
@@ -170,7 +170,8 @@
     "proxy": "代理",
     "translation": "翻译",
     "desktopNotes": "桌面便签",
-    "about": "关于"
+    "about": "关于",
+    "sync": "账号与同步"
   },
   "desktopNotes": {
     "focus": {
@@ -211,7 +212,7 @@
       "inherit": "跟随默认"
     },
     "saveFailed": "保存便签失败，已取消关闭。请重试。",
-    "confirmClose": "关闭这张便签？之后可以从设置中的便签列表重新打开。",
+    "confirmClose": "关闭这张便签？文件会保留在知识库，之后可以重新钉到桌面。",
     "openError": "便签未能打开。",
     "markdownLabel": "Markdown",
     "todo": {
@@ -257,16 +258,16 @@
     "enabledDescription": "控制桌面便签窗口的显示。重新启用时会恢复之前打开的便签。",
     "create": "新建便签",
     "createDescription": "选择 Markdown 或待办，创建后立即在桌面打开。",
-    "listTitle": "便签列表",
+    "listTitle": "已钉到桌面",
     "empty": "还没有便签，点一下上面的按钮先贴一张。",
-    "untitled": "未命名便签",
+    "untitled": "未命名",
     "emptyContent": "这张便签还是空白的。",
     "open": "打开",
     "delete": "删除",
     "alwaysOnTop": "置顶",
     "normalWindow": "普通窗口",
     "windowTitle": "桌面便签",
-    "titlePlaceholder": "输入便签标题",
+    "titlePlaceholder": "输入标题",
     "pin": "置顶",
     "unpin": "取消置顶",
     "editor": "编辑",
@@ -287,7 +288,7 @@
     },
     "auth": {
       "account": "云同步账号",
-      "accountDescription": "使用邮箱和密码登录，将便签同步到云端，支持多设备使用。",
+      "accountDescription": "登录后可在多台设备上使用同一个知识库和 AI 平台配置。",
       "serverRequired": "当前版本未配置可用的云同步服务。",
       "signIn": "登录",
       "signUp": "注册",
@@ -312,7 +313,7 @@
     "sync": {
       "title": "云同步",
       "enabled": "启用同步",
-      "enabledDescription": "将便签和 AI 平台配置同步到同一 AI Ask 账号的其他设备。",
+      "enabledDescription": "在同一账号的设备间同步知识库文档、待办和 AI 平台配置。窗口位置、大小与小组件偏好仅保存在本机。",
       "platformSyncFailed": "AI 平台配置同步失败。请检查同步服务，再试一次。",
       "now": "立即同步",
       "syncing": "同步中…",
@@ -730,7 +731,7 @@
     "navigation": "应用导航",
     "tabs": {
       "models": "模型",
-      "notes": "便签"
+      "notes": "知识库"
     },
     "loading": "正在打开工作区…",
     "loadFailed": "无法打开本机工作区。请重试。",
@@ -780,11 +781,11 @@
       "loading": "正在打开网页…"
     },
     "notes": {
-      "markdown": "Markdown 便签",
-      "todo": "Todo 便签",
+      "markdown": "Markdown 文档",
+      "todo": "待办清单",
       "untitled": "无标题",
-      "empty": "暂无便签",
-      "emptyContent": "空白便签",
+      "empty": "知识库还是空的",
+      "emptyContent": "暂无内容",
       "progress": "已完成 {done}/{total} 项",
       "delete": "删除",
       "conflict": "这张便签已在其他设备更改或删除。可以将当前内容另存为新便签。",
@@ -796,8 +797,8 @@
         "low": "低"
       },
       "viewAll": "查看全部 {count} 项",
-      "desktopHint": "可在此新建便签，或从电脑同步。",
-      "loginHint": "可以离线新建，也可以登录同步。",
+      "desktopHint": "新建文档或待办，或前往设置查看同步状态。",
+      "loginHint": "新建文档或待办，也可以登录账号同步已有内容。",
       "connect": "登录同步",
       "changed": "待办已更新，请核对后重试。",
       "widgetError": "桌面小组件更新失败，请重新打开应用。",
@@ -812,7 +813,7 @@
       "legacy": "此清单含有其他内容，请先在电脑端整理后再修改。",
       "up": "上移",
       "down": "下移",
-      "confirmDelete": "删除整张便签？",
+      "confirmDelete": "从知识库删除这个文件？",
       "pin": "添加小组件",
       "appearance": {
         "title": "小组件外观",
@@ -852,6 +853,7 @@
       "slate": "石板灰"
     },
     "sync": {
+      "paused": "同步已暂停",
       "label": "同步",
       "connected": "账号已登录",
       "pending": "{count} 项待同步",
@@ -865,7 +867,7 @@
       "password": "密码",
       "login": "登录 AI Ask",
       "register": "注册 AI Ask 账号",
-      "localImport": "登录后，本机未关联的便签会加入该账号并同步。",
+      "localImport": "登录后，本机未关联账号的文档和待办会加入该账号。",
       "useExisting": "使用已有账号",
       "createAccount": "创建账号",
       "authFailed": "认证失败，请检查邮箱和密码。",
@@ -909,18 +911,48 @@
     "view": "查看副本",
     "local": "仅存于应用",
     "chars": "字符",
-    "intro": "新建一篇文档，或选择已有的 Markdown 目录。快速记和普通桌面便签都会出现在这里。",
+    "intro": "文档和待办都保存在知识库。钉到桌面后可以直接查看和编辑。",
     "path": "Markdown 存放目录",
     "choose": "选择",
-    "hint": "选择已存在的专用目录。保存后会导入其中及子目录的 .md 文件，并写出已有普通便签。Todo 单独保存。清空路径后保存即可断开，原文件会保留。",
-    "sync": "知识库参与应用云同步",
-    "syncHint": "交给其他软件同步时请关闭。此开关不影响 Todo 和平台配置。",
+    "hint": "选择已有的专用目录。应用会导入其中及子目录的 .md 文件，写出已有文档。改标题会在原目录重命名文件。待办单独保存。清空路径即可断开，原文件保留。",
+    "sync": "同步 Markdown 文档",
+    "syncHint": "使用外部工具同步目录时可关闭此项。待办和 AI 平台配置仍跟随全局同步。",
     "upload": "已开启应用云同步，导入的文档也会同步到登录账号。",
-    "off": "应用云同步尚未开启。可在设置的桌面便签中登录并开启。",
+    "off": "全局同步已关闭。可在设置的“账号与同步”中开启。",
     "detach": "清空路径",
     "summary": "查找笔记、编辑文档和管理待办",
     "select": "请选择左侧文档",
-    "filtered": "《{title}》不在当前列表中。",
-    "return": "返回当前文档"
+    "sourceHint": "该格式已切换为 Markdown 源码编辑。",
+    "deleteLocal": "确定删除《{title}》吗？",
+    "mobileAll": "全部",
+    "documents": "文档",
+    "newDoc": "新建文档",
+    "newTodo": "新建待办",
+    "mobileSearch": "搜索标题或正文",
+    "emptyFilter": "暂无匹配内容",
+    "done": "完成",
+    "pinsHint": "桌面便签来自知识库。拖动便签和边框可调整位置、大小，点击色点可换色。移除后文件仍保留在知识库。",
+    "noPins": "暂无桌面便签。在知识库打开文档或待办，点击图钉即可。",
+    "pinDocument": "新建并钉选文档",
+    "pinTasks": "新建并钉选待办"
+  },
+  "contextMenu": {
+    "complete": "标记为已完成",
+    "reopen": "标记为未完成",
+    "copy": "复制",
+    "cut": "剪切",
+    "paste": "粘贴",
+    "all": "全选",
+    "undo": "撤销",
+    "redo": "重做",
+    "link": "复制链接",
+    "address": "复制页面地址",
+    "code": "复制代码",
+    "back": "返回",
+    "refresh": "刷新",
+    "failed": "操作失败，请重试",
+    "closeTab": "关闭标签页",
+    "rename": "重命名",
+    "path": "复制文件路径"
   }
 }

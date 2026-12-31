@@ -1,17 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="quick_notes_resume">続きを書く</string>
-    <string name="quick_notes_new">新規メモ</string>
+    <string name="quick_notes_new">新規ドキュメント</string>
     <string name="widget_name">メモ</string>
-    <string name="widget_choose">メモを選択</string>
-    <string name="widget_empty">AI Ask を開き、パソコンのメモを同期してください。</string>
+    <string name="widget_choose">ライブラリから選択</string>
+    <string name="widget_empty">先に AI Ask で文書やタスクリストを作成または同期してください。</string>
     <string name="widget_missing">AI Ask で同期するか、別のメモを選択してください。</string>
     <string name="widget_todo">タスク</string>
     <string name="widget_note">メモ</string>
     <string name="widget_blank">空のメモ</string>
     <string name="widget_add">タスクを追加</string>
     <string name="widget_toggle">完了状態を切り替え</string>
-    <string name="widget_sort">並べ替え</string>
+    <string name="widget_sort">タスク表示</string>
+    <string name="widget_filter">表示範囲</string>
+    <string name="widget_order">並び順</string>
+    <string name="widget_size">文字と表示</string>
+    <string name="widget_no_tasks">該当するタスクはありません</string>
+    <string-array name="widget_filters">
+        <item>すべて</item>
+        <item>3 日以内または期限切れ</item>
+        <item>緊急のみ（優先度高）</item>
+        <item>緊急または期限間近・期限切れ</item>
+        <item>未完了のみ</item>
+    </string-array>
+    <string-array name="widget_sizes">
+        <item>標準・階層表示</item>
+        <item>大・親タスク付き一覧</item>
+        <item>特大・親タスク付き一覧</item>
+    </string-array>
     <string name="widget_refresh">メモを更新</string>
     <string name="widget_refreshed">メモを更新しました</string>
     <string-array name="widget_sort_modes">

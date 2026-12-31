@@ -2,12 +2,13 @@
   import type { SettingsTab } from '$lib/types/config'
   import { i18n } from '$lib/i18n'
   import { SplitPane } from '@h-ai/ui/components/compounds/index'
-  import { Globe, Info, Languages, Layers3, NotebookPen, PanelLeftClose, PanelLeftOpen, SlidersHorizontal } from '@lucide/svelte'
+  import { Cloud, Globe, Info, Languages, Layers3, NotebookPen, PanelLeftClose, PanelLeftOpen, SlidersHorizontal } from '@lucide/svelte'
   import AboutSettings from './AboutSettings.svelte'
   import DesktopNotesSettings from './DesktopNotesSettings.svelte'
   import GeneralSettings from './GeneralSettings.svelte'
   import PlatformSettings from './PlatformSettings.svelte'
   import ProxySettings from './ProxySettings.svelte'
+  import SyncSettings from './SyncSettings.svelte'
   import TranslationSettings from './TranslationSettings.svelte'
   import './settings.css'
 
@@ -18,6 +19,7 @@
     { id: 'proxy', label: 'settings.proxy', icon: Globe, page: ProxySettings },
     { id: 'translation', label: 'settings.translation', icon: Languages, page: TranslationSettings },
     { id: 'desktop-notes', label: 'settings.desktopNotes', icon: NotebookPen, page: DesktopNotesSettings },
+    { id: 'sync', label: 'settings.sync', icon: Cloud, page: SyncSettings },
     { id: 'about', label: 'settings.about', icon: Info, page: AboutSettings },
   ] as const
 

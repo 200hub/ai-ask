@@ -1,17 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="quick_notes_resume">Continue writing</string>
-    <string name="quick_notes_new">New note</string>
+    <string name="quick_notes_new">New document</string>
     <string name="widget_name">Notes</string>
-    <string name="widget_choose">Choose a note</string>
-    <string name="widget_empty">Open AI Ask and sync your desktop notes first.</string>
+    <string name="widget_choose">Choose a library file</string>
+    <string name="widget_empty">Create or sync a document or task list in AI Ask first.</string>
     <string name="widget_missing">Open AI Ask to sync or choose another note.</string>
     <string name="widget_todo">To-do</string>
     <string name="widget_note">Note</string>
     <string name="widget_blank">Empty note</string>
     <string name="widget_add">Add task</string>
     <string name="widget_toggle">Toggle completion</string>
-    <string name="widget_sort">Sort tasks</string>
+    <string name="widget_sort">Task display</string>
+    <string name="widget_filter">Show</string>
+    <string name="widget_order">Sort by</string>
+    <string name="widget_size">Text and layout</string>
+    <string name="widget_no_tasks">No matching tasks</string>
+    <string-array name="widget_filters">
+        <item>All tasks</item>
+        <item>Due within 3 days or overdue</item>
+        <item>Urgent only (high priority)</item>
+        <item>Urgent, due soon or overdue</item>
+        <item>All unfinished</item>
+    </string-array>
+    <string-array name="widget_sizes">
+        <item>Standard · Indented</item>
+        <item>Large · Flat with parent path</item>
+        <item>Extra large · Flat with parent path</item>
+    </string-array>
     <string name="widget_refresh">Refresh note</string>
     <string name="widget_refreshed">Note refreshed</string>
     <string-array name="widget_sort_modes">

@@ -31,6 +31,8 @@ export interface Library {
 }
 
 export interface DeviceLibrary extends SyncSettings {
+  /** 只影响本机。旧版已登录设备沿用自动同步。 */
+  syncEnabled?: boolean
   account: Account | null
   local: Library
   accounts: Record<string, Library>

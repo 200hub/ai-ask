@@ -132,6 +132,7 @@ pub(crate) struct EnsureChildWebviewPayload {
     /// 边界参数（可选）- 如果不提供且 webview 已存在，则不更新位置和大小
     bounds: Option<BoundsPayload>,
     proxy_url: Option<String>,
+    menu_labels: Option<std::collections::HashMap<String, String>>,
     #[cfg(windows)]
     #[serde(default)]
     retry_initial_load: bool,
@@ -300,6 +301,13 @@ pub(crate) async fn ensure_child_webview(
             payload.id.clone(),
             WebviewUrl::External(requested_url.clone()),
         );
+
+        // 子网页有独立的文档和绘制层。只传入菜单翻译，不暴露宿主操作或凭据。
+        let menu =
+            include_str!("../../src/lib/utils/context-menu.js").trim_start_matches("export ");
+        let labels = serde_json::to_string(&payload.menu_labels.unwrap_or_default())
+            .map_err(|err| err.to_string())?;
+        builder = builder.initialization_script(format!("({menu})({labels});"));
 
         // 仅在独立对话页安装响应观察器，普通平台页保留原有行为。
         if web_model {

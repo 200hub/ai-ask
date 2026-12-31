@@ -13,6 +13,57 @@ fn setup() -> (tempfile::TempDir, Library, Vec<Value>) {
 }
 
 #[test]
+fn title_change_renames_in_place_preserving_markdown_and_other_files() {
+    let (dir, mut lib, mut notes) = setup();
+    let docs = dir.path().join("docs");
+    fs::create_dir(&docs).unwrap();
+    let markdown = "\u{feff}# 会议\r\n\r\n正文\r\n";
+    fs::write(docs.join("会议.md"), markdown).unwrap();
+    fs::write(docs.join("例会.md"), "独立文档").unwrap();
+    reconcile(&mut lib, &mut notes, false, None, "copy").unwrap();
+    let note = notes.iter_mut().find(|n| n["title"] == "会议").unwrap();
+    let id = note["id"].as_str().unwrap().to_owned();
+    external_edit(note, "例会", note["content"].as_str().unwrap().into());
+    let report = reconcile(&mut lib, &mut notes, false, None, "copy").unwrap();
+    assert_eq!(
+        dir.path().join(&report.files[&id]),
+        docs.join("例会 (2).md")
+    );
+    assert!(!docs.join("会议.md").exists());
+    assert_eq!(
+        fs::read_to_string(docs.join("例会 (2).md")).unwrap(),
+        markdown
+    );
+    assert_eq!(
+        fs::read_to_string(docs.join("例会.md")).unwrap(),
+        "独立文档"
+    );
+    let next = reconcile(&mut lib, &mut notes, true, None, "copy").unwrap();
+    assert_eq!(next.files, report.files);
+    assert!(!next.changed);
+    assert_eq!(notes.len(), 4);
+}
+
+#[test]
+fn title_change_preserves_external_body_and_missing_reservations() {
+    let (dir, mut lib, mut notes) = setup();
+    notes.push(imported("乙", "占位".into(), &None));
+    reconcile(&mut lib, &mut notes, false, None, "copy").unwrap();
+    fs::remove_file(dir.path().join("乙.md")).unwrap();
+    fs::write(dir.path().join("甲.md"), "外部修改").unwrap();
+    external_edit(&mut notes[0], "乙", "甲\n乙".into());
+    let report = reconcile(&mut lib, &mut notes, true, None, "copy").unwrap();
+    assert_eq!(report.missing.len(), 1);
+    assert!(!dir.path().join("乙.md").exists());
+    assert_eq!(read(&dir.path().join("乙 (2).md")).unwrap(), "外部修改");
+    assert_eq!(notes[0]["content"], "外部修改");
+    external_edit(&mut notes[0], "再/改名", "应用修改".into());
+    reconcile(&mut lib, &mut notes, false, None, "copy").unwrap();
+    assert_eq!(read(&dir.path().join("再_改名.md")).unwrap(), "应用修改");
+    assert!(!dir.path().join("乙 (2).md").exists());
+}
+
+#[test]
 fn files_roundtrip_rename_restore_and_delete() {
     let (dir, mut lib, mut notes) = setup();
     let id = notes[0]["id"].as_str().unwrap().to_owned();

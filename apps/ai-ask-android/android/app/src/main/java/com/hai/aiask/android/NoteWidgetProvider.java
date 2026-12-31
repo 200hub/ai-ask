@@ -64,8 +64,17 @@ public class NoteWidgetProvider extends AppWidgetProvider {
         return store(context).getInt("sort." + widget, 0);
     }
 
-    static void sort(Context context, int widget, int mode) {
-        store(context).edit().putInt("sort." + widget, mode).apply();
+    static int filter(Context context, int widget) {
+        return store(context).getInt("filter." + widget, 0);
+    }
+
+    static int lettering(Context context, int widget) {
+        return store(context).getInt("lettering." + widget, 0);
+    }
+
+    static void configure(Context context, int widget, int mode, int filter, int lettering) {
+        store(context).edit().putInt("sort." + widget, mode)
+            .putInt("filter." + widget, filter).putInt("lettering." + widget, lettering).apply();
         refresh(context, AppWidgetManager.getInstance(context), new int[] { widget });
     }
 
@@ -129,7 +138,8 @@ public class NoteWidgetProvider extends AppWidgetProvider {
     @Override
     public void onDeleted(Context context, int[] ids) {
         SharedPreferences.Editor editor = store(context).edit();
-        for (int id : ids) editor.remove("owner." + id).remove("id." + id).remove("binding." + id).remove("sort." + id);
+        for (int id : ids) editor.remove("owner." + id).remove("id." + id).remove("binding." + id).remove("sort." + id)
+            .remove("filter." + id).remove("lettering." + id);
         editor.apply();
     }
 
@@ -217,7 +227,13 @@ public class NoteWidgetProvider extends AppWidgetProvider {
                 views.setContentDescription(R.id.widget_add, context.getString(R.string.widget_add));
                 views.setOnClickPendingIntent(R.id.widget_add, action(context, id, "add", binding));
                 views.setPendingIntentTemplate(R.id.widget_tasks, action(context, id, "row", binding));
-                WidgetTasksService.bind(context, views, id, note);
+                if (!WidgetTasksService.bind(context, views, id, note)) {
+                    String empty = context.getString(R.string.widget_no_tasks);
+                    views.setViewVisibility(R.id.widget_tasks, View.GONE);
+                    views.setViewVisibility(R.id.widget_content_slot, View.VISIBLE);
+                    if (style != null) style.draw(views, R.id.widget_content_slot, empty, 14, 2, 0, style.ink);
+                    else views.setTextViewText(R.id.widget_content, empty);
+                }
             }
             manager.updateAppWidget(id, views);
         }

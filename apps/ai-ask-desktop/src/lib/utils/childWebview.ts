@@ -7,6 +7,7 @@
 
 import type { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { TIMING } from '$lib/utils/constants'
+import { menuLabels } from '$lib/utils/context-actions'
 import { logger } from '$lib/utils/logger'
 import { invoke } from '@tauri-apps/api/core'
 
@@ -177,6 +178,7 @@ export class ChildWebviewProxy {
           url: this.url,
           bounds,
           proxyUrl: this.proxyUrl,
+          menuLabels: menuLabels(),
           ...(retryInitialLoad && { retryInitialLoad }),
         },
       })

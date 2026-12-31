@@ -18,15 +18,14 @@
   import { App as NativeApp } from '@capacitor/app'
   import { capacitor } from '@h-ai/capacitor'
   import { BottomNav } from '@h-ai/ui/components/compounds/index'
-  import { Cloud, CloudAlert, Languages, Layers3, LayoutGrid, NotebookPen, RefreshCw, Settings, SquarePen } from '@lucide/svelte'
+  import { BookOpen, Cloud, CloudAlert, CloudOff, Languages, Layers3, LayoutGrid, RefreshCw, Settings } from '@lucide/svelte'
   import { i18n } from 'ai-ask-shared/i18n'
   import { onMount, tick, untrack } from 'svelte'
 
   const t = i18n.t
   const workspace = new Workspace()
   const tabs = $derived([
-    { id: 'notes', label: t('android.tabs.notes'), icon: notesIcon },
-    { id: 'quick', label: t('quickNotes.title'), icon: quickIcon },
+    { id: 'notes', label: t('knowledge.title'), icon: notesIcon },
     { id: 'models', label: t('android.tabs.models'), icon: modelIcon },
     { id: 'translation', label: t('translation.title'), icon: translateIcon },
     { id: 'settings', label: t('settings.title'), icon: settingsIcon },
@@ -34,12 +33,21 @@
   let tab = $state<(typeof tabs)[number]['id']>('notes')
   let loadError = $state('')
   let notesPage = $state<NotesPage>()
-  let quickPage = $state<{ flush: () => Promise<void>, newTab: () => Promise<void>, focusEditor: () => Promise<void> }>()
-  let startNew = $state(false)
+  let writing = $state(false)
   let noteId = $state('')
   let widgetError = $state(false)
   let initialized = $state(false)
   const accountScope = $derived(workspace.ready ? workspace.scope : null)
+  // 会话过期或切换账号后，清掉上一个工作区打开的文件和编辑状态。
+  let previousScope: string | null | undefined
+  $effect(() => {
+    if (previousScope !== undefined && previousScope !== accountScope) {
+      writing = false
+      noteId = ''
+    }
+    previousScope = accountScope
+  })
+
   const widgetNotes = $derived(workspace.library.notes)
   const activeNote = $derived(tab === 'notes' && noteId && widgetNotes.find(note => note.id === noteId && note.deleted_at === null))
   let models: ModelPlatforms | undefined = $state()
@@ -65,37 +73,17 @@
   }
 
   async function navigate(next: typeof tab, id = '', create = false) {
-    if (quickPage) {
-      if (next === 'quick') {
-        await (create ? quickPage.newTab() : quickPage.focusEditor())
-        return
-      }
-      try {
-        await quickPage.flush()
-      }
-      catch {
-        // 编辑器保留当前草稿和重试入口。
-        return
-      }
-    }
-    startNew = create
-    noteId = id
+    const scope = workspace.scope
+    if (notesPage && !await notesPage.leave())
+      return
+    if (scope !== workspace.scope)
+      return
     tab = next
-  }
-
-  async function pinQuickNote(id: string) {
-    const owner = workspace.scope
-    const permission = await NoteWidgets.shortcutPermission()
-    if (owner !== workspace.scope)
-      return
-    if (permission.xiaomi && !permission.confirmed) {
-      await navigate('notes', id)
+    if (next === 'notes' && (id || create)) {
       await tick()
-      await notesPage?.pin()
-      return
+      if (workspace.scope === scope)
+        notesPage?.open(id, create)
     }
-    await publishWidgets(workspace)
-    await NoteWidgets.pin({ id, owner: owner ?? '' })
   }
 
   async function goBack() {
@@ -112,7 +100,7 @@
       if (await page?.back() || tab !== current)
         return
     }
-    if (noteId || tab !== 'notes') {
+    if (writing || noteId || tab !== 'notes') {
       navigate('notes')
       return
     }
@@ -140,8 +128,11 @@
       void navigate('notes', target.id)
     })
     const quick = NoteWidgets.addListener('quickNotes', ({ create }) => {
-      if (!document.querySelector('dialog[open]'))
-        void navigate('quick', '', create)
+      if (document.querySelector('dialog[open]') || (writing && !create))
+        return
+      const lastId = localStorage.getItem(`lastDocument.${workspace.scope ?? ''}`)
+      const last = widgetNotes.find(n => n.id === lastId && n.deleted_at === null && n.bounds.kind !== 'todo')
+      void navigate('notes', create ? '' : last?.id, create || !last)
     })
     return () => {
       stop()
@@ -162,7 +153,7 @@
 
   $effect(() => {
     // 进程存活时沿用现有订阅，后台限频和回前台补拉统一由 watchSyncChanges 处理。
-    if (accountScope) {
+    if (accountScope && workspace.syncEnabled) {
       return untrack(() => {
         workspace.scheduleSync()
         return workspace.watchChanges()
@@ -176,7 +167,7 @@
     if (capacitor.isNative()) {
       handles.push(NativeApp.addListener('backButton', goBack))
       handles.push(NativeApp.addListener('pause', () => {
-        void quickPage?.flush().catch(() => {})
+        void notesPage?.flush().catch(() => {})
       }))
     }
     return () => {
@@ -186,14 +177,13 @@
   })
 </script>
 
-{#snippet notesIcon()}<NotebookPen size={22} />{/snippet}
-{#snippet quickIcon()}<SquarePen size={22} />{/snippet}
+{#snippet notesIcon()}<BookOpen size={22} />{/snippet}
 {#snippet modelIcon()}<Layers3 size={22} />{/snippet}
 {#snippet translateIcon()}<Languages size={22} />{/snippet}
 {#snippet settingsIcon()}<Settings size={22} />{/snippet}
 
 <div class='app-shell'>
-  {#if !website && tab !== 'quick'}
+  {#if !website && !writing}
     <header class='brand-bar' class:note-header={Boolean(activeNote)}>
       <img src='./favicon.png' alt='' width='30' height='30' />
       <span class='brand-title'>{MOBILE.title}</span>
@@ -204,7 +194,9 @@
       {/if}
       {#if workspace.account}
         <button type='button' class='brand-status' class:warn={workspace.syncError} onclick={() => navigate('settings')} aria-label={t('android.sync.label')}>
-          {#if workspace.syncError}
+          {#if !workspace.syncEnabled}
+            <CloudOff size={17} /><span>{t('android.sync.paused')}</span>
+          {:else if workspace.syncError}
             <CloudAlert size={17} /><span>{t('desktopNotes.sync.autoSyncError')}</span>
           {:else if workspace.syncing}
             <RefreshCw size={16} /><span>{t('desktopNotes.sync.syncing')}</span>
@@ -220,29 +212,21 @@
     <UpdatePrompt />
   {/if}
 
-  <main class='page' class:website-page={website} class:quick-page={tab === 'quick'}>
+  <main class='page' class:website-page={website} class:quick-page={writing}>
     {#if loadError}
       <p class='notice error' role='alert'>{loadError}</p>
       <button class='secondary' onclick={initialize}>{t('android.retry')}</button>
     {:else if !workspace.ready}
       <p class='notice' role='status'>{t('android.loading')}</p>
-    {:else if tab === 'quick'}
-      {#await import('./lib/QuickNotesPage.svelte')}
-        <p class='notice' role='status'>{t('common.loading')}</p>
-      {:then module}
-        {#key accountScope}
-          <module.default {workspace} {startNew} pin={pinQuickNote} bind:this={quickPage} />
-        {/key}
-      {:catch}
-        <p class='notice error' role='alert'>{t('errors.loadFailed')}</p>
-      {/await}
     {:else if tab === 'models'}
       <ModelPlatforms {workspace} bind:this={models} />
     {:else if tab === 'translation'}
       <TranslationPage bind:this={translation} />
     {:else if tab === 'notes'}
       {#if widgetError}<p class='notice error' role='alert'>{t('android.notes.widgetError')}</p>{/if}
-      <NotesPage bind:this={notesPage} {workspace} bind:noteId onsync={() => navigate('settings')} />
+      {#key accountScope}
+        <NotesPage bind:this={notesPage} {workspace} bind:noteId bind:writing onsync={() => navigate('settings')} />
+      {/key}
     {:else}
       <SettingsPage {workspace} {setLocale} />
     {/if}

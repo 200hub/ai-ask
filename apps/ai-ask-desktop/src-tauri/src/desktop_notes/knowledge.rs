@@ -125,7 +125,7 @@ fn read(path: &Path) -> io::Result<String> {
 }
 
 fn slug(title: &str) -> String {
-    let clean = title
+    let mut clean = title
         .chars()
         .take(90)
         .map(|c| {
@@ -136,6 +136,10 @@ fn slug(title: &str) -> String {
             }
         })
         .collect::<String>();
+    // 为序号、扩展名及回收站前缀预留字节，避免截断多字节字符。
+    while clean.len() > 200 {
+        clean.pop();
+    }
     let part = clean.trim_matches([' ', '.']);
     let stem = part
         .split('.')
@@ -229,6 +233,62 @@ fn title_of(file: &str) -> &str {
         .unwrap_or("Note")
 }
 
+fn filename(stem: &str, n: usize) -> String {
+    if n == 1 {
+        format!("{stem}.md")
+    } else {
+        format!("{stem} ({n}).md")
+    }
+}
+
+// std::fs::rename 会替换目标。这里必须在操作系统执行移动时仍保证不覆盖。
+#[cfg(windows)]
+fn move_exclusive(from: &Path, to: &Path) -> io::Result<()> {
+    use windows::{core::HSTRING, Win32::Storage::FileSystem::MoveFileW};
+    let source = HSTRING::from(from.as_os_str());
+    let target = HSTRING::from(to.as_os_str());
+    // 两个 UTF-16 字符串的生命周期覆盖整个同步调用。
+    unsafe { MoveFileW(&source, &target) }
+        .map_err(|e| io::Error::from_raw_os_error(e.code().0 & 0xffff))
+}
+
+#[cfg(not(windows))]
+fn move_exclusive(from: &Path, to: &Path) -> io::Result<()> {
+    // 文件始终在同一目录。先排他创建新名称，保留原字节和权限。
+    fs::hard_link(from, to)?;
+    fs::remove_file(from)
+}
+
+fn rename_document(
+    dir: &Path,
+    file: &str,
+    title: &str,
+    reserved: &HashSet<String>,
+) -> io::Result<String> {
+    let stem = slug(title);
+    let source = dir.join(file);
+    for n in 1..=100_000 {
+        let target = Path::new(file).with_file_name(filename(&stem, n));
+        let relative = target.to_string_lossy().into_owned();
+        if relative == file {
+            return Ok(relative);
+        }
+        if reserved.contains(&relative) {
+            continue;
+        }
+        let destination = dir.join(target);
+        if !relative.eq_ignore_ascii_case(file) && destination.try_exists()? {
+            continue;
+        }
+        match move_exclusive(&source, &destination) {
+            Ok(()) => return Ok(relative),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
+}
+
 fn export(
     dir: &Path,
     note: &Value,
@@ -240,11 +300,7 @@ fn export(
     let base = hash(text);
     let stem = slug(title);
     for n in 1..=100_000 {
-        let file = if n == 1 {
-            format!("{stem}.md")
-        } else {
-            format!("{stem} ({n}).md")
-        };
+        let file = filename(&stem, n);
         let path = dir.join(&file);
         let stamp = if let Some(stamp) = files.get(&file) {
             if !read(&path).is_ok_and(|v| v == text) {
@@ -435,17 +491,9 @@ fn reconcile(
             stamp
         };
         let name = next_title.to_string();
-        // 首次输入标题可能晚于新建空文档的自动保存。文件已命名后保留稳定路径，便于外部引用。
-        if !renamed && entry.title.is_empty() && !next_title.is_empty() && file.starts_with("Note")
-        {
-            let target = format!("{}.md", slug(next_title));
-            let destination = dir.join(&target);
-            if !destination.try_exists().map_err(|_| IO)? {
-                let next_stamp = write(&destination, text, None).map_err(|_| IO)?;
-                archive(&dir, &file, &entry.base).map_err(|_| IO)?;
-                file = target;
-                entry.stamp = next_stamp;
-            }
+        // 只有应用侧标题发生变化才改名，不反向撤销外部改名或批量改写历史路径。
+        if title != entry.title {
+            file = rename_document(&dir, &file, &title, &reserved).map_err(|_| IO)?;
         }
         entry.title = name;
         entry.revision = note_revision(note).unwrap();

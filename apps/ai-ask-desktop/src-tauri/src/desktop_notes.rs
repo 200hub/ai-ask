@@ -528,7 +528,8 @@ fn apply_note_patches(
                     .and_then(Value::as_str)
                     .unwrap_or_default();
                 note["deletedAt"].is_null()
-                    && note["kind"] != "todo"
+                    && (note["kind"] == "todo")
+                        == (edit.copy.get("kind").and_then(Value::as_str) == Some("todo"))
                     && (text == edit.content || text == content)
             });
             if !matches {

@@ -52,6 +52,7 @@ export class Workspace {
 
   get scope() { return accountKey(this.data) }
   get account() { return this.data.account }
+  get syncEnabled() { return this.data.syncEnabled !== false }
   get server() { return this.data.server }
   get syncSettings(): SyncSettings {
     const { provider, server, publicKey } = this.data
@@ -120,6 +121,8 @@ export class Workspace {
       // 排在登录、退出和在途同步之后，按点击后的本机快照重新核对归属。
       await this.queueWrite(() => this.loadDevice())
       this.verifyScope(this.data, owner)
+      if (!this.syncEnabled)
+        return
       // 主程序收到组件保存通知时可能已经完成上传。手动刷新与编辑前仍要重新拉取。
       if (uploadOnly && !this.library.notes.some(note => note.dirty))
         return
@@ -331,8 +334,20 @@ export class Workspace {
     })
   }
 
+  async setSyncEnabled(enabled: boolean) {
+    const owner = this.scope
+    await this.queueCloud(async () => {
+      await this.commit((device) => {
+        this.verifyScope(device, owner)
+        return { ...device, syncEnabled: enabled }
+      })
+      this.syncError = ''
+      this.noteSyncFailed = false
+    })
+  }
+
   private canAutoSync() {
-    return this.ready && this.cloud && this.account && navigator.onLine !== false
+    return this.ready && this.syncEnabled && this.cloud && this.account && navigator.onLine !== false
   }
 
   scheduleSync(afterWrite = false) {
@@ -344,7 +359,7 @@ export class Workspace {
   }
 
   watchChanges() {
-    if (!this.ready || !this.account || !this.cloud)
+    if (!this.ready || !this.syncEnabled || !this.account || !this.cloud)
       return
     const wake = (tick: () => void) => {
       const listener = NoteWidgets.addListener('syncTick', tick)
@@ -364,7 +379,7 @@ export class Workspace {
   /** 仅在已核对账号且便签合并落盘后返回成功。平台配置的独立错误保留在设置页。 */
   private async synchronize(cloud: CloudService) {
     const account = this.data.account
-    if (!account)
+    if (!account || !this.syncEnabled)
       return false
     const scope = this.scope
     const snapshot = this.library

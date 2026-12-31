@@ -4,20 +4,22 @@
   import type { LocalNote, NoteDraft } from './library'
   import type { WidgetTarget } from './native'
   import type { Workspace } from './workspace.svelte'
-  import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Cloud, Ellipsis, FileText, GripVertical, ListChecks, NotebookPen, Palette, Pencil, Plus, Search, Trash2, X } from '@lucide/svelte'
+  import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Cloud, Ellipsis, FileText, GripVertical, ListChecks, NotebookPen, Palette, Plus, Search, Trash2, X } from '@lucide/svelte'
   import { NOTE_SYNC_LIMITS } from 'ai-ask-contract'
   import { i18n } from 'ai-ask-shared/i18n'
+  import { titlePrefix } from 'ai-ask-shared/note-editor'
   import { getDesktopNoteTodoDepth, getDesktopNoteTodoSiblingIndex, getVisibleDesktopNoteTodos, localTodoDay, parseDesktopNoteTodos, todoDeadlineStatus, todoDropPlacement, todoMovePlan, watchTodoDay } from 'ai-ask-shared/todo'
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { errorText } from './cloud'
   import { MOBILE } from './constants'
   import { matchingNotes, plainPreview } from './home'
   import { NoteWidgets } from './native'
   import WidgetAppearance from './WidgetAppearance.svelte'
+  import { publishWidgets } from './widgetBridge'
   import { widgetPreferences } from './widgetPreferences.svelte'
   import WidgetTask from './WidgetTask.svelte'
 
-  let { workspace, noteId = $bindable(''), onsync }: { workspace: Workspace, noteId: string, onsync: () => void } = $props()
+  let { workspace, noteId = $bindable(''), writing = $bindable(false), onsync }: { workspace: Workspace, noteId: string, writing: boolean, onsync: () => void } = $props()
   const t = i18n.t
   let today = $state(localTodoDay())
   onMount(() => watchTodoDay((day) => {
@@ -40,6 +42,48 @@
   const hideCompleted = $derived(widgetPreferences.hideCompleted)
   let order = $state<string[]>([])
   let sorting = $state(false)
+  let filter = $state<'all' | 'documents' | 'todos'>('all')
+  let writer = $state<{ flush: () => Promise<void> }>()
+  const filters = ['all', 'documents', 'todos'] as const
+  const documentEditor = () => import('./DocumentEditor.svelte')
+  let loaded = $state.raw<ReturnType<typeof documentEditor>>()
+
+  function remember(id: string) {
+    noteId = id
+    localStorage.setItem(`lastDocument.${workspace.scope ?? ''}`, id)
+  }
+
+  export function open(id = '', create = false) {
+    const match = workspace.library.notes.find(n => n.id === id && n.deleted_at === null)
+    if (!match && !create)
+      return
+    noteId = id
+    sorting = false
+    if (match?.bounds.kind !== 'todo') {
+      if (id)
+        remember(id)
+      loaded = documentEditor()
+      writing = true
+    }
+  }
+
+  export async function flush() {
+    await writer?.flush()
+  }
+
+  export async function leave() {
+    try {
+      await flush()
+      writing = false
+      noteId = ''
+      sorting = false
+      await tick()
+      return true
+    }
+    catch {
+      return false
+    }
+  }
   let query = $state('')
   let limit = $state<number>(MOBILE.noteBatchSize)
   let listTop = 0
@@ -106,10 +150,14 @@
       return
     saving = true
     try {
-      if (deleting && original)
+      if (deleting && original) {
         await workspace.deleteNote(original, scope)
-      else
-        noteId = await workspace.saveNote({ ...draft }, scope, original)
+        writing = false
+        noteId = ''
+      }
+      else {
+        noteId = await workspace.saveNote({ ...draft, visible: false }, scope, original)
+      }
       editor.close()
       error = ''
     }
@@ -130,7 +178,7 @@
   const notes = $derived(libraryNotes.filter(note => note.deleted_at === null).sort((a, b) => (ranks.get(a.id) ?? -1) - (ranks.get(b.id) ?? -1) || b.created_at - a.created_at))
   const selected = $derived(notes.find(note => note.id === noteId))
   const keyword = $derived(query.trim())
-  const matches = $derived(matchingNotes(notes, query))
+  const matches = $derived(matchingNotes(notes, query).filter(note => filter === 'all' || (note.bounds.kind === 'todo') === (filter === 'todos')))
 
   function loadMore() {
     limit += MOBILE.noteBatchSize
@@ -156,13 +204,16 @@
     const page = (event.currentTarget as HTMLElement).closest('main')
     listTop = page?.scrollTop ?? 0
     page?.scrollTo(0, 0)
-    noteId = id
+    open(id)
   }
 
   async function patch(note: LocalNote, fields: { title: string } | { color: LocalNote['color'] }, owner = workspace.scope) {
     error = ''
     try {
-      await workspace.patchTodo(note, fields, owner)
+      if (note.bounds.kind === 'todo')
+        await workspace.patchTodo(note, fields, owner)
+      else
+        await workspace.saveNoteVersion({ kind: 'markdown', title: note.title, content: note.content, color: note.color, ...fields }, owner, note)
     }
     catch (cause) {
       error = errorText(cause, 'android.saveFailed')
@@ -212,7 +263,9 @@
           return
         }
       }
-      await NoteWidgets.pin(target)
+      await publishWidgets(workspace)
+      if (current())
+        await NoteWidgets.pin(target)
     }
     catch {
       if (current())
@@ -260,7 +313,7 @@
     if (request && request.owner !== (workspace.scope ?? ''))
       request = undefined
 
-    if (noteId && !selected)
+    if (noteId && !selected && !writing)
       noteId = ''
   })
 
@@ -389,26 +442,13 @@
     event.preventDefault()
     void save()
   }}>
-    <h2>{deleting ? t('android.notes.confirmDelete') : t(draft.kind === 'todo' ? 'android.notes.todo' : 'android.notes.markdown')}</h2>
+    <h2>{deleting ? t('android.notes.confirmDelete') : t(draft.kind === 'todo' ? 'knowledge.newTodo' : 'knowledge.newDoc')}</h2>
     <div class='note-fields'>
       {#if deleting}
         <p>{draft.title || t('android.notes.untitled')}</p>
       {:else}
         <input placeholder={t('desktopNotes.titlePlaceholder')} maxlength={NOTE_SYNC_LIMITS.MAX_TITLE_LENGTH} bind:value={draft.title} />
-        {#if draft.kind === 'markdown'}
-          <textarea rows='8' placeholder={t('desktopNotes.contentPlaceholder')} maxlength={NOTE_SYNC_LIMITS.MAX_CONTENT_LENGTH} bind:value={draft.content}></textarea>
-        {/if}
-        {#if draft.kind === 'todo'}
-          {@render palette(draft.color, (color) => { draft.color = color })}
-        {:else}
-          <label>{t('desktopNotes.changeColor')}
-            <select bind:value={draft.color}>
-              {#each colors as color (color)}
-                <option value={color}>{t(`desktopNotes.colors.${color}`)}</option>
-              {/each}
-            </select>
-          </label>
-        {/if}
+        {@render palette(draft.color, (color) => { draft.color = color })}
       {/if}
       {#if error}<p role='alert'>{error}</p>{/if}
     </div>
@@ -437,19 +477,17 @@
       {#if settingsFailed}{t('android.notes.settingsFailed')}{/if}
     </div>
   {/if}
-  <div class='note-actions detail-tools'>
-    <button type='button' class='plain-icon back' aria-label={t('android.tabs.notes')} onclick={() => { noteId = '' }}><ArrowLeft size={20} /></button>
-    {#if todo}
+  {#if todo}
+    <div class='note-actions detail-tools'>
+      <button type='button' class='plain-icon back' aria-label={t('knowledge.title')} onclick={() => leave()}><ArrowLeft size={20} /></button>
       {@render taskControls()}
-    {:else}
-      <button type='button' class='text-button' onclick={() => edit('markdown', selected)}><Pencil size={16} />{t('common.edit')}</button>
-    {/if}
-    <button type='button' class='plain-icon' aria-label={t('android.notes.more')} aria-haspopup='dialog'
-      onclick={() => {
-        paletteFor = ''
-        options?.showModal()
-      }}><Ellipsis size={22} /></button>
-  </div>
+      <button type='button' class='plain-icon' aria-label={t('android.notes.more')} aria-haspopup='dialog'
+        onclick={() => {
+          paletteFor = ''
+          options?.showModal()
+        }}><Ellipsis size={22} /></button>
+    </div>
+  {/if}
   {#key selected.id}
     <dialog class='note-options' bind:this={shortcutGuide} aria-label={t('android.notes.shortcutPermission')}>
       <div class='note-actions'>
@@ -471,6 +509,9 @@
         <h2>{t('android.notes.appearance.title')}</h2>
         <button type='button' class='plain-icon' aria-label={t('common.close')} onclick={() => options?.close()}><X size={19} /></button>
       </div>
+      {#if !todo}
+        {@render palette(selected.color, color => void patch(selected, { color }))}
+      {/if}
       <label class='widget-background'>
         <input class='switch' type='checkbox' checked={widgetPreferences.styles.has(selected.id)}
           onchange={event => widgetPreferences.setTransparent(selected.id, event.currentTarget.checked)} />
@@ -495,8 +536,8 @@
       </div>
     </dialog>
   {/key}
-  <article class='card note-detail' class:todo-detail={todo} data-color={selected.color}>
-    {#if todo}
+  {#if todo}
+    <article class='card note-detail todo-detail' data-color={selected.color}>
       {#key selected.id}
         <div class='todo-heading'>
           <input class='inline-title' bind:this={titleField} aria-label={t('desktopNotes.titlePlaceholder')}
@@ -529,30 +570,29 @@
         {/if}
       {/key}
       {@render checklist(selected, parseDesktopNoteTodos(selected.content), true)}
-    {:else}
-      <h1>{selected.title || t('android.notes.untitled')}</h1>
-      <div class='markdown-preview'>
-        {#await import('ai-ask-shared/markdown')}
-          <p role='status'>{t('android.loading')}</p>
-        {:then { renderMarkdown }}
-          <!-- 共享解析器过滤 HTML 和链接，默认不加载外部图片。 -->
-          <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-          {@html renderMarkdown(selected.content || t('android.notes.emptyContent'))}
-        {:catch}
-          <p class='notice error' role='alert'>{t('android.loadFailed')}</p>
-        {/await}
-      </div>
+    </article>
+  {/if}
+{/if}
+{#if writing}
+  {#await loaded}
+    <p role='status'>{t('common.loading')}</p>
+  {:then module}
+    {#if module}
+      <module.default bind:this={writer} {workspace} note={selected} saved={remember} {leave} {pin} more={() => options?.showModal()} />
     {/if}
-  </article>
-{:else}
+  {:catch}
+    <p role='alert'>{t('errors.loadFailed')}</p>
+    <button class='secondary' onclick={() => leave()}>{t('common.back')}</button>
+  {/await}
+{:else if !selected}
   <section use:restoreList aria-labelledby='notes-title'>
     <div class='section-heading'>
-      <h1 id='notes-title'>{t('android.tabs.notes')}</h1>
+      <h1 id='notes-title'>{t('knowledge.title')}</h1>
       {#if notes.length}<span class='note-count' aria-live='polite'>{matches.length}</span>{/if}
     </div>
     <div class='note-actions create-actions'>
-      <button class='primary' type='button' onclick={() => edit('markdown')}><Plus size={17} />{t('android.notes.markdown')}</button>
-      <button class='secondary' type='button' onclick={() => edit('todo')}><Plus size={17} />{t('android.notes.todo')}</button>
+      <button class='primary' type='button' onclick={() => open('', true)}><Plus size={17} />{t('knowledge.newDoc')}</button>
+      <button class='secondary' type='button' onclick={() => edit('todo')}><Plus size={17} />{t('knowledge.newTodo')}</button>
     </div>
     {#if notes.length}
       <label class='note-search'>
@@ -560,10 +600,24 @@
         <input type='search' disabled={sorting} bind:value={query} oninput={() => {
           limit = MOBILE.noteBatchSize
           listTop = 0
-        }} placeholder={t('android.notes.search')} aria-label={t('android.notes.search')} />
+        }} placeholder={t('knowledge.mobileSearch')} aria-label={t('knowledge.mobileSearch')} />
       </label>
       <div class='note-actions filters'>
-        {@render taskControls()}
+        <div class='library-kinds'>
+          {#each filters as kind (kind)}
+            <button type='button' aria-pressed={filter === kind} onclick={() => {
+              filter = kind
+              sorting = false
+              limit = MOBILE.noteBatchSize
+              listTop = 0
+            }}>{t(kind === 'all' ? 'knowledge.mobileAll' : kind === 'todos' ? 'knowledge.todos' : 'knowledge.documents')}</button>
+          {/each}
+        </div>
+        {#if filter === 'all'}
+          <button type='button' class='text-button' disabled={!!keyword} onclick={() => sorting = !sorting}>{t(sorting ? 'desktopNotes.todo.finishEditing' : 'desktopNotes.todo.sort')}</button>
+        {:else if filter === 'todos'}
+          <label><input type='checkbox' class='switch' checked={hideCompleted} onchange={event => widgetPreferences.setHideCompleted(event.currentTarget.checked)} />{t('desktopNotes.todo.hideCompleted')}</label>
+        {/if}
       </div>
     {/if}
     <div class='notes-list'>
@@ -586,9 +640,8 @@
             {/if}
             <ChevronRight size={17} />
             {#if !todo}
-              {@const preview = plainPreview(note.content)}
-              {@const excerpt = note.title && preview.split('\n', 1)[0].trim() === note.title ? preview.slice(note.title.length).trimStart() : preview}
-              {#if excerpt || !preview}<span class='note-excerpt'>{excerpt || t('android.notes.emptyContent')}</span>{/if}
+              {@const excerpt = plainPreview(note.content.slice(titlePrefix(note.content, note.title).length))}
+              {#if excerpt || !note.content}<span class='note-excerpt'>{excerpt || t('android.notes.emptyContent')}</span>{/if}
             {/if}
           </button>
           {#if todo}
@@ -606,7 +659,7 @@
           {/if}
         </div>
       {:else if !matches.length}
-        <p class='empty-state'>{t('quickNotes.noResults')}</p>
+        <p class='empty-state'>{t('knowledge.emptyFilter')}</p>
       {:else if limit < matches.length}
         {#key limit}
           <button use:observeMore type='button' class='text-button note-more' onclick={loadMore}>{t('android.notes.loadMore')}</button>

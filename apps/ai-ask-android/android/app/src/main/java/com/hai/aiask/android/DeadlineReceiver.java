@@ -26,7 +26,8 @@ public class DeadlineReceiver extends BroadcastReceiver {
         refresh(context);
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, NoteWidgetProvider.class));
-        if (ids.length > 0) manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_tasks);
+        // 短清单以内联 RemoteViews 提交，跨天后也必须重建筛选和空状态。
+        if (ids.length > 0) new NoteWidgetProvider().onUpdate(context, manager, ids);
     }
 
     static synchronized boolean refresh(Context context) {

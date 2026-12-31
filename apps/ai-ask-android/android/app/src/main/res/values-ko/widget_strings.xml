@@ -1,17 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="quick_notes_resume">이어서 작성</string>
-    <string name="quick_notes_new">새 메모</string>
+    <string name="quick_notes_new">새 문서</string>
     <string name="widget_name">메모</string>
-    <string name="widget_choose">메모 선택</string>
-    <string name="widget_empty">먼저 AI Ask에서 컴퓨터 메모를 동기화하세요.</string>
+    <string name="widget_choose">지식 베이스 파일 선택</string>
+    <string name="widget_empty">먼저 AI Ask에서 문서나 할 일 목록을 만들거나 동기화하세요.</string>
     <string name="widget_missing">AI Ask에서 동기화하거나 다른 메모를 선택하세요.</string>
     <string name="widget_todo">할 일</string>
     <string name="widget_note">메모</string>
     <string name="widget_blank">빈 메모</string>
     <string name="widget_add">할 일 추가</string>
     <string name="widget_toggle">완료 상태 전환</string>
-    <string name="widget_sort">정렬</string>
+    <string name="widget_sort">할 일 표시</string>
+    <string name="widget_filter">표시 범위</string>
+    <string name="widget_order">정렬</string>
+    <string name="widget_size">글자 크기 및 배치</string>
+    <string name="widget_no_tasks">해당하는 할 일이 없습니다</string>
+    <string-array name="widget_filters">
+        <item>모든 할 일</item>
+        <item>3일 이내 또는 기한 경과</item>
+        <item>긴급만 (높은 우선순위)</item>
+        <item>긴급 또는 마감 임박 및 기한 경과</item>
+        <item>미완료 전체</item>
+    </string-array>
+    <string-array name="widget_sizes">
+        <item>기본 · 들여쓰기</item>
+        <item>크게 · 상위 경로 표시</item>
+        <item>아주 크게 · 상위 경로 표시</item>
+    </string-array>
     <string name="widget_refresh">메모 새로고침</string>
     <string name="widget_refreshed">메모를 새로고침했습니다</string>
     <string-array name="widget_sort_modes">

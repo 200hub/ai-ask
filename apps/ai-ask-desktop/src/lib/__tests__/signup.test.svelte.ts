@@ -1,4 +1,4 @@
-import DesktopNotesSettings from '$lib/components/settings/DesktopNotesSettings.svelte'
+import SyncSettings from '$lib/components/settings/SyncSettings.svelte'
 import { desktopNotesStore } from '$lib/stores/desktop-notes.svelte'
 import { resetPassword } from '$lib/utils/cloud-auth'
 import { SupabaseSyncError } from 'ai-ask-shared/supabase-sync'
@@ -21,7 +21,7 @@ it('offers login and password recovery instead of email confirmation after dupli
   vi.mocked(desktopNotesStore.signUp).mockRejectedValueOnce(new SupabaseSyncError('user_already_exists'))
   const target = document.createElement('div')
   document.body.append(target)
-  const component = mount(DesktopNotesSettings, { target })
+  const component = mount(SyncSettings, { target })
   try {
     const form = target.querySelector<HTMLFormElement>('.auth-form')!
     flushSync(() => form.querySelector<HTMLButtonElement>('.auth-tab:not(.active)')!.click())

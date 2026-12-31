@@ -7,12 +7,13 @@ $work="$repo/test-results/gateway"
 $offline=$Mode -in 'Check','Knowledge'
 $dest="$work/qa/apps/ai-ask-desktop"
 $out="$dest/src-tauri"
-$null=New-Item -ItemType Directory -Force -Path $out,"$work/shots","$work/isolated","$dest/src/lib/gateway"
+$null=New-Item -ItemType Directory -Force -Path $out,"$work/shots","$work/isolated","$dest/src/lib/gateway","$dest/src/lib/utils"
 Copy-Item "$repo/package.json" "$work/qa" -Force
 foreach ($file in 'src','tests','icons','capabilities','Cargo.toml','Cargo.lock','build.rs','tauri.conf.json') {
   Copy-Item "$src/$file" -Destination $out -Recurse -Force
 }
 Copy-Item "$desktop/src/lib/gateway/watch.js" "$dest/src/lib/gateway" -Force
+Copy-Item "$desktop/src/lib/utils/context-menu.js" "$dest/src/lib/utils" -Force
 Copy-Item "$desktop/dist" -Destination $dest -Recurse -Force
 # 网站登录态仍由现有 WebView2 持有，应用云账号使用完全独立的凭据服务名。
 (Get-Content "$src/src/cloud_credentials.rs" -Raw).Replace('com.200hub.aiask.hai-session','com.200hub.aiask.e2e.gateway.session') | Set-Content "$out/src/cloud_credentials.rs" -Encoding utf8

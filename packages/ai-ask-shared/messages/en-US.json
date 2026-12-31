@@ -27,9 +27,9 @@
     "saving": "Saving…",
     "format": "Format",
     "title": "Quick Notes",
-    "new": "New note",
-    "search": "Search Markdown notes",
-    "noResults": "No notes found",
+    "new": "New document",
+    "search": "Search library documents",
+    "noResults": "No documents found",
     "closeTab": "Close tab {title}",
     "add": "Add to desktop",
     "remove": "Remove from desktop",
@@ -40,7 +40,7 @@
     "saveFailed": "Save failed. Your draft is still open.",
     "sync": "Saved locally · Syncing…",
     "syncFailed": "Saved locally · Sync failed",
-    "conflict": "The original changed or was deleted. Your edits were saved as a separate copy.",
+    "conflict": "Another device changed or deleted this document. Your edits are in a conflict copy.",
     "invalid": "Copy your text as a backup, undo the last formatting change and retry saving."
   },
   "markdown": {
@@ -170,7 +170,8 @@
     "proxy": "Proxy",
     "translation": "Translation",
     "desktopNotes": "Desktop Notes",
-    "about": "About"
+    "about": "About",
+    "sync": "Account & sync"
   },
   "desktopNotes": {
     "focus": {
@@ -211,7 +212,7 @@
       "inherit": "Use default"
     },
     "saveFailed": "Could not save notes. Closing was cancelled. Please retry.",
-    "confirmClose": "Close this note? You can reopen it from the notes list in Settings.",
+    "confirmClose": "Close this sticky note? The file stays in your library and can be pinned again.",
     "openError": "Could not open the note.",
     "markdownLabel": "Markdown",
     "todo": {
@@ -257,16 +258,16 @@
     "enabledDescription": "Show or hide desktop note windows. Turning this on restores notes that were open.",
     "create": "Create note",
     "createDescription": "Choose Markdown or to-do. New notes open on the desktop.",
-    "listTitle": "Notes",
+    "listTitle": "Pinned to desktop",
     "empty": "No notes yet — time to uncap the digital sticky stack.",
-    "untitled": "Untitled note",
+    "untitled": "Untitled",
     "emptyContent": "This note is still blank.",
     "open": "Open",
     "delete": "Delete",
     "alwaysOnTop": "Pinned",
     "normalWindow": "Normal window",
     "windowTitle": "Desktop Note",
-    "titlePlaceholder": "Enter note title",
+    "titlePlaceholder": "Enter a title",
     "pin": "Pin",
     "unpin": "Unpin",
     "editor": "Editor",
@@ -287,7 +288,7 @@
     },
     "auth": {
       "account": "Sync account",
-      "accountDescription": "Sign in with email and password to sync notes across devices.",
+      "accountDescription": "Sign in to access your library and AI platform settings on other devices.",
       "serverRequired": "Cloud sync is unavailable in this build.",
       "signIn": "Sign in",
       "signUp": "Sign up",
@@ -312,7 +313,7 @@
     "sync": {
       "title": "Cloud Sync",
       "enabled": "Enable sync",
-      "enabledDescription": "Sync notes and AI platform settings across devices signed in to the same AI Ask account.",
+      "enabledDescription": "Sync documents, tasks and AI platform settings across devices. Window geometry and widget preferences stay on this device.",
       "platformSyncFailed": "AI platform settings could not sync. Check the sync service and try again.",
       "now": "Sync now",
       "syncing": "Syncing…",
@@ -730,7 +731,7 @@
     "navigation": "App navigation",
     "tabs": {
       "models": "Models",
-      "notes": "Notes"
+      "notes": "Knowledge base"
     },
     "loading": "Opening workspace…",
     "loadFailed": "Could not open the local workspace. Try again.",
@@ -780,11 +781,11 @@
       "loading": "Loading page…"
     },
     "notes": {
-      "markdown": "Markdown notes",
-      "todo": "Todo notes",
+      "markdown": "Markdown document",
+      "todo": "Task list",
       "untitled": "Untitled",
-      "empty": "No notes yet",
-      "emptyContent": "Empty note",
+      "empty": "Your library is empty",
+      "emptyContent": "No content yet",
       "progress": "{done}/{total} completed",
       "delete": "Delete",
       "conflict": "This note was changed or deleted on another device. You can save your draft as a new note.",
@@ -796,8 +797,8 @@
         "low": "Low"
       },
       "viewAll": "View all {count} tasks",
-      "desktopHint": "Create a note or sync from desktop.",
-      "loginHint": "Create offline or sign in to sync.",
+      "desktopHint": "Create a document or task list, or check sync in Settings.",
+      "loginHint": "Create documents or tasks, or sign in to sync existing files.",
       "connect": "Sign in to sync",
       "changed": "This list changed. Check it and try again.",
       "widgetError": "Could not refresh home widgets. Reopen the app to retry.",
@@ -812,7 +813,7 @@
       "legacy": "This list has additional content. Edit it on your computer first.",
       "up": "Move up",
       "down": "Move down",
-      "confirmDelete": "Delete the entire note?",
+      "confirmDelete": "Delete this file from your library?",
       "pin": "Add widget",
       "appearance": {
         "title": "Widget appearance",
@@ -852,6 +853,7 @@
       "slate": "Slate"
     },
     "sync": {
+      "paused": "Sync paused",
       "label": "Sync",
       "connected": "Signed in",
       "pending": "{count} pending",
@@ -865,7 +867,7 @@
       "password": "Password",
       "login": "Sign in to AI Ask",
       "register": "Create an AI Ask account",
-      "localImport": "Signing in adds this device’s unlinked notes to your account and syncs them.",
+      "localImport": "Signing in adds unassigned local documents and task lists to your account.",
       "useExisting": "Use an existing account",
       "createAccount": "Create an account",
       "authFailed": "Authentication failed. Check your email and password.",
@@ -909,18 +911,48 @@
     "view": "View copy",
     "local": "In app only",
     "chars": "characters",
-    "intro": "Create a document or choose a Markdown folder. Quick notes and desktop notes appear here.",
+    "intro": "Keep documents and task lists together. Pin a file to view and edit it on your desktop.",
     "path": "Markdown folder",
     "choose": "Browse",
-    "hint": "Choose an existing dedicated folder. Saving imports nested .md files and exports notes. Tasks stay separate. Clear the path and save to disconnect and keep the files.",
-    "sync": "Include documents in cloud sync",
-    "syncHint": "Turn off when using an external sync app. Tasks and platform settings are unaffected.",
+    "hint": "Choose a dedicated folder. The app imports .md files including subfolders and writes existing documents. Renaming a title renames its file in place. Tasks are stored separately. Clear the path to disconnect and keep the files.",
+    "sync": "Sync Markdown documents",
+    "syncHint": "Turn this off when syncing the folder externally. Tasks and AI platform settings still follow global sync.",
     "upload": "Imported files will sync to the signed-in account.",
-    "off": "Cloud sync is off. Sign in and enable it in desktop note settings.",
+    "off": "Global sync is off. Enable it in Settings → Account & sync.",
     "detach": "Clear path",
     "summary": "Find notes, edit documents and manage tasks",
     "select": "Select a document from the list",
-    "filtered": "“{title}” is outside the current list.",
-    "return": "Return to document"
+    "sourceHint": "Editing in Markdown source to preserve formatting.",
+    "deleteLocal": "Delete “{title}”?",
+    "mobileAll": "All",
+    "documents": "Documents",
+    "newDoc": "New document",
+    "newTodo": "New list",
+    "mobileSearch": "Search titles or content",
+    "emptyFilter": "No matching notes",
+    "done": "Done",
+    "pinsHint": "Move or resize a desktop note by dragging its header or edges. Use the color dot to change its color. Unpinning keeps the file in your library.",
+    "noPins": "Open a document or task list in the library and pin it here.",
+    "pinDocument": "Create and pin document",
+    "pinTasks": "Create and pin list"
+  },
+  "contextMenu": {
+    "complete": "Mark as complete",
+    "reopen": "Mark as incomplete",
+    "copy": "Copy",
+    "cut": "Cut",
+    "paste": "Paste",
+    "all": "Select all",
+    "undo": "Undo",
+    "redo": "Redo",
+    "link": "Copy link",
+    "address": "Copy page address",
+    "code": "Copy code",
+    "back": "Back",
+    "refresh": "Reload",
+    "failed": "Action failed. Try again.",
+    "closeTab": "Close tab",
+    "rename": "Rename",
+    "path": "Copy file path"
   }
 }

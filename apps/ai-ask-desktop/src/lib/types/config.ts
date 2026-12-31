@@ -129,7 +129,7 @@ export const DEFAULT_CONFIG: AppConfig = {
 /**
  * 设置标签页类型
  */
-export type SettingsTab = 'general' | 'platforms' | 'proxy' | 'translation' | 'desktop-notes' | 'about'
+export type SettingsTab = 'general' | 'platforms' | 'proxy' | 'translation' | 'desktop-notes' | 'sync' | 'about'
 
 /**
  * 视图类型

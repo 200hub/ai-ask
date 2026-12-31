@@ -8,6 +8,7 @@
    * - 排序
    * - 划词工具栏可用性
    */
+  import DeleteConfirm from '$lib/components/common/DeleteConfirm.svelte'
   import { i18n } from '$lib/i18n'
   import { configStore } from '$lib/stores/config.svelte'
   import { platformsStore } from '$lib/stores/platforms.svelte'
@@ -29,6 +30,7 @@
   import Button from '../common/Button.svelte'
 
   const t = i18n.t
+  let removeId = $state('')
 
   // 添加平台模态框状态
   let showAddModal = $state(false)
@@ -105,21 +107,6 @@
     catch {
       // eslint-disable-next-line no-alert
       window.alert(t('platforms.preloadToggleError'))
-    }
-  }
-
-  // 删除平台
-  async function deletePlatform(id: string) {
-    // eslint-disable-next-line no-alert
-    if (!window.confirm(t('platforms.confirmRemove')))
-      return
-
-    try {
-      await platformsStore.removePlatform(id)
-    }
-    catch {
-      // eslint-disable-next-line no-alert
-      window.alert(t('platforms.errorDelete'))
     }
   }
 
@@ -234,6 +221,10 @@
     }
   }
 </script>
+
+{#if removeId}
+  <DeleteConfirm message={t('platforms.confirmRemove')} confirm={() => platformsStore.removePlatform(removeId)} close={() => removeId = ''} />
+{/if}
 
 <div class='settings-section'>
   <!-- 预加载全局设置 -->
@@ -398,7 +389,7 @@
                     <button
                       type='button'
                       class='btn-danger'
-                      onclick={() => deletePlatform(platform.id)}
+                      onclick={() => removeId = platform.id}
                     >
                       <Trash2 size={14} />
                       {t('common.delete')}

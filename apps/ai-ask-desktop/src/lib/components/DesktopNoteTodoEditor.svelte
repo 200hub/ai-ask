@@ -1,4 +1,5 @@
 <script lang='ts'>
+  import type { AddAction } from '$lib/utils/context-actions'
   import type { DesktopNoteTodo, DesktopNoteTodoPreferences } from 'ai-ask-shared/todo'
   import { i18n } from '$lib/i18n'
   import { configStore } from '$lib/stores/config.svelte'
@@ -7,6 +8,7 @@
     DESKTOP_NOTE_TODO_PRIORITIES,
     DESKTOP_NOTE_TODO_SORT_MODES,
   } from '$lib/utils/constants'
+  import { contextActions } from '$lib/utils/context-actions'
   import { ArrowDownWideNarrow, CalendarDays, Check, Flag, GripVertical, ListPlus, X } from '@lucide/svelte'
   import {
     canInsertDesktopNoteSubtask,
@@ -89,7 +91,7 @@
     timeZone: 'UTC',
   }))
 
-  async function startEditing(index?: number) {
+  export async function startEditing(index?: number) {
     commitQuickEdit()
     editing = true
     await tick()
@@ -102,6 +104,35 @@
     quick = { index, original, text: original.text }
     await tick()
     quickInput?.focus()
+  }
+
+  function taskActions(index: number, add: AddAction) {
+    // 菜单打开期间远端可能重排清单，不能对同一序号下的新任务执行旧操作。
+    const snapshot = content
+    const task = items[index]
+    const action = (key: string, run: () => unknown) => {
+      add(t(key), () => {
+        if (content === snapshot && visibleIndices.has(index))
+          return run()
+      })
+    }
+    action('desktopNotes.todo.edit', () => editing ? startEditing(index) : editRow(index))
+    action(task.completed ? 'contextMenu.reopen' : 'contextMenu.complete', () => updateItem(index, { completed: !task.completed }))
+    if (canInsertDesktopNoteSubtask(items, index)) {
+      action('desktopNotes.todo.addChild', async () => {
+        await startEditing(index)
+        if (content === snapshot)
+          await openChildInput(index)
+      })
+    }
+    for (const field of ['priority', 'deadline'] as const) {
+      action(`desktopNotes.todo.${field}`, async () => {
+        await startEditing(index)
+        if (content === snapshot)
+          await toggleMetadata(index, field)
+      })
+    }
+    action('contextMenu.copy', () => navigator.clipboard.writeText(task.text))
   }
 
   function commitQuickEdit() {
@@ -470,6 +501,7 @@
       {#each visibleItems as { item, index, depth } (index)}
         {@const canAddChild = editing && canInsertDesktopNoteSubtask(items, index)}
         <li
+          use:contextActions={add => taskActions(index, add)}
           class:completed={item.completed}
           class:dragged={activeDrag?.index === index}
           class:drop-inside={activeDrag && dropTarget?.index === index && dropTarget.placement === 'inside'}

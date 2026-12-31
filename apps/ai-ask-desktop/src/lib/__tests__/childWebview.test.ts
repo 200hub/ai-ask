@@ -74,6 +74,7 @@ describe('childWebviewProxy', () => {
         url: 'https://example.com',
         bounds,
         proxyUrl: null,
+        menuLabels: expect.objectContaining({ copy: expect.any(String) }),
       },
     })
     expect(proxy.isVisible()).toBe(false)

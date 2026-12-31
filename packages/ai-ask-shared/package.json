@@ -11,6 +11,7 @@
     "./note-sync": "./src/note-sync.ts",
     "./quick-notes": "./src/QuickNotes.svelte",
     "./quick-note-tabs": "./src/quick-note-tabs.ts",
+    "./note-editor": "./src/note-editor.ts",
     "./platforms": "./src/platforms.ts",
     "./platform-config-sync": "./src/platform-config-sync.ts",
     "./supabase-config": "./src/supabase-config.ts",

@@ -3,9 +3,10 @@
   import type { QuickNote, QuickTabs } from './quick-note-tabs'
   import { Tooltip } from '@h-ai/ui/components/compounds/index'
   import { AiDocumentEditor } from '@h-ai/ui/components/scenes/ai/index'
-  import { Bold, Check, FileText, Heading2, Italic, LayoutGrid, List, NotebookPen, Plus, Search, X } from '@lucide/svelte'
+  import { Bold, Check, CodeXml, FileText, Heading2, Italic, LayoutGrid, List, NotebookPen, Plus, Search, X } from '@lucide/svelte'
   import { onMount, tick } from 'svelte'
   import { i18n } from './i18n.svelte'
+  import { watchReadOnly } from './note-editor'
   import { quickTitle, restoreTabs } from './quick-note-tabs'
 
   interface Props {
@@ -43,6 +44,9 @@
   let ready = $state(false)
   let editorKey = $state(0)
   let preview = $state<HTMLElement | null>(null)
+  let source = $state(false)
+  let sourceRequired = $state(false)
+  let raw = $state<HTMLTextAreaElement>()
   let strip = $state<HTMLDivElement>()
   let search: HTMLDialogElement
   let field: HTMLInputElement
@@ -123,6 +127,10 @@
   }
 
   function rememberCaret() {
+    if (source && raw && opened) {
+      offsets[opened.id] = raw.selectionStart
+      return
+    }
     const selection = window.getSelection()
     if (!preview || !opened || !selection?.focusNode || !preview.contains(selection.focusNode))
       return
@@ -151,6 +159,12 @@
   }
 
   function restoreCaret() {
+    if (source && raw) {
+      raw.focus()
+      const at = opened ? offsets[opened.id] ?? content.length : content.length
+      raw.setSelectionRange(at, at)
+      return
+    }
     if (!preview?.isContentEditable || !preview.isConnected)
       return
     preview.focus()
@@ -181,6 +195,7 @@
     if (note && !ids.includes(note.id))
       ids.push(note.id)
     selection = undefined
+    source = sourceRequired = false
     opened = note
     content = note?.content ?? ''
     invalid = false
@@ -199,6 +214,26 @@
     clearTimeout(timer)
     timer = setTimeout(persist, 240)
   }
+
+  function switchMode(required = false) {
+    if (composing || invalid)
+      return
+    rememberCaret()
+    selection = undefined
+    sourceRequired = required
+    source = required || !source
+    void focusEditor()
+  }
+
+  $effect(() => {
+    const article = preview
+    if (article && !source) {
+      return watchReadOnly(article, () => {
+        if (article === preview)
+          switchMode(true)
+      })
+    }
+  })
 
   // 输入法确定候选词、Hai 完成 Markdown 序列化之前，不能用同步快照替换编辑器。
   function checkInput() {
@@ -507,11 +542,15 @@
       </div>
     {/if}
     <div class='quick-bar'>
+      <Tooltip portal position='bottom' class='quick-tip' delay={220} content={t('knowledge.source')}>
+        <button type='button' data-source class:active={source} aria-pressed={source} aria-label={t('knowledge.source')}
+          onclick={() => switchMode()} disabled={!ready || invalid || composing}><CodeXml size={16} /></button>
+      </Tooltip>
       <Tooltip portal position='bottom' class='quick-tip' delay={220} content={t('quickNotes.search') + (mobile ? '' : ` · ${modifier} K`)}>
-        <button type='button' aria-label={t('quickNotes.search')} onclick={find} disabled={!ready}><Search size={16} /></button>
+        <button type='button' data-find aria-label={t('quickNotes.search')} onclick={find} disabled={!ready}><Search size={16} /></button>
       </Tooltip>
       <Tooltip portal position='bottom' class='quick-tip' delay={220} content={placement}>
-        <button type='button' class:active={onDesktop} aria-label={placement}
+        <button type='button' data-placement class:active={onDesktop} aria-label={placement}
           onclick={addToDesktop} disabled={!ready || busy || (!opened && !content.trim())}><LayoutGrid size={16} /></button>
       </Tooltip>
       {@render controls?.()}
@@ -519,7 +558,7 @@
   </header>
   {#if ready}
     <div class='quick-editor' oncompositionstart={() => { composing = true }} oncompositionend={finishComposition}>
-      {#if !content && !opened}
+      {#if !source && !content && !opened}
         <span class='placeholder'>{t('quickNotes.placeholder')}</span>
       {/if}
       {#if selection}
@@ -531,12 +570,17 @@
           {/each}
         </div>
       {/if}
+      {#if source}
+        <textarea data-markdown bind:this={raw} value={content} aria-label={t('knowledge.source')} spellcheck='false'
+          placeholder={t('quickNotes.placeholder')} oninput={event => change(event.currentTarget.value)} onblur={persist}></textarea>
+      {:else}
       {#key editorKey}
         <AiDocumentEditor class='quick-document' editable bind:content={() => content, change} bind:previewHost={preview}
           sourceKind='markdown' showOutline={false} showToolbar={false}
           remoteImages={false} allowHtmlTags={false} allowUnsafeCodePreview={false}
           showRunButton={false} enableHighlight={false} fontSize={16} onpreviewblur={persist} onpreviewinput={checkInput} />
       {/key}
+      {/if}
     </div>
   {:else if !failed}
     <p role='status'>{t('common.loading')}</p>
@@ -557,7 +601,7 @@
   {:else if ready}
     <div class='foot' class:error={cloud && syncFailed && !localPending}>
       {#if current && !localPending && !cloudPending && !(cloud && syncFailed)}<Check size={13} />{/if}
-      <span>{status}</span>
+      <span>{sourceRequired ? t('knowledge.sourceHint') : status}</span>
       {#if !mobile}<kbd title={t('quickNotes.search')}>{modifier} K</kbd><kbd title={t('quickNotes.new')}>{modifier} N</kbd>{/if}
     </div>
   {/if}
@@ -636,8 +680,9 @@
     font: 12px/1.5 var(--ui-font); box-shadow: var(--shadow-panel);
   }
   .quick-editor { position: relative; flex: 1; min-height: 0; overflow: auto; user-select: text; }
+  .quick-editor textarea { display:block; box-sizing:border-box; width:100%; height:100%; padding:12px 16px; border:none; resize:none; color:inherit; background:var(--paper); outline:none; font:15px/1.75 Consolas,monospace; }
   .quick-editor :global(.quick-document) { border: 0; border-radius: 0; box-shadow: none; background: var(--paper); }
-  .quick-editor :global(.quick-document [role=document]) { max-width: none; padding: 10px 16px 24px; }
+  .quick-editor :global(.quick-document [role=document]) { max-width:none; min-height:100%; padding:10px 16px 24px; }
   .quick-editor :global(.quick-document [role=document] > :first-child) { margin-top: 0; }
   .placeholder { position: absolute; pointer-events: none; top: 15px; left: 16px; color: var(--ink-quiet); font-size: 15px; z-index: 1; }
   .format { display: flex; position: fixed; transform: translateX(-50%); gap: 2px; z-index: var(--hai-z-dropdown); padding: 4px;

@@ -71,8 +71,8 @@ function createEmptyNote(index: number, kind: DesktopNoteKind): DesktopNote {
 }
 
 /** 保留开始编辑时的原文。副本只传元数据，原生层冲突时再填入最新的待写正文。 */
-function markdownEdit(note: DesktopNote, title = note.title, ownerId = note.sync.ownerId): NonNullable<DesktopNotePatch['edit']> {
-  const copy = createEmptyNote(0, 'markdown')
+function documentEdit(note: DesktopNote, title = note.title, ownerId = note.sync.ownerId): NonNullable<DesktopNotePatch['edit']> {
+  const copy = createEmptyNote(0, note.kind ?? 'markdown')
   copy.visible = false
   copy.color = note.color
   copy.sync.ownerId = ownerId
@@ -404,10 +404,10 @@ class DesktopNotesStore {
     const noteId = note.id
     this.noteEditRevisions.set(noteId, ++this.editRevision)
     const queued = this.pendingUpdates.get(noteId)
-    const editing = note.kind !== 'todo' && updates.content !== undefined
+    const editing = updates.content !== undefined
     this.pendingUpdates.set(noteId, {
       noteId,
-      edit: queued?.edit ?? (editing ? markdownEdit(note, updates.title) : undefined),
+      edit: queued?.edit ?? (editing ? documentEdit(note, updates.title) : undefined),
       updates: {
         ...queued?.updates,
         ...updates,
@@ -500,7 +500,14 @@ class DesktopNotesStore {
       return this.createNote('markdown', { title, content, visible: false, ownerId })
     if (previous.kind === 'todo' || (previous.sync.ownerId && previous.sync.ownerId !== ownerId))
       throw new Error('Quick note identity changed')
-    const edit = markdownEdit(previous, title, ownerId)
+    return this.saveDocument(previous, title, content, ownerId)
+  }
+
+  /** 文档和待办都用打开时的快照做并发校验，钉选只改变展示状态。 */
+  async saveDocument(previous: DesktopNote, title: string, content: string, ownerId?: string): Promise<DesktopNote> {
+    if (previous.sync.ownerId && previous.sync.ownerId !== ownerId)
+      throw new Error('Document owner changed')
+    const edit = documentEdit(previous, title, ownerId)
     const updatedAt = Math.max(Date.now(), previous.updatedAt + 1)
     const conflicts = await saveDesktopNotePatches([{
       noteId: previous.id,
