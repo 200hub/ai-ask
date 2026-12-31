@@ -211,7 +211,7 @@ async function screenshot(page: Page, testInfo: TestInfo, name: string) {
   await testInfo.attach(name, { path, contentType: 'image/png' })
 }
 
-async function seedConfig(selectionPlatformId = 'chatgpt') {
+async function seedConfig(selectionPlatformId = 'chatgpt', selectionToolbarEnabled = true) {
   if (!dataDirectory!.endsWith('windows-profile')) {
     throw new Error('Expected a dedicated windows-profile test data directory')
   }
@@ -222,7 +222,7 @@ async function seedConfig(selectionPlatformId = 'chatgpt') {
       theme: 'light',
       firstRun: false,
       preloadDefaultPlatforms: false,
-      selectionToolbarEnabled: true,
+      selectionToolbarEnabled,
       selectionToolbarUseFloatingWindow: true,
       selectionToolbarDefaultPlatformId: selectionPlatformId,
       desktopNotesEnabled: false,
@@ -3521,9 +3521,54 @@ test('native Gemini sends the explanation before unrelated page resources finish
   }
 })
 
+test('native library keeps editor selections during autosave with global selection enabled', async () => {
+  await seedConfig()
+  const app = await openApp(test.info())
+  const page = app.main
+  try {
+    await page.locator('[data-knowledge]').click()
+    const library = page.locator('.library')
+    await library.locator('[data-new]').first().click()
+    const article = library.locator('article[role=document][contenteditable=true]')
+    await article.focus()
+    await page.keyboard.insertText('记录本周计划')
+    await page.keyboard.press('Shift+Home')
+    await page.waitForTimeout(650)
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe('记录本周计划')
+    await article.locator('p').click({ clickCount: 3 })
+    const bold = library.locator('.inline-tools button').first()
+    await bold.hover()
+    await page.waitForTimeout(650)
+    expect(await page.evaluate(() => getSelection()?.toString().trim())).toBe('记录本周计划')
+    const state = await invoke<{ last_text: string | null }>(page, 'get_selection_toolbar_state')
+    expect(state.last_text).toBeFalsy()
+    await bold.click()
+    await expect(article.locator('strong,b')).toHaveText('记录本周计划')
+    await article.click()
+    expect(await page.evaluate(() => getSelection()?.isCollapsed)).toBe(true)
+
+    await invoke(page, 'toggle_quick_notes')
+    const quick = await findWindow(app.context, 'quick-notes')
+    await quick.keyboard.press('Control+n')
+    const quickEditor = quick.locator('.quick-editor [role=document][contenteditable=true]')
+    await quickEditor.focus()
+    await quick.keyboard.insertText('快速记选区')
+    await quick.keyboard.press('Shift+Home')
+    const format = quick.locator('.format button').first()
+    await format.hover()
+    await quick.waitForTimeout(650)
+    expect(await quick.evaluate(() => getSelection()?.toString())).toBe('快速记选区')
+    await format.click()
+    await expect(quickEditor.locator('strong,b')).toHaveText('快速记选区')
+  }
+  finally {
+    await app.close()
+  }
+})
+
 test('native library edits files and tasks without pinning, preserves selection and confirms deletion', async () => {
   const info = test.info()
-  await seedConfig()
+  await seedConfig('chatgpt', false)
   const folder = info.outputPath('documents')
   await mkdir(folder, { recursive: true })
   const source = '# 项目会议\n\n正文选区测试\n'
@@ -3562,15 +3607,33 @@ test('native library edits files and tasks without pinning, preserves selection 
     await title.fill('项目会议')
     await library.locator('[data-save]').click()
     await expect(article).toHaveText('正文选区测试')
-    await article.locator('p').click({ clickCount: 3 })
+    // 拖选段落中间的文字，松手后跨过全局划词监听器的防抖时间，再移向工具栏。
+    const drag = await article.locator('p').evaluate((paragraph) => {
+      const range = document.createRange()
+      range.setStart(paragraph.firstChild!, 2)
+      range.setEnd(paragraph.firstChild!, 4)
+      const rect = range.getBoundingClientRect()
+      return { left: rect.left, right: rect.right, y: rect.top + rect.height / 2 }
+    })
+    await page.mouse.move(drag.left, drag.y)
+    await page.mouse.down()
+    await page.mouse.move(drag.right, drag.y, { steps: 8 })
+    await page.mouse.up()
+    const selectedText = () => page.evaluate(() => getSelection()?.toString())
+    expect(await selectedText()).toBe('选区')
     const bold = library.locator('.inline-tools button').first()
+    const box = (await bold.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height + 5, { steps: 18 })
+    await page.waitForTimeout(650)
+    expect(await selectedText()).toBe('选区')
     await bold.hover()
-    await expect.poll(() => page.evaluate(() => getSelection()?.toString().trim())).toBe('正文选区测试')
+    expect(await selectedText()).toBe('选区')
+    await screenshot(page, info, 'library-selection')
     await bold.click()
-    await expect(article.locator('strong,b')).toHaveText('正文选区测试')
+    await expect(article.locator('strong,b')).toHaveText('选区')
     await screenshot(page, info, 'library-editor')
     await library.locator('[data-save]').click()
-    await expect.poll(() => readFile(resolve(folder, '项目会议.md'), 'utf8')).toContain('# 项目会议\n\n**正文选区测试**')
+    await expect.poll(() => readFile(resolve(folder, '项目会议.md'), 'utf8')).toContain('# 项目会议\n\n正文**选区**测试')
     await library.locator('[data-delete]').click()
     const confirm = page.locator('dialog.ask-delete')
     await expect(confirm).toBeVisible()
@@ -3580,6 +3643,7 @@ test('native library edits files and tasks without pinning, preserves selection 
     await library.locator('.entry').filter({ hasText: '格式样本' }).click()
     await expect(library.locator('[data-markdown]')).toBeEditable()
     await library.locator('[data-todo]').click()
+    await expect(library.locator('.task-editor')).toBeVisible()
     await title.fill('重点事项')
     await library.locator('.task-editor > button').click()
     const add = library.locator('.todo-add')

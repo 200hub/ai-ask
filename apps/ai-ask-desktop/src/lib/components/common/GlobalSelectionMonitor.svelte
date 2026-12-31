@@ -28,36 +28,17 @@
    */
   let lastSelectionSignature: string | null = null
 
-  /**
-   * 清除文档选区
-   *
-   * 安全守卫：检查当前焦点元素，如果是表单控件（input/textarea/select），
-   * 则跳过清除操作，避免干扰用户正在进行的输入操作。
-   *
-   * 此修复解决了全局选区监听器在设置页面中干扰表单交互的问题，
-   * 特别是下拉框和文本输入框的焦点管理。
-   */
-  function clearDocumentSelection(): void {
-    const selection = window.getSelection()
-    const active = document.activeElement
+  // 编辑器、表单有自己的选区和格式操作。鼠标松开时目标可能已经移出编辑区，
+  // 因此还要检查选区两端。隐藏划词窗口不能修改用户当前的选区或插入点。
+  function inEditor(node: EventTarget | null | undefined): boolean {
+    const element = node instanceof Element ? node : node instanceof Node ? node.parentElement : null
+    return !!element?.closest('input, textarea, select, [contenteditable], [role="textbox"]')
+  }
 
-    // 修复：如果当前焦点在表单控件上，不清除选区
-    // 这防止了全局选区监听器干扰设置页面中的输入框和下拉框操作
-    if (
-      active instanceof globalThis.HTMLInputElement
-      || active instanceof globalThis.HTMLTextAreaElement
-      || active instanceof globalThis.HTMLSelectElement
-    ) {
-      return
-    }
-
-    if (!selection) {
-      return
-    }
-
-    if (selection.rangeCount > 0) {
-      selection.removeAllRanges()
-    }
+  function canCollect(selection: Selection | null): selection is Selection {
+    const { selectionToolbarEnabled, selectionToolbarTemporaryDisabledUntil } = configStore.config
+    return selectionToolbarEnabled && (selectionToolbarTemporaryDisabledUntil ?? 0) <= Date.now()
+      && !!selection && !selection.isCollapsed && !inEditor(selection.anchorNode) && !inEditor(selection.focusNode)
   }
 
   /**
@@ -66,12 +47,10 @@
    * 性能优化：仅在工具栏可见时才调用原生 hide_selection_toolbar 命令，
    * 避免重复调用带来的跨进程开销。隐藏后清空选区签名，允许后续相同选区重新显示。
    *
-   * @param clearSelection - 是否清空文档选区
    * @param reason - 隐藏原因（用于调试日志）
    */
-  async function hideToolbar(clearSelection = false, reason = 'unspecified') {
+  async function hideToolbar(reason: string) {
     logger.debug('Hiding selection toolbar', {
-      clearSelection,
       reason,
       toolbarVisible,
     })
@@ -90,9 +69,6 @@
       toolbarVisible = false
       // 性能优化：清空选区签名，允许后续相同选区重新显示
       lastSelectionSignature = null
-      if (clearSelection) {
-        clearDocumentSelection()
-      }
     }
   }
 
@@ -107,7 +83,12 @@
     }
 
     const selection = window.getSelection()
-    const selectedText = selection?.toString().trim()
+    if (inEditor(event.target) || !canCollect(selection)) {
+      if (toolbarVisible)
+        await hideToolbar('selection-excluded')
+      return
+    }
+    const selectedText = selection.toString().trim()
 
     const isLeftButton = event.button === 0
     const isPlainSelection = isLeftButton && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
@@ -115,12 +96,12 @@
     const mouseupPayload = {
       stage: 'mouseup',
       isPlainSelection,
-      textLength: selectedText?.length ?? 0,
+      textLength: selectedText.length,
     }
     logger.debug('Selection monitor mouseup', mouseupPayload)
 
-    if (!isPlainSelection || !selectedText || selectedText.length < SELECTION_TOOLBAR.MIN_SELECTION_LENGTH) {
-      await hideToolbar(false, 'selection-too-short-on-mouseup')
+    if (!isPlainSelection || selectedText.length < SELECTION_TOOLBAR.MIN_SELECTION_LENGTH) {
+      await hideToolbar('selection-too-short-on-mouseup')
       return
     }
 
@@ -128,38 +109,29 @@
     selectionTimeout = window.setTimeout(async () => {
       selectionTimeout = null
       const debouncedSelection = window.getSelection()
-      const debouncedText = debouncedSelection?.toString().trim()
+      if (!canCollect(debouncedSelection) || debouncedSelection.toString().trim() !== selectedText) {
+        await hideToolbar('selection-changed')
+        return
+      }
 
       const debouncedPayload = {
         stage: 'debounce',
-        textLength: debouncedText?.length ?? 0,
+        textLength: selectedText.length,
       }
       logger.debug('Selection monitor debounced selection', debouncedPayload)
-
-      // 检查是否启用了划词工具栏
-      if (!configStore.config.selectionToolbarEnabled) {
-        await hideToolbar(true, 'toolbar-disabled')
-        return
-      }
-
-      if (!debouncedText || debouncedText.length < SELECTION_TOOLBAR.MIN_SELECTION_LENGTH) {
-        await hideToolbar(true, 'selection-too-short-after-debounce')
-        return
-      }
 
       try {
         // 性能优化：使用缓存的主窗体句柄，避免每次选择时重复获取
         const windowPosition = await mainWindow.outerPosition()
+        if (!canCollect(debouncedSelection) || debouncedSelection.toString().trim() !== selectedText)
+          return
         const scaleFactor = window.devicePixelRatio || 1
 
         type BoundingRect = { left: number, top: number, width: number, height: number }
         let rect: BoundingRect | null = null
         try {
           // 性能优化：优先使用去抖后的选区对象计算位置，确保精确性
-          const selectionForRect = debouncedSelection ?? selection
-          if (selectionForRect && selectionForRect.rangeCount > 0) {
-            rect = selectionForRect.getRangeAt(0).getBoundingClientRect()
-          }
+          rect = debouncedSelection.getRangeAt(0).getBoundingClientRect()
         }
         catch (error) {
           logger.warn('Failed to read selection range', error)
@@ -171,14 +143,14 @@
 
         if (!rect || (rect.width === 0 && rect.height === 0)) {
           logger.debug('Selection toolbar aborted: unable to determine bounding rect')
-          await hideToolbar(true, 'missing-bounding-rect')
+          await hideToolbar('missing-bounding-rect')
           return
         }
 
         const rectCenterX = rect.left + rect.width / 2
         const rectTop = rect.top
         // 性能优化：生成选区签名（文本+位置），用于跳过重复的展示请求
-        const selectionSignature = `${debouncedText ?? ''}:${Math.round(rectCenterX)}:${Math.round(rectTop)}`
+        const selectionSignature = `${selectedText}:${Math.round(rectCenterX)}:${Math.round(rectTop)}`
 
         // 性能优化：若选区内容和位置均未变化且工具栏已显示，则跳过原生调用
         if (selectionSignature === lastSelectionSignature && toolbarVisible) {
@@ -187,7 +159,7 @@
         }
 
         await invoke('show_selection_toolbar', {
-          text: debouncedText,
+          text: selectedText,
           position: {
             x: windowPosition.x + rectCenterX * scaleFactor,
             y: windowPosition.y + rectTop * scaleFactor,
@@ -198,7 +170,7 @@
         lastSelectionSignature = selectionSignature
 
         logger.info('Selection toolbar shown', {
-          textLength: debouncedText.length,
+          textLength: selectedText.length,
           position: {
             x: windowPosition.x + rectCenterX * scaleFactor,
             y: windowPosition.y + rectTop * scaleFactor,
@@ -232,7 +204,7 @@
       selectionChangeTimeout = null
 
       const selection = window.getSelection()
-      const selectedText = selection?.toString().trim() ?? ''
+      const selectedText = canCollect(selection) ? selection.toString().trim() : ''
 
       const selectionChangePayload = {
         stage: 'selectionchange',
@@ -242,7 +214,7 @@
 
       // 只在选择被完全清空时才隐藏工具栏
       // 不要在选择变化过程中隐藏，避免工具栏闪烁
-      if (!selectedText || selectedText.length === 0) {
+      if (!selectedText) {
         if (selectionTimeout !== null) {
           window.clearTimeout(selectionTimeout)
           selectionTimeout = null
@@ -250,7 +222,7 @@
 
         // 性能优化：仅在工具栏已显示时才调用隐藏逻辑
         if (toolbarVisible) {
-          void hideToolbar(true, 'selection-cleared')
+          void hideToolbar('selection-cleared')
         }
         // 性能优化：清空选区签名，允许后续相同选区重新显示
         lastSelectionSignature = null
@@ -274,7 +246,7 @@
       return
     }
 
-    void hideToolbar(true, 'window-blur')
+    void hideToolbar('window-blur')
 
     if (selectionTimeout !== null) {
       window.clearTimeout(selectionTimeout)
